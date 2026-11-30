@@ -33,6 +33,7 @@ import {
   LOGTO_APP_ID,
   LOGTO_ENDPOINT,
 } from '@/constants/logto';
+import { isSignInRefused } from '@/utils/sign-in-refused';
 
 /** Which screen the hosted flow opens on. The flow itself is the same one. */
 export type AccountEntry = 'sign_in' | 'register';
@@ -109,11 +110,26 @@ function getClient(): LogtoClient | null {
   return client;
 }
 
+/**
+ * Drops the client, so the next call builds a fresh one.
+ *
+ * The SDK fetches Logto's discovery document once per client and keeps the
+ * promise (`getOidcConfig = once(...)` in `@logto/client`), a REJECTED one
+ * included. A single call made while Logto was unreachable therefore broke
+ * every token and every sign-in for the life of the process, and TRY AGAIN
+ * could not mend it even once Logto was back. The session itself is in the
+ * secure store, not the client, so a new client picks it up unchanged.
+ */
+function forgetClient(): void {
+  client = null;
+}
+
 /** Turns a closed browser into `AccountCancelled` and rethrows anything else. */
 function rethrow(error: unknown): never {
   if (error instanceof LogtoNativeClientError && error.code === 'auth_session_failed') {
     throw new AccountCancelled();
   }
+  forgetClient();
   throw error;
 }
 
@@ -217,6 +233,43 @@ export class AccountTokenUnavailable extends Error {
 }
 
 /**
+ * Thrown when Logto has refused the session for good (see `isSignInRefused`).
+ *
+ * By the time this is thrown the session has been cleared from this phone and
+ * `onSessionExpired`'s listener has run, so the account already reads as
+ * signed out and the reader has been asked to sign in again.
+ */
+export class SessionExpired extends Error {
+  constructor() {
+    super('Your sign-in has expired. Sign in again.');
+    this.name = 'SessionExpired';
+  }
+}
+
+let sessionExpired: (() => void) | null = null;
+
+/**
+ * Who to tell when a session is refused. The account store, which owns what
+ * the app shows about the account; a service cannot import it without a cycle.
+ */
+export function onSessionExpired(listener: () => void): void {
+  sessionExpired = listener;
+}
+
+/**
+ * Clears a refused session from this phone. Local only: there is nothing left
+ * on Logto's side to revoke, and a network call here could only fail.
+ */
+async function endRefusedSession(logto: LogtoClient): Promise<void> {
+  try {
+    await logto.clearAllTokens();
+  } catch (error) {
+    if (__DEV__) console.warn('[Account] Could not clear a refused session:', error);
+  }
+  sessionExpired?.();
+}
+
+/**
  * A token for Samwell Cloud. Null means nobody is signed in.
  *
  * The SDK refreshes an expired one, so this is the call every request makes
@@ -231,6 +284,11 @@ export async function getAccountToken(): Promise<string | null> {
   try {
     return await logto.getAccessToken(SAMWELL_API_RESOURCE);
   } catch (error) {
+    forgetClient();
+    if (isSignInRefused(error)) {
+      await endRefusedSession(logto);
+      throw new SessionExpired();
+    }
     if (__DEV__) {
       console.warn(
         `[Account] Signed in, but no access token for ${SAMWELL_API_RESOURCE}. ` +
