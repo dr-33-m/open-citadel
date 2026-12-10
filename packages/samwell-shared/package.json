@@ -11,6 +11,6 @@
   },
   "peerDependencies": {
     "@tanstack/ai": "*",
-    "zod": "*"
+    "zod": "^4.6.7"
   }
 }
