@@ -26,9 +26,9 @@ patchedDependencies:
   react-native-reorderable-list@0.18.2:
     hash: 26b0414a0ca035711ac0e7206b5aaa2bd2c588b69cec7211c454443d3f7ea6a2
     path: patches/react-native-reorderable-list@0.18.2.patch
-  react-native-screen-transitions:
-    hash: b5808de07b1a09828c51f283a131ca9e1e5d42de1a073bb3fe0a41b2fa3b398a
-    path: patches/react-native-screen-transitions.patch
+  react-native-screen-transitions@4.2.0:
+    hash: 8d3ae696bd6566ff0cea757b6188891e770da676897bae8c14f207a3e3a9d25e
+    path: patches/react-native-screen-transitions@4.2.0.patch
   react-native-svg:
     hash: f3fbeb5b3cb8dee42959bf32a5b943e4d6623e8d7ff28f764f9e272762f7ee0c
     path: patches/react-native-svg.patch
@@ -263,8 +263,8 @@ importers:
         specifier: ~5.7.0
         version: 5.7.0(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
       react-native-screen-transitions:
-        specifier: ^4.0.0
-        version: 4.0.0(patch_hash=b5808de07b1a09828c51f283a131ca9e1e5d42de1a073bb3fe0a41b2fa3b398a)(c00b34f78ce040b3600c76e326570aa2)
+        specifier: ^4.2.0
+        version: 4.2.0(patch_hash=8d3ae696bd6566ff0cea757b6188891e770da676897bae8c14f207a3e3a9d25e)(a0492fbba574fb36577ab6b75fa16f56)
       react-native-screens:
         specifier: ~4.26.2
         version: 4.26.2(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
@@ -5455,11 +5455,12 @@ packages:
       react: '*'
       react-native: '*'
 
-  react-native-screen-transitions@4.0.0:
-    resolution: {integrity: sha512-hfQzFIsqY2uxtCVhe+FeBTz0JCibyGO8qR1txQ1Acy9knzC6nnN9bjnJS7ewoYhCjYvY2UTc5GMuGtGBuuG0Iw==}
+  react-native-screen-transitions@4.2.0:
+    resolution: {integrity: sha512-Za8MuZ8Y8M57AwvBpAICW34dejdkEYcHl3YZbxsJZ7F/1ckHVnomJIOyKCLYOoVcxKwK9gL40I+7SZKXFmxppw==}
     peerDependencies:
       '@react-navigation/native': '>=7.3.0'
       '@types/react': '*'
+      expo-router: '>=56.0.0'
       react: '>=19.2.0'
       react-native: '*'
       react-native-gesture-handler: '>=2.16.1'
@@ -5468,6 +5469,8 @@ packages:
       react-native-teleport: '>=1.2.0'
       react-native-worklets: '>=0.8.0'
     peerDependenciesMeta:
+      expo-router:
+        optional: true
       react-native-teleport:
         optional: true
 
@@ -5796,9 +5799,6 @@ packages:
 
   standard-navigation@0.0.5:
     resolution: {integrity: sha512-YAmzwAiiQVocZxO/VGPFiQHcu5pKiz09QIGC0MK6aRMoa3E0QkoTQgcqJr7ZZ3OMiNhu4DkaGElFI5htjOIDbw==}
-
-  standard-navigation@0.0.7:
-    resolution: {integrity: sha512-NCGLCNyuXrFOkGHxdNZFnpsehGtiq1oXbPhKl7ZuxFO5J//H2evqqOchmD4YwEUJnkjO4kH9Xp4hQX6hdAYCKQ==}
 
   standard-navigation@0.0.8:
     resolution: {integrity: sha512-TyVbo7INUDWtsUWDFn8RR7kwR87U0S4xHfLfbbnyeC581TmmyqQ+eM+nPw8rQTSD8QitRVcYfPaSHr/QJiUy1g==}
@@ -11840,7 +11840,7 @@ snapshots:
       react: 19.2.3
       react-native: 0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3)
 
-  react-native-screen-transitions@4.0.0(patch_hash=b5808de07b1a09828c51f283a131ca9e1e5d42de1a073bb3fe0a41b2fa3b398a)(c00b34f78ce040b3600c76e326570aa2):
+  react-native-screen-transitions@4.2.0(patch_hash=8d3ae696bd6566ff0cea757b6188891e770da676897bae8c14f207a3e3a9d25e)(a0492fbba574fb36577ab6b75fa16f56):
     dependencies:
       '@react-navigation/native': 7.3.18(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
       '@types/react': 19.2.14
@@ -11850,8 +11850,9 @@ snapshots:
       react-native-reanimated: 4.6.0(react-native-worklets@0.12.1(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
       react-native-safe-area-context: 5.7.0(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
       react-native-worklets: 0.12.1(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
-      standard-navigation: 0.0.7
+      standard-navigation: 0.0.8(react@19.2.3)
     optionalDependencies:
+      expo-router: 57.0.17(6be36202313bd7cd5d09e58efb5b5251)
       react-native-teleport: 1.2.0(react-dom@19.2.3(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
 
   react-native-screens@4.26.2(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3):
@@ -12274,8 +12275,6 @@ snapshots:
       type-fest: 0.7.1
 
   standard-navigation@0.0.5: {}
-
-  standard-navigation@0.0.7: {}
 
   standard-navigation@0.0.8(react@19.2.3):
     dependencies:

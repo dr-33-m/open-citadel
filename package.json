@@ -92,7 +92,7 @@
     "react-native-reanimated": "4.6.0",
     "react-native-reorderable-list": "0.18.2",
     "react-native-safe-area-context": "~5.7.0",
-    "react-native-screen-transitions": "^4.0.0",
+    "react-native-screen-transitions": "^4.2.0",
     "react-native-screens": "~4.26.2",
     "react-native-svg": "^15.15.4",
     "react-native-teleport": "^1.2.0",
@@ -153,12 +153,12 @@
       "@gorhom/bottom-sheet": "patches/@gorhom__bottom-sheet.patch",
       "react-native-svg": "patches/react-native-svg.patch",
       "@dr33m/react-native-readium": "patches/@dr33m__react-native-readium.patch",
-      "react-native-screen-transitions": "patches/react-native-screen-transitions.patch",
       "expo-modules-core": "patches/expo-modules-core.patch",
       "@rntp/player": "patches/@rntp__player.patch",
       "react-native-executorch": "patches/react-native-executorch.patch",
       "uniwind": "patches/uniwind.patch",
-      "react-native-reorderable-list@0.18.2": "patches/react-native-reorderable-list@0.18.2.patch"
+      "react-native-reorderable-list@0.18.2": "patches/react-native-reorderable-list@0.18.2.patch",
+      "react-native-screen-transitions@4.2.0": "patches/react-native-screen-transitions@4.2.0.patch"
     }
   },
   "expo": {
