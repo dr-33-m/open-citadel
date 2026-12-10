@@ -1,45 +1,25 @@
-import { ChatClient, clientTools, stream } from '@tanstack/ai-client';
+import { ChatClient, clientTools } from '@tanstack/ai-client';
 import { finishOnboardingTool, followBlogsTool } from 'samwell-shared';
 import { describe, expect, it } from 'vitest';
 
+import { fakeCloud } from '../../../server/src/__tests__/fake-cloud';
+
 /*
  * What `finish_onboarding` relies on in the ChatClient: a client tool that
- * never returns ends the turn with no request after it, and does not hold up
- * the call that brought it in. Pinned here because a library upgrade could
- * change either, and the first would cost the house a model call per goodbye
- * while the second would leave onboarding stuck.
+ * never returns ends the turn with no request after it. Pinned here because a
+ * library upgrade could change that, and it would cost the house a model call
+ * per goodbye.
  */
 
-const at = Date.now();
+const finish = { toolCalls: [{ id: 'finish', name: 'finish_onboarding', input: { goodbye: 'Enjoy.' } }] };
+const followCard = { toolCalls: [{ id: 'blogs', name: 'follow_blogs', input: { blog_ids: ['x'] } }] };
 
-function toolCall(runId: string, id: string, name: string, input: unknown, after: unknown) {
-  return [
-    { type: 'RUN_STARTED', runId, threadId: 't', timestamp: at },
-    { type: 'TOOL_CALL_START', toolCallId: id, toolName: name, toolCallName: name, timestamp: at },
-    { type: 'TOOL_CALL_ARGS', toolCallId: id, delta: JSON.stringify(input), timestamp: at },
-    { type: 'TOOL_CALL_END', toolCallId: id, input, timestamp: at },
-    { type: 'RUN_FINISHED', runId, threadId: 't', finishReason: 'tool_calls', timestamp: at },
-    after,
-  ];
-}
-
-const finishCall = (runId: string) =>
-  toolCall(runId, 'finish', 'finish_onboarding', { goodbye: 'Enjoy.' }, {
-    type: 'CUSTOM',
-    name: 'tool-input-available',
-    value: { toolCallId: 'finish', toolName: 'finish_onboarding', input: { goodbye: 'Enjoy.' } },
-    timestamp: at,
-  });
-
-function setUp(runs: unknown[][]) {
-  let requests = 0;
+function setUp(responses: Parameters<typeof fakeCloud>[0]) {
+  const cloud = fakeCloud(responses, [followBlogsTool, finishOnboardingTool]);
   let finished = false;
   const client = new ChatClient({
-    connection: stream(async function* () {
-      const run = runs[requests] ?? [];
-      requests += 1;
-      for (const chunk of run) yield chunk as never;
-    }),
+    threadId: 't',
+    connection: cloud.connection(),
     tools: clientTools(
       followBlogsTool.client(async () => ({ ok: true, followed: [], failed: [] })),
       finishOnboardingTool.client(async () => {
@@ -48,40 +28,36 @@ function setUp(runs: unknown[][]) {
       }),
     ),
   });
-  return { client, requests: () => requests, finished: () => finished };
+  return { client, cloud, finished: () => finished };
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
 
 describe('a finish tool that never returns', () => {
   it('ends the first reply with no request after it', async () => {
-    const chat = setUp([finishCall('r1')]);
-    await chat.client.sendMessage('Thanks, that is all.');
+    const chat = setUp([finish]);
+    // Never settles, by design: `sendCloudChatTurn` does not wait for it.
+    void chat.client.sendMessage('Thanks, that is all.');
     await settle();
     expect(chat.finished()).toBe(true);
-    expect(chat.requests()).toBe(1);
+    expect(chat.cloud.requests).toHaveLength(1);
     chat.client.dispose();
   });
 
-  it('ends a continuation after a card without holding up the answer', async () => {
-    const card = toolCall('r1', 'blogs', 'follow_blogs', { blog_ids: ['x'] }, {
-      type: 'CUSTOM',
-      name: 'approval-requested',
-      value: {
-        toolCallId: 'blogs',
-        toolName: 'follow_blogs',
-        input: { blog_ids: ['x'] },
-        approval: { id: 'card', needsApproval: true },
-      },
-      timestamp: at,
-    });
-    const chat = setUp([card, finishCall('r2')]);
-    await chat.client.sendMessage('Blogs too.');
+  it.each([
+    { answer: 'declined', approved: false, requests: 2 },
+    // One request passes the approval on, the next carries what the tool did.
+    { answer: 'allowed', approved: true, requests: 3 },
+  ])('ends the turn after a card is $answer', async ({ approved, requests }) => {
+    const chat = setUp([followCard, finish]);
+    void chat.client.sendMessage('Blogs too.');
     await settle();
-    await chat.client.addToolApprovalResponse({ id: 'card', approved: false });
+    const [card] = chat.client.getInterrupts();
+    expect(card).toMatchObject({ kind: 'tool-approval', toolName: 'follow_blogs' });
+    if (card?.kind === 'tool-approval') card.resolveInterrupt(approved);
     await settle();
     expect(chat.finished()).toBe(true);
-    expect(chat.requests()).toBe(2);
+    expect(chat.cloud.requests).toHaveLength(requests);
     chat.client.dispose();
   });
 });
