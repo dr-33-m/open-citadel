@@ -21,8 +21,13 @@ export type SentRequest = {
   forwardedProps: Record<string, unknown>;
 };
 
-export function fakeCloud(responses: FakeResponseStep[], serverTools: Tool[]) {
-  const model = fakeText();
+export function fakeCloud(
+  responses: FakeResponseStep[],
+  serverTools: Tool[],
+  /** Slows the model's writing, for a test that has to catch it mid-reply. */
+  { tokensPerSecond }: { tokensPerSecond?: number } = {},
+) {
+  const model = fakeText({ tokensPerSecond });
   model.setResponses(responses);
   const requests: SentRequest[] = [];
   /** Per request, whether the model was asked anything: what the meter charges for. */
