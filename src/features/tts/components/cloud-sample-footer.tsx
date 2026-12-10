@@ -30,8 +30,8 @@ export interface CloudSampleFooterProps {
 /**
  * What ends a sampling: the plan being heard and its price, one line on what
  * is and is not being paid for, and the two ways on, equal and side by side.
- * CHOOSE buys the plan; OTHER PLANS goes back to compare, since a reader who
- * has heard these and wants different ones must not be stuck with them.
+ * CHOOSE buys the plan; BACK returns to the paywall, since a reader who has
+ * heard these and wants another size must not be stuck with this one.
  *
  * The price is here because the card that quoted it is no longer on screen,
  * and nobody should commit to a figure they cannot see.
@@ -62,13 +62,13 @@ export function CloudSampleFooter({ planLabel, planIcon, price, buying, disabled
           ) : null}
         </View>
         <ThemedText type="bodySm" color={muted}>
-          Samples are free. Choose the plan to have your books read in these voices.
+          Samples are free. Choose the plan to have your books read in these voices. Renews monthly. Cancel any time.
         </ThemedText>
       </View>
       <View className="flex-row gap-3">
         <ActionButton
           icon={ChevronLeft}
-          label="OTHER PLANS"
+          label="BACK"
           tint={tokens['--color-primary']}
           centered
           className="h-10 flex-1"

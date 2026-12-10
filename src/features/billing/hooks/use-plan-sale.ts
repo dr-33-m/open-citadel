@@ -85,7 +85,7 @@ export function usePlanSale({
 
   /*
    * Everything that sells or recovers a plan goes through here rather than
-   * straight to the store, because the carousel draws for somebody who has no
+   * straight to the store, because the paywall draws for somebody who has no
    * account yet. Signed in it is a passthrough. See `usePlanCheckout` for the
    * order, which is the part that costs money to get wrong.
    */
@@ -99,8 +99,8 @@ export function usePlanSale({
    * A reader who already holds a plan is changing it, not buying a first one.
    * The checkout's last step refuses a sale to anybody with an active plan
    * ("You already have an active plan"), which is right for a first purchase
-   * and wrong here: a locked voice box or a plan wall raised for a reader on
-   * Grand Maester offers Archmaester, and choosing it must upgrade them. So a
+   * and wrong here: the paywall raised for a reader on Grand Maester who is
+   * running low offers Archmaester, and choosing it must upgrade them. So a
    * plan holder goes the way Manage plan's upgrade goes, straight to the
    * store's purchase, which carries out the change of plan (the old product
    * replaced, a downgrade deferred to the renewal). Who they are is already
@@ -123,11 +123,9 @@ export function usePlanSale({
     onRestore,
     /** A purchase is under way, from the tap to the store's answer. */
     checkingOut: checkout.preparing !== null,
-    /** What the plan carousel takes, whoever hosts it. */
+    /** What the paywall takes, whoever hosts it (`usePlanFlow`). */
     picker: {
       packages: offer.packages,
-      catalogue: offer.catalogue,
-      modelCounts: offer.modelCounts,
       voices: offer.voices,
       busy: checkout.preparing ?? busy,
       ready: offer.ready,
@@ -138,3 +136,5 @@ export function usePlanSale({
     },
   };
 }
+
+export type PlanSalePicker = ReturnType<typeof usePlanSale>['picker'];

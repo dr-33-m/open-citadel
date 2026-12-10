@@ -81,13 +81,6 @@ type SubscriptionState = {
   plan: PlanId | null;
   balance: CreditBalance;
   models: PlanModel[];
-  /** The whole catalogue with each model's tier and credit estimate - what
-   * the plan info sheets describe. Empty against an older server, whose
-   * `/billing/me` predates it; the sheets then degrade to the counts. */
-  catalogue: PlanModel[];
-  /** How many models each plan reaches. From the server, because the
-   * catalogue lives there and a tier can gain one without a deploy. */
-  modelsByPlan: Record<PlanId, number>;
   /** The top model of the reader's own band, from the server. Kept so a
    * freshly confirmed purchase can force the selection to it - see
    * `healSelectedModel`. */
@@ -260,8 +253,6 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   plan: null,
   balance: NO_PLAN_BALANCE,
   models: [],
-  catalogue: [],
-  modelsByPlan: { maester: 0, grand_maester: 0, archmaester: 0 },
   defaultModelId: null,
   lifecycle: null,
   busy: null,
@@ -325,9 +316,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         const body = (await response.json()) as {
           balance: CreditBalance;
           models: PlanModel[];
-          modelsByPlan?: Record<PlanId, number>;
           defaultModelId?: string;
-          catalogue?: PlanModel[];
         };
         if (generation !== accountGeneration) return;
         set({
@@ -335,10 +324,6 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
           plan: body.balance.plan,
           balance: body.balance,
           models: body.models ?? [],
-          ...(body.modelsByPlan ? { modelsByPlan: body.modelsByPlan } : {}),
-          // Absent from an older server: the info sheets then degrade to the
-          // counts rather than naming models they cannot see.
-          catalogue: body.catalogue ?? [],
           defaultModelId: body.defaultModelId ?? null,
           error: null,
         });
@@ -399,7 +384,10 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     const generation = accountGeneration;
     set({ busy: plan, error: null });
     try {
-      const currentPlan = get().plan;
+      // An insider plan was never bought, so there is nothing in the store
+      // to replace: buying over it is a first purchase. Asking Play to swap
+      // it out would be refused, since Play has never heard of it.
+      const currentPlan = get().balance.source === 'insider' ? null : get().plan;
       const changingPlan = currentPlan !== null && plan !== currentPlan;
       const downgrading =
         currentPlan !== null && planRank(plan) < planRank(currentPlan);

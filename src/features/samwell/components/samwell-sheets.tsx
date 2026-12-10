@@ -76,7 +76,7 @@ function Hosts() {
   const startInCloud = useStartInCloud();
   return (
     <>
-      <PlansSheetHost ref={plansSheet} line="Monthly Neurons for Samwell's cloud brains." onActivated={startInCloud} />
+      <PlansSheetHost ref={plansSheet} line="Samwell Cloud needs a plan to answer." onActivated={startInCloud} />
       <BrainSheetHost ref={brainSheet} cloud={cloud} />
     </>
   );
