@@ -37,7 +37,7 @@ export const CLOUD_VOICES_SOON = 'COMING SOON';
 export const CLOUD_WITH_A_PLAN = 'WITH A PLAN';
 
 /** The line over the plans, where Cloud without a plan is what brought them up. */
-export const CLOUD_PLANS_LINE = 'Cloud voices come with every plan.';
+export const CLOUD_PLANS_LINE = 'Every plan has every cloud voice.';
 
 /** Where plans cannot be sold in the app, the Cloud card says why it stays shut. */
 export const CLOUD_PLANS_ELSEWHERE = 'Cloud voices come with a plan. Choose one in Settings, under Samwell.';

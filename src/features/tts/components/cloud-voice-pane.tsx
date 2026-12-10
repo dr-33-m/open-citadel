@@ -13,12 +13,14 @@ import { useThemeTokens } from '@/hooks/use-theme-tokens';
 
 export interface CloudVoicePaneProps {
   selection: CloudSelection | null;
-  /** Every voice box, the ones out of reach locked. */
+  /** Every voice box. */
   boxes: VoiceBox[];
-  /** What each open box's pane shows. */
+  /** What each box's pane shows. */
   contents: BoxContent[];
-  /** What the "i" of each version the plan reaches opens, by model id. */
+  /** What the "i" of each version opens, by model id. */
   info: Record<string, VersionInfo>;
+  /** What the times on the tabs and chips are measured over. */
+  timeNote: string;
   /** Whose plan a version's figures are on. The reader's own unless a plan is being sampled. */
   figuresLabel?: string;
   /** "GRAND MAESTER SAMPLES", beside the label, while a plan is heard before it is bought. */
@@ -37,11 +39,12 @@ export interface CloudVoicePaneProps {
  * with the same short cross-fade (`SwitchPanes`). Panes drawn once are kept,
  * so going back to a box is a reveal.
  *
- * What a version costs is one tap deeper, behind the circled "i" on its
- * chip (or on its box's tab, for a box with one version): hours a month and
- * Neurons a chapter, on the reader's plan.
+ * Every voice is on every plan, so how long a month lasts is on each tab and
+ * chip, before it is chosen. What else a version costs is one tap deeper,
+ * behind the circled "i" on its chip (or on its box's tab, for a box with one
+ * version): hours a month and Neurons a chapter, on the reader's plan.
  */
-export function CloudVoicePane({ selection, boxes, contents, info, figuresLabel, sampleLabel = null, warm = false, onMaker, onModel, onVoice }: CloudVoicePaneProps) {
+export function CloudVoicePane({ selection, boxes, contents, info, timeNote, figuresLabel, sampleLabel = null, warm = false, onMaker, onModel, onVoice }: CloudVoicePaneProps) {
   const tokens = useThemeTokens();
   const muted = tokens['--color-muted-foreground'];
   // Which version's sheet, kept while it slides away so its words do not vanish.
@@ -54,12 +57,12 @@ export function CloudVoicePane({ selection, boxes, contents, info, figuresLabel,
   // A box with one version has no chip to carry its "i", so its tab does.
   const singleModel = new Map(contents.filter((content) => content.versions.length === 0).map((content) => [content.maker, content.model.id]));
   const tabs = boxes.map((box) => {
-    const modelId = box.locked ? undefined : singleModel.get(box.maker);
+    const modelId = singleModel.get(box.maker);
     return {
       value: box.maker,
       label: box.label,
-      locked: box.locked !== null,
-      accessibilityLabel: box.locked ? `${box.maker}, with ${box.locked}` : `${box.maker} voices`,
+      caption: box.time,
+      accessibilityLabel: box.time ? `${box.maker} voices, ${box.time} a month` : `${box.maker} voices`,
       onInfo: modelId ? () => openInfo(modelId) : undefined,
     };
   });
@@ -85,6 +88,9 @@ export function CloudVoicePane({ selection, boxes, contents, info, figuresLabel,
         ) : null}
       </View>
       <TextSwitch options={tabs} value={chosen} onChange={onMaker} />
+      <ThemedText type="bodySm" color={muted}>
+        {timeNote}
+      </ThemedText>
       <SwitchPanes order={tabs.map((tab) => tab.value)} value={chosen} warm={warm} panes={panes} />
       {/* `nested`: in the reader this opens from inside the voice sheet. */}
       <InfoSheet visible={sheet?.open ?? false} onClose={closeInfo} info={shown} nested>
