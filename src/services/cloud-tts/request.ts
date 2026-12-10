@@ -24,8 +24,6 @@ export type CloudVoiceFailure =
   | 'out_of_credits'
   /** No plan: it has ended. Every plan is on offer again. */
   | 'plan_lapsed'
-  /** A plan that does not reach this voice. Only a bigger one helps. */
-  | 'plan_required'
   /** The phone has no connection: `lib/network` says so, not a single failed request. */
   | 'offline'
   /** The server or the maker answered, but not with audio. */
@@ -75,7 +73,6 @@ function noAnswer(): CloudVoiceFailure {
 
 function classify(status: number, error: string | undefined): CloudVoiceFailure {
   if (status === 402) return error === 'insufficient_credits' ? 'out_of_credits' : 'plan_lapsed';
-  if (status === 403) return 'plan_required';
   return 'maker_failed';
 }
 

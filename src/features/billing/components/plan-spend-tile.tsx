@@ -16,7 +16,7 @@ const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] };
 
 export interface PlanSpendTileProps {
   icon: LucideIcon;
-  /** "BRAINS", "VOICES". */
+  /** "MESSAGES", "VOICES". */
   label: string;
   /** How far the month goes this way, on the choice being browsed. */
   figure: SpendFigure;

@@ -18,7 +18,7 @@ export interface CloudSampleActionsProps {
  * Buying the plan being sampled, from under its voices.
  *
  * A container, nothing drawn of its own: the selling is `usePlanSale`, the
- * same checkout the carousel goes through, and the row is
+ * same checkout the paywall goes through, and the row is
  * `CloudSampleFooter`. A plan bought here needs no telling anybody: the
  * subscription store turns active, and `useVoiceSource` lands the reader on
  * the voice they were sampling and puts this away.

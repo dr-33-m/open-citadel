@@ -1,11 +1,10 @@
 /**
  * Managing the voice catalogue, and serving its samples.
  *
- * The admin half mirrors `/admin/models`: an id and a tier go in, everything
+ * The admin half mirrors `/admin/models`: an id goes in, everything
  * OpenRouter publishes (the price, the voice list, the length limit) is pulled
  * from OpenRouter, and an id it does not know is refused before it can reach
- * a reader. The tier is required, never defaulted, so a dear voice is never
- * added to the cheapest plan by omission.
+ * a reader. A voice added here is on every plan.
  *
  * The other half is the samples: free, unmetered and unauthenticated, because
  * trying a voice must never cost anything, and capped per caller like the
@@ -13,7 +12,7 @@
  */
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { listedVoices, PLAN_ORDER, SPEECH_FORMATS, type PlanId, type SpeechFormat } from 'samwell-shared';
+import { listedVoices, SPEECH_FORMATS, type SpeechFormat } from 'samwell-shared';
 import { z } from 'zod';
 
 import { parseByteRange } from './byte-range.js';
@@ -22,8 +21,6 @@ import { rateLimit } from './rate-limit.js';
 import { voiceCatalog } from './voice-catalog.js';
 import { fetchOpenRouterVoiceModel, toVoiceModel, type VoiceModelInput } from './voice-metadata.js';
 import { generateSamples, readSample, type SampleRun } from './voice-samples.js';
-
-const PlanSchema = z.enum(PLAN_ORDER as unknown as [PlanId, ...PlanId[]]);
 
 const VoiceFieldsSchema = z.object({
   label: z.string().min(1).max(80).optional(),
@@ -35,8 +32,7 @@ const VoiceFieldsSchema = z.object({
   formats: z.array(z.enum(SPEECH_FORMATS as unknown as [SpeechFormat, ...SpeechFormat[]])).optional(),
 });
 
-const AddVoiceSchema = VoiceFieldsSchema.extend({ id: z.string().min(1), minPlan: PlanSchema });
-const PatchVoiceSchema = VoiceFieldsSchema.extend({ minPlan: PlanSchema.optional() });
+const AddVoiceSchema = VoiceFieldsSchema.extend({ id: z.string().min(1) });
 
 async function pullVoiceModel(id: string, input: VoiceModelInput) {
   const fetched = await fetchOpenRouterVoiceModel(id);
@@ -125,8 +121,7 @@ voiceAdminRoutes.get('/samples', async (c) => {
 
 /**
  * Re-pull a stored voice model, keeping anything the body does not name: a
- * refresh of the facts must never quietly move a voice between tiers or
- * switch its speed or its MP3 back off.
+ * refresh of the facts must never quietly switch its speed or its MP3 back off.
  */
 voiceAdminRoutes.patch('/:id{.+}', async (c) => {
   requireAdminKey(c);
@@ -134,11 +129,10 @@ voiceAdminRoutes.patch('/:id{.+}', async (c) => {
   const existing = await voiceCatalog.find(id);
   if (!existing) throw new HTTPException(404, { message: `Voice model '${id}' is not in the catalogue.` });
 
-  const parsed = PatchVoiceSchema.safeParse(await c.req.json().catch(() => ({})));
+  const parsed = VoiceFieldsSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) throw new HTTPException(400, { message: parsed.error.message });
 
   const model = await pullVoiceModel(id, {
-    minPlan: parsed.data.minPlan ?? existing.minPlan,
     label: parsed.data.label ?? existing.label,
     maker: parsed.data.maker ?? existing.maker,
     description: parsed.data.description ?? existing.description,

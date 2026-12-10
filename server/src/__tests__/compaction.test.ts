@@ -1,8 +1,10 @@
+import { IMAGE_TOKEN_ESTIMATE } from 'samwell-shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   clearToolResults,
   composeStrategies,
+  contentText,
   estimateMessageTokens,
   evictOldest,
   extendFingerprint,
@@ -55,6 +57,40 @@ describe('estimateMessageTokens', () => {
       toolCalls: [{ id: '1', name: 'search', arguments: '{"query":"a long query string"}' }],
     } as never);
     expect(withCall).toBeGreaterThan(plain);
+  });
+});
+
+describe('an attached image', () => {
+  // About what a 375 KB photo is as base64.
+  const base64 = 'A'.repeat(500_000);
+  const photo = (value = base64) => ({
+    role: 'user',
+    content: [
+      { type: 'text', content: 'What is this page about?' },
+      { type: 'image', source: { type: 'data', value, mimeType: 'image/jpeg' } },
+    ],
+  });
+  const words = estimateMessageTokens(user('What is this page about?') as never);
+
+  it('counts as a flat figure, not as the text of its bytes', () => {
+    const tokens = estimateMessageTokens(photo() as never);
+    expect(tokens).toBeGreaterThanOrEqual(words + IMAGE_TOKEN_ESTIMATE);
+    expect(tokens).toBeLessThan(words + IMAGE_TOKEN_ESTIMATE + 10);
+  });
+
+  it('counts each one', () => {
+    const two = { role: 'user', content: [...photo().content, photo().content[1]] };
+    const difference = estimateMessageTokens(two as never) - estimateMessageTokens(photo() as never);
+    expect(difference).toBeGreaterThanOrEqual(IMAGE_TOKEN_ESTIMATE);
+    expect(difference).toBeLessThan(IMAGE_TOKEN_ESTIMATE + 10);
+  });
+
+  it('reads as a placeholder, so its bytes never reach a summary', () => {
+    expect(contentText(photo() as never)).toBe('What is this page about?\n[image]');
+  });
+
+  it('still tells one conversation from another that differs only in the picture', () => {
+    expect(fingerprintMessages([photo()] as never)).not.toBe(fingerprintMessages([photo('B'.repeat(40))] as never));
   });
 });
 

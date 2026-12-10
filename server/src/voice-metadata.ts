@@ -15,7 +15,6 @@ import {
   pricePerMillionCharactersFromTokens,
   withPcm,
   type CloudVoiceModel,
-  type PlanId,
   type SpeechFormat,
 } from 'samwell-shared';
 
@@ -76,7 +75,6 @@ function readableName(name: string): string {
 }
 
 export interface VoiceModelInput {
-  minPlan: PlanId;
   label?: string;
   maker?: string;
   description?: string;
@@ -109,7 +107,6 @@ export function toVoiceModel(
     label: input.label ?? readableName(name),
     maker: input.maker ?? (name.includes(':') ? name.slice(0, name.indexOf(':')).trim() : id.split('/')[0]),
     description: input.description ?? readableName(name),
-    minPlan: input.minPlan,
     pricePerMillionCharacters: readVoicePrice(entry),
     maxCharacters: Math.min(CLOUD_VOICE_MAX_CHARACTERS, context ?? CLOUD_VOICE_MAX_CHARACTERS),
     // Off unless somebody has heard it work: a maker that answers 400 to a

@@ -39,6 +39,7 @@ vi.mock('@tanstack/ai-client', async (importOriginal) => {
   };
 });
 vi.mock('@/components/toast/toast-provider', () => ({ showToast: vi.fn() }));
+vi.mock('@/stores/upgrade-offer', () => ({ moreNeuronsOffer: vi.fn(() => null) }));
 vi.mock('@/lib/observe', () => ({ reportHandled: vi.fn(), track: vi.fn(), startTimer: () => () => 0 }));
 vi.mock('@/components/icons', () => ({ ArrowRight: () => null }));
 vi.mock('@/lib/network', () => ({
@@ -60,6 +61,7 @@ vi.mock('@/stores/approval', () => ({
 vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ cloudThinkingBudget: 'low' }) } }));
 
 const { showToast } = await import('@/components/toast/toast-provider');
+const { moreNeuronsOffer } = await import('@/stores/upgrade-offer');
 const { CloudUnreachable, hasPendingToolCall, sayCloudTurnFailed, sendCloudChatTurn } = await import('@/services/cloud-chat');
 
 const started = { type: 'RUN_STARTED', runId: 'r1', threadId: 't', timestamp: at };
@@ -161,7 +163,17 @@ describe('how a failed turn is said', () => {
 
   it('gives a refusal its own sentence', () => {
     sayCloudTurnFailed(new Error('XHR error! status: 402 Payment Required'));
-    expect(lastToast()).toEqual({ key: 'cloud-turn-failed', message: expect.stringContaining('AI Credits') });
+    expect(lastToast()).toEqual({ key: 'cloud-turn-failed', message: expect.stringContaining('out of Neurons') });
+  });
+
+  it('offers more Neurons on that refusal, under the same key, and on no other', () => {
+    vi.mocked(moreNeuronsOffer).mockReturnValueOnce({ message: 'Out. See plans with more.', actionLabel: 'More neurons' });
+    sayCloudTurnFailed(new Error('XHR error! status: 402 Payment Required'));
+    expect(lastToast()).toEqual({ key: 'cloud-turn-failed', message: 'Out. See plans with more.', actionLabel: 'More neurons' });
+
+    vi.mocked(moreNeuronsOffer).mockClear();
+    sayCloudTurnFailed(new Error('XHR error! status: 429 Too Many Requests'));
+    expect(moreNeuronsOffer).not.toHaveBeenCalled();
   });
 
   it('says the connection is the problem when the server could not be reached', () => {

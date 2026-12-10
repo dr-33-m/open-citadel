@@ -38,6 +38,20 @@ export function formatHours(hours: number): string {
 }
 
 /**
+ * A stretch of listening as a figure and its unit: "60 hours", "1.9 hours",
+ * "54 minutes". Under an hour is said in minutes, since nobody says "0.9
+ * hours". `short` is the same for a place as narrow as a tab: "54 MIN".
+ */
+export function listeningTime(hours: number): { value: string; unit: string; short: string } {
+  if (hours < 1) {
+    const minutes = Math.max(1, Math.round(hours * 60));
+    return { value: String(minutes), unit: minutes === 1 ? 'minute' : 'minutes', short: `${minutes} MIN` };
+  }
+  const value = formatHours(hours);
+  return { value, unit: value === '1' ? 'hour' : 'hours', short: `${value} H` };
+}
+
+/**
  * `1 BOOK`, `12 EPISODES`: a count and its noun, the way a list's subtitle
  * reads. The plural is the singular plus S unless it is given.
  */
