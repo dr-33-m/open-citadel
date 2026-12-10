@@ -9,7 +9,7 @@ patchedDependencies:
     hash: 5902fb4627266a94debe21a8cfe3a0d7832db8ed03de1aa29dd11bf4b0cb1c75
     path: patches/@gorhom__bottom-sheet.patch
   '@rntp/player@5.13.0':
-    hash: 5873534fda02b0cd4626976271bd41021d0b438a7d965a274212218c76837493
+    hash: 5f6b828cdc8f5da8746602018a0cfedec7823f1d047d4cfc0b7d49e785b550c9
     path: patches/@rntp__player@5.13.0.patch
   react-native-executorch@0.10.7:
     hash: ba8aac572bbb6772fe36cd88262d4bfc2ccd409204721a270dd006c01d41023b
@@ -75,7 +75,7 @@ importers:
         version: 7.5.3(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       '@rntp/player':
         specifier: ^5.13.0
-        version: 5.13.0(patch_hash=5873534fda02b0cd4626976271bd41021d0b438a7d965a274212218c76837493)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)
+        version: 5.13.0(patch_hash=5f6b828cdc8f5da8746602018a0cfedec7823f1d047d4cfc0b7d49e785b550c9)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)
       '@shopify/flash-list':
         specifier: ^2.3.3
         version: 2.3.3(@babel/runtime@7.29.2)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -7914,7 +7914,7 @@ snapshots:
 
   '@revenuecat/purchases-typescript-internal@20.16.0': {}
 
-  '@rntp/player@5.13.0(patch_hash=5873534fda02b0cd4626976271bd41021d0b438a7d965a274212218c76837493)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)':
+  '@rntp/player@5.13.0(patch_hash=5f6b828cdc8f5da8746602018a0cfedec7823f1d047d4cfc0b7d49e785b550c9)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)':
     dependencies:
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0)

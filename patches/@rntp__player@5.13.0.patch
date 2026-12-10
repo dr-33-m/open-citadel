@@ -583,6 +583,152 @@ index 626e4a4a85347d894326965b6081c46ba7b1cd6e..3bc9f705a9b58914c6b300131e17ff89
        rate: state == .playing ? Double(rate) : 0.0
      )
    }
+diff --git a/lib/commonjs/audio.js b/lib/commonjs/audio.js
+index 3089485a32858f3a260dcce26a0845aed1dca48f..bc8ab7dda88296446d067f030e34b4e8573f1fdc 100644
+--- a/lib/commonjs/audio.js
++++ b/lib/commonjs/audio.js
+@@ -43,6 +43,7 @@ exports.replaceMediaItem = replaceMediaItem;
+ exports.retry = retry;
+ exports.seekBy = seekBy;
+ exports.seekTo = seekTo;
++exports.setHighlighted = setHighlighted;
+ exports.seekToLiveEdge = seekToLiveEdge;
+ exports.setBrowseTree = setBrowseTree;
+ exports.setCommands = setCommands;
+@@ -397,6 +398,12 @@ function stop() {
+   _trackPlayerModule.TrackPlayer.stop();
+ }
+ 
++/** PATCHED (Open Citadel): see src/audio.ts. */
++function setHighlighted(highlighted) {
++  if (_reactNative.Platform.OS !== 'android') return;
++  _trackPlayerModule.TrackPlayer.setHighlighted(highlighted);
++}
++
+ /** Seek to a position in seconds. */
+ function seekTo(position) {
+   _trackPlayerModule.TrackPlayer.seekTo(position);
+diff --git a/lib/commonjs/events/index.js b/lib/commonjs/events/index.js
+index 09ed3363aa21a9495b043365d45f0249fe503a41..8c7ebbaffc9833a5ae6561fa403d433a2977b4b4 100644
+--- a/lib/commonjs/events/index.js
++++ b/lib/commonjs/events/index.js
+@@ -168,6 +168,7 @@ let Event = exports.Event = /*#__PURE__*/function (Event) {
+   Event["RemoteSkipForward"] = "event.remote-skip-forward";
+   /** @deprecated Use registerRemoteHandlers. Removed in 6.0. */
+   Event["RemoteSkipBackward"] = "event.remote-skip-backward";
++  Event["RemoteHighlight"] = "event.remote-highlight";
+   Event["SleepTimerTriggered"] = "event.sleep-timer-triggered";
+   /**
+    * Emitted when a car browser asks for the library root: the first eligible
+diff --git a/lib/module/audio.js b/lib/module/audio.js
+index 1ab8c9a5da9479963042097df69537d17cf79737..780100535264dbc72e3cc8adecd5443f6a082839 100644
+--- a/lib/module/audio.js
++++ b/lib/module/audio.js
+@@ -337,6 +337,12 @@ export function stop() {
+   TrackPlayer.stop();
+ }
+ 
++/** PATCHED (Open Citadel): see src/audio.ts. */
++export function setHighlighted(highlighted) {
++  if (Platform.OS !== 'android') return;
++  TrackPlayer.setHighlighted(highlighted);
++}
++
+ /** Seek to a position in seconds. */
+ export function seekTo(position) {
+   TrackPlayer.seekTo(position);
+diff --git a/lib/module/events/index.js b/lib/module/events/index.js
+index 7c8846df5ac2bbcc5f005e73a4f4ae43493aa81f..d1149b300b98650f18e1636492a2a3d62ac3cf66 100644
+--- a/lib/module/events/index.js
++++ b/lib/module/events/index.js
+@@ -30,6 +30,7 @@ export let Event = /*#__PURE__*/function (Event) {
+   Event["RemoteSkipForward"] = "event.remote-skip-forward";
+   /** @deprecated Use registerRemoteHandlers. Removed in 6.0. */
+   Event["RemoteSkipBackward"] = "event.remote-skip-backward";
++  Event["RemoteHighlight"] = "event.remote-highlight";
+   Event["SleepTimerTriggered"] = "event.sleep-timer-triggered";
+   /**
+    * Emitted when a car browser asks for the library root: the first eligible
+diff --git a/lib/typescript/src/NativeTrackPlayer.d.ts b/lib/typescript/src/NativeTrackPlayer.d.ts
+index e713da6a3046dc0c7703fe739df0e753b2bc183f..14f9cc3669f0c0b516d0800004ee4fc25522f756 100644
+--- a/lib/typescript/src/NativeTrackPlayer.d.ts
++++ b/lib/typescript/src/NativeTrackPlayer.d.ts
+@@ -14,6 +14,7 @@ export interface Spec extends TurboModule {
+     play(): void;
+     pause(): void;
+     stop(): void;
++    setHighlighted(highlighted: boolean): void;
+     seekTo(position: number): void;
+     seekToLiveEdge(): void;
+     seekBy(offset: number): void;
+diff --git a/lib/typescript/src/audio.d.ts b/lib/typescript/src/audio.d.ts
+index ef35cefaf7f79d53d91530b0f3250195d613641c..01b529c25934b59304d60c281a143624b2a51ca2 100644
+--- a/lib/typescript/src/audio.d.ts
++++ b/lib/typescript/src/audio.d.ts
+@@ -99,6 +99,8 @@ export declare function pause(): void;
+ export declare function stop(): void;
+ /** Seek to a position in seconds. */
+ export declare function seekTo(position: number): void;
++/** PATCHED (Open Citadel): see src/audio.ts. */
++export declare function setHighlighted(highlighted: boolean): void;
+ /**
+  * Move the current isLive item to now without changing play/pause intention.
+  * @since 5.7.0
+diff --git a/lib/typescript/src/events/RemoteControl.d.ts b/lib/typescript/src/events/RemoteControl.d.ts
+index fc1433d387d495745d7bf5930e0b297b6af7742d..f44d401e8281b6fe162e5497fe2735ab5bb190c7 100644
+--- a/lib/typescript/src/events/RemoteControl.d.ts
++++ b/lib/typescript/src/events/RemoteControl.d.ts
+@@ -29,4 +29,7 @@ export interface RemoteSkipForwardEvent {
+ export interface RemoteSkipBackwardEvent {
+     interval: number;
+ }
++/** PATCHED (Open Citadel): the notification's Highlight button was pressed. */
++export interface RemoteHighlightEvent {
++}
+ //# sourceMappingURL=RemoteControl.d.ts.map
+\ No newline at end of file
+diff --git a/lib/typescript/src/events/index.d.ts b/lib/typescript/src/events/index.d.ts
+index 3d903b93d60c702bf026cab15d67a13b9cb80dc9..a006c89b15a56458c149c886f556859d6b7f4884 100644
+--- a/lib/typescript/src/events/index.d.ts
++++ b/lib/typescript/src/events/index.d.ts
+@@ -7,7 +7,7 @@ import type { IsPlayingChangedEvent } from './IsPlayingChanged';
+ import type { MediaItemTransitionEvent } from './MediaItemTransition';
+ import type { MediaMetadataChangedEvent } from './MediaMetadataChanged';
+ import type { MetadataReceivedEvent } from './MetadataReceived';
+-import type { RemotePlayEvent, RemotePauseEvent, RemoteNextEvent, RemotePreviousEvent, RemoteStopEvent, RemoteSeekEvent, RemoteSkipForwardEvent, RemoteSkipBackwardEvent } from './RemoteControl';
++import type { RemotePlayEvent, RemotePauseEvent, RemoteNextEvent, RemotePreviousEvent, RemoteStopEvent, RemoteSeekEvent, RemoteSkipForwardEvent, RemoteSkipBackwardEvent, RemoteHighlightEvent } from './RemoteControl';
+ import type { PlaybackErrorEvent } from './PlaybackError';
+ import type { PlaybackProgressUpdatedEvent } from './PlaybackProgressUpdated';
+ import type { QueueChangedEvent } from './QueueChanged';
+@@ -38,6 +38,7 @@ export declare enum Event {
+     RemoteSkipForward = "event.remote-skip-forward",
+     /** @deprecated Use registerRemoteHandlers. Removed in 6.0. */
+     RemoteSkipBackward = "event.remote-skip-backward",
++    RemoteHighlight = "event.remote-highlight",
+     SleepTimerTriggered = "event.sleep-timer-triggered",
+     /**
+      * Emitted when a car browser asks for the library root: the first eligible
+@@ -82,6 +83,7 @@ export type EventPayloadByEvent = {
+     [Event.RemoteSeek]: RemoteSeekEvent;
+     [Event.RemoteSkipForward]: RemoteSkipForwardEvent;
+     [Event.RemoteSkipBackward]: RemoteSkipBackwardEvent;
++    [Event.RemoteHighlight]: RemoteHighlightEvent;
+     [Event.SleepTimerTriggered]: SleepTimerTriggeredEvent;
+     [Event.BrowseRefreshRequested]: BrowseRefreshRequestedEvent;
+ };
+diff --git a/lib/typescript/src/interfaces/MediaItem.d.ts b/lib/typescript/src/interfaces/MediaItem.d.ts
+index 3689842ac4d0b39eaf347e4bace291d33f049379..f3574d3b6bf933ad6e4299cfe6d4ddce9b7e2730 100644
+--- a/lib/typescript/src/interfaces/MediaItem.d.ts
++++ b/lib/typescript/src/interfaces/MediaItem.d.ts
+@@ -45,6 +45,8 @@ export interface MediaItem {
+      * Duration in seconds (optional hint for UI).
+      */
+     duration?: number;
++    /** PATCHED (Open Citadel): see src/interfaces/MediaItem.ts. */
++    startPosition?: number;
+     /**
+      * Whether this is a live stream.
+      *
 diff --git a/src/NativeTrackPlayer.ts b/src/NativeTrackPlayer.ts
 index 3411f727f41f62f927508b6ef6c50d67057c4497..d4cfa0cf152bab4f9f87f3bd4cd92fec11adfaa2 100644
 --- a/src/NativeTrackPlayer.ts
