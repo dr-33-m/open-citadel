@@ -39,6 +39,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ChatMiddleware, ModelMessage } from '@tanstack/ai';
+import { IMAGE_TOKEN_ESTIMATE, imagesIn, isImagePart } from 'samwell-shared';
 
 /**
  * Rewrites the conversation, or returns `null` to leave it alone.
@@ -80,6 +81,9 @@ function textOf(message: ModelMessage): string {
   return parts.join('\n');
 }
 
+/** What an image reads as, wherever a message is wanted as words. */
+const IMAGE_PLACEHOLDER = '[image]';
+
 /** The words of a message, without its tool calls. */
 export function contentText(message: ModelMessage): string {
   const parts: string[] = [];
@@ -89,6 +93,7 @@ export function contentText(message: ModelMessage): string {
   else if (Array.isArray(content)) {
     for (const part of content) {
       if (typeof part === 'string') parts.push(part);
+      else if (isImagePart(part)) parts.push(IMAGE_PLACEHOLDER);
       else if (part && typeof part === 'object') {
         const value = part as { content?: unknown; text?: unknown };
         if (typeof value.content === 'string') parts.push(value.content);
@@ -122,6 +127,8 @@ export function extendFingerprint(from: string, messages: ModelMessage[]): strin
       .update(message.role)
       .update('\u0000')
       .update(textOf(message))
+      // The words call every image the same thing, so the pictures themselves.
+      .update(imagesIn(message.content).map((image) => image.source.value).join('\u0000'))
       .digest('hex');
   }
   return fingerprint;
@@ -145,7 +152,8 @@ const MESSAGE_OVERHEAD_TOKENS = 6;
 
 export function estimateMessageTokens(message: ModelMessage): number {
   const text = textOf(message);
-  return Math.ceil(text.length / CHARS_PER_TOKEN) + MESSAGE_OVERHEAD_TOKENS;
+  const images = imagesIn(message.content).length * IMAGE_TOKEN_ESTIMATE;
+  return Math.ceil(text.length / CHARS_PER_TOKEN) + images + MESSAGE_OVERHEAD_TOKENS;
 }
 
 /**

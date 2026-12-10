@@ -24,13 +24,13 @@ import { disconnectSignal } from './disconnect.js';
 import { meterStream, type MeteredBilling } from './metering.js';
 import { modelRequestFor, pickModel } from './model-request.js';
 import { personaPromptsFor } from './prompts.js';
-import { readChatRequest } from './request.js';
+import { chatBodyLimit, readChatRequest } from './request.js';
 import { assembleTools } from './tools.js';
 import { openTurns } from './turn-state.js';
 
 export const chatRoutes = new Hono();
 
-chatRoutes.post('/http', async (c) => {
+chatRoutes.post('/http', chatBodyLimit, async (c) => {
   requireOpenRouterKey();
 
   const { id: accountId } = await readIdentity(c);

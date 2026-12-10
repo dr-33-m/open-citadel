@@ -3,9 +3,24 @@
  * anything is decided about who pays or what answers.
  */
 import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { readOnboardingFeeds } from 'samwell-shared';
 
 import { readRunParams, splitSystemMessages, type RunParams } from '../run-request.js';
+
+/**
+ * The largest request this route reads.
+ *
+ * The whole conversation arrives on every request and is parsed in memory, so
+ * something has to bound it before the parsing does. Text comes nowhere near:
+ * it leaves room for a few attached images.
+ */
+export const MAX_CHAT_BODY_BYTES = 8 * 1024 * 1024;
+
+export const chatBodyLimit = bodyLimit({
+  maxSize: MAX_CHAT_BODY_BYTES,
+  onError: (c) => c.json({ error: 'request_too_large', limit: MAX_CHAT_BODY_BYTES }, 413),
+});
 
 /**
  * Which Samwell is answering: the one Samwell, or, for builds from before
