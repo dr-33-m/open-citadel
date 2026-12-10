@@ -1,9 +1,12 @@
 import { create } from 'zustand';
 
+import { LogIn } from '@/components/icons';
+import { showToast } from '@/components/toast/toast-provider';
 import { ACCOUNT_ENABLED } from '@/constants/logto';
 import {
     AccountCancelled,
     signOut as endSession,
+    onSessionExpired,
     readProfile,
     signIn as startSignIn,
     type AccountEntry,
@@ -99,6 +102,20 @@ function adoptAccountName(name: string | null) {
 function bindPurchases(sub: string) {
   void identify(sub).catch((error) => {
     if (__DEV__) console.warn('[Account] Could not identify with RevenueCat:', error);
+  });
+}
+
+/**
+ * What every way out of a session has to undo besides the session itself: the
+ * plan read for that account, and RevenueCat's idea of who this is, so the
+ * next person to sign in on this device does not inherit the last one's plan.
+ * Not awaited: the session is already gone, and a purchases SDK that cannot be
+ * reached must not leave somebody looking signed in.
+ */
+function forgetAccount() {
+  useSubscriptionStore.getState().reset();
+  void forget().catch((error) => {
+    if (__DEV__) console.warn('[Account] Could not sign out of RevenueCat:', error);
   });
 }
 
@@ -199,10 +216,7 @@ export const useAccountStore = create<AccountState>((set) => ({
       if (__DEV__) console.warn('[Account] Session cleanup after delete:', error);
     }
     set({ ...signedOut, busy: false, error: null });
-    useSubscriptionStore.getState().reset();
-    void forget().catch((error) => {
-      if (__DEV__) console.warn('[Account] Could not sign out of RevenueCat:', error);
-    });
+    forgetAccount();
     return true;
   },
 
@@ -211,17 +225,7 @@ export const useAccountStore = create<AccountState>((set) => ({
     try {
       await endSession();
       set(signedOut);
-      useSubscriptionStore.getState().reset();
-      /*
-       * RevenueCat moves to a fresh anonymous customer, so the next person to
-       * sign in on this device does not inherit the last one's plan. Not
-       * awaited with the sign-out itself: the session is already gone, and a
-       * purchases SDK that cannot be reached must not leave somebody looking
-       * signed in.
-       */
-      void forget().catch((error) => {
-        if (__DEV__) console.warn('[Account] Could not sign out of RevenueCat:', error);
-      });
+      forgetAccount();
     } catch (error) {
       set({ error: message(error, 'Could not sign you out. Try again.') });
     } finally {
@@ -229,6 +233,32 @@ export const useAccountStore = create<AccountState>((set) => ({
     }
   },
 }));
+
+/**
+ * Logto refused the session for good (`services/account`), and it has already
+ * been cleared from this phone.
+ *
+ * Said in a toast with the way back on it, raised here rather than through
+ * `error` because the reader is usually in a chat, where no account card is
+ * mounted to show one. Left as it was, every request read the refusal as the
+ * server not answering, and Samwell offered a TRY AGAIN that could never work.
+ *
+ * Once only: the requests that were waiting on the same refresh all hear the
+ * same refusal.
+ */
+onSessionExpired(() => {
+  if (useAccountStore.getState().status !== 'signedIn') return;
+  useAccountStore.setState(signedOut);
+  forgetAccount();
+  showToast({
+    key: 'account',
+    message: 'Your sign-in has expired. Sign in again.',
+    persistent: true,
+    actionIcon: LogIn,
+    actionLabel: 'Sign in',
+    onActionPress: () => void useAccountStore.getState().signIn('sign_in'),
+  });
+});
 
 /**
  * Whether Samwell Cloud has an account to bill, without subscribing to the
