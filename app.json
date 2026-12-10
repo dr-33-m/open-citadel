@@ -86,7 +86,6 @@
       ],
       "./plugins/withCoreDesugaring",
       "./plugins/withCleartextTraffic",
-      ["./plugins/withGradleVersion", "8.13"],
       "./plugins/withAbiFilters",
       "./plugins/withExecuTorchPackaging",
       "./plugins/withReadiumPodfile",
