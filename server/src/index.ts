@@ -42,7 +42,6 @@ import {
   type CloudModelOption,
   type ModelPricing,
   type PlanId,
-  voicesForPlan,
 } from 'samwell-shared';
 import { z } from 'zod';
 
@@ -714,13 +713,11 @@ app.get('/health', async (c) => {
       .filter((model) => model.inputPricePerMillion === null || model.outputPricePerMillion === null)
       .map((model) => model.id),
     /*
-     * The same two questions for the cloud voices. A plan that reaches no
-     * voice draws an empty Cloud pane, and a voice with no price refuses
-     * every piece; neither says anything in a log.
+     * The same two questions for the cloud voices. An empty catalogue draws
+     * an empty Cloud pane, and a voice with no price refuses every piece;
+     * neither says anything in a log. Every plan has every voice.
      */
-    voicesByPlan: Object.fromEntries(
-      PLAN_ORDER.map((plan) => [plan, voicesForPlan(voices, plan).length]),
-    ),
+    voicesByPlan: Object.fromEntries(PLAN_ORDER.map((plan) => [plan, voices.length])),
     voicesMissingPrices: voices
       .filter((voice) => voice.pricePerMillionCharacters === null)
       .map((voice) => voice.id),

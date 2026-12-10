@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import { CLOUD_VOICE_CATALOG, listedVoices, type VoiceModelView } from 'samwell-shared';
 
-import { boxContents, cloudFigures, versionInfo, voiceBoxes, voiceVersions } from '@/features/tts/utils/cloud-voice-cards';
+import { boxContents, cloudFigures, listeningSpan, versionInfo, voiceBoxes, voiceVersions } from '@/features/tts/utils/cloud-voice-cards';
 
 const VIEWS: VoiceModelView[] = CLOUD_VOICE_CATALOG.map((model, at) => ({
   id: model.id,
   label: model.label,
   maker: model.maker,
   description: model.description,
-  minPlan: model.minPlan,
   speedSupported: model.speedSupported,
   maxCharacters: model.maxCharacters,
   voices: listedVoices(model),
@@ -21,16 +20,26 @@ const VIEWS: VoiceModelView[] = CLOUD_VOICE_CATALOG.map((model, at) => ({
 const of = (maker: string) => VIEWS.filter((model) => model.maker === maker);
 
 describe('voiceBoxes', () => {
-  it('lists each box once, locked with the plan that opens it', () => {
-    expect(voiceBoxes(VIEWS, 'grand_maester')).toEqual([
-      { maker: 'Kokoro', label: 'KOKORO', locked: null, minPlan: 'maester' },
-      { maker: 'Google', label: 'GOOGLE', locked: null, minPlan: 'grand_maester' },
-      { maker: 'ElevenLabs', label: 'ELEVENLABS', locked: 'ARCHMAESTER', minPlan: 'archmaester' },
+  it('lists each box once, with how long the plan’s month lasts on it, and locks none', () => {
+    expect(voiceBoxes(VIEWS, 'archmaester')).toEqual([
+      { maker: 'Kokoro', label: 'KOKORO', time: '90 H' },
+      { maker: 'Google', label: 'GOOGLE', time: '30\u201345 H' },
+      { maker: 'ElevenLabs', label: 'ELEVENLABS', time: '18\u201323 H' },
     ]);
   });
+});
 
-  it('locks every box for a reader with no plan', () => {
-    expect(voiceBoxes(VIEWS, null).every((box) => box.locked !== null)).toBe(true);
+describe('listeningSpan', () => {
+  const lasting = (hours: number) => ({ ...VIEWS[0], hours, hoursByPlan: {} });
+
+  it('says minutes under an hour, and both units when a span crosses it', () => {
+    expect(listeningSpan([lasting(0.9)], null)).toBe('54 MIN');
+    expect(listeningSpan([lasting(0.9), lasting(1.9)], null)).toBe('54 MIN\u20131.9 H');
+    expect(listeningSpan([lasting(3.7), lasting(2.4)], null)).toBe('2.4\u20133.7 H');
+  });
+
+  it('says nothing for voices with no figure', () => {
+    expect(listeningSpan([{ ...VIEWS[0], hours: null, hoursByPlan: {} }], 'maester')).toBeNull();
   });
 });
 
@@ -50,7 +59,7 @@ describe('boxContents', () => {
     expect(contents[0]).toMatchObject({ model: of('Kokoro')[0], versions: [] });
   });
 
-  it('has a pane only for the boxes the plan opens', () => {
+  it('has a pane only for the boxes it is given', () => {
     const reached = VIEWS.filter((model) => model.maker !== 'ElevenLabs');
     expect(boxContents(reached, null, null).map((content) => content.maker)).toEqual(['Kokoro', 'Google']);
     expect(boxContents([], null, null)).toEqual([]);
@@ -59,12 +68,12 @@ describe('boxContents', () => {
 
 describe('voiceVersions', () => {
   it('tells a box versions apart by what differs, and offers none for a single version', () => {
-    expect(voiceVersions(of('Google')).map((choice) => choice.label)).toEqual(['FLASH LITE', 'FLASH']);
-    expect(voiceVersions(of('ElevenLabs'))).toEqual([
-      { value: 'elevenlabs/eleven-v4-turbo', label: 'V4 TURBO' },
-      { value: 'elevenlabs/eleven-v4', label: 'V4' },
+    expect(voiceVersions(of('Google'), null).map((choice) => choice.label)).toEqual(['FLASH LITE', 'FLASH']);
+    expect(voiceVersions(of('ElevenLabs'), 'archmaester')).toEqual([
+      { value: 'elevenlabs/eleven-v4-turbo', label: 'V4 TURBO', detail: '23 H' },
+      { value: 'elevenlabs/eleven-v4', label: 'V4', detail: '18 H' },
     ]);
-    expect(voiceVersions(of('Kokoro'))).toEqual([]);
+    expect(voiceVersions(of('Kokoro'), null)).toEqual([]);
   });
 });
 
@@ -79,6 +88,10 @@ describe('cloudFigures', () => {
   it('reads the hours for the plan held, where the server sent them', () => {
     expect(cloudFigures(of('ElevenLabs')[0], 'archmaester')[0]).toMatchObject({ value: '≈ 23' });
     expect(cloudFigures(of('ElevenLabs')[0], 'maester')[0]).toMatchObject({ value: '≈ 15' });
+  });
+
+  it('says a month shorter than an hour in minutes', () => {
+    expect(cloudFigures({ ...VIEWS[0], hours: 0.9, hoursByPlan: {} }, null)[0]).toMatchObject({ value: '≈ 54', unit: 'minutes' });
   });
 
   it('keeps a tenth under ten hours, and says one of a thing as one', () => {
@@ -103,7 +116,7 @@ describe('versionInfo', () => {
     expect(info).toMatchObject({ label: 'GOOGLE', title: 'Gemini Flash Lite', line: 'Clear and natural, and it lasts.' });
     expect(info.figures).toHaveLength(2);
     expect(info.points).toEqual([
-      'Hours are what a whole month of Neurons buys on this voice.',
+      'The time is what a whole month of Neurons buys on this voice.',
       'A chapter is about 25 minutes of listening.',
       'This voice reads at its own pace, so there is no speed to set.',
     ]);

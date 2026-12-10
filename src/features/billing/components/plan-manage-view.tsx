@@ -95,7 +95,7 @@ export function PlanManageView({
 
         {canUpgrade ? (
           <GoldButton
-            label="UPGRADE PLAN"
+            label="MORE NEURONS"
             icon={TrendingUp}
             size="compact"
             disabled={controlsDisabled}
@@ -103,7 +103,7 @@ export function PlanManageView({
           />
         ) : (
           <ThemedText type="bodySm" color={mutedForeground}>
-            You are on the highest plan.
+            You are on the largest plan.
           </ThemedText>
         )}
 
@@ -129,7 +129,7 @@ export function PlanManageView({
               <ManagementRow
                 icon={TrendingDown}
                 label="Downgrade plan"
-                detail="Choose a lower plan for your next renewal"
+                detail="Choose a smaller plan for your next renewal"
                 busy={false}
                 disabled={controlsDisabled}
                 onPress={onDowngrade}

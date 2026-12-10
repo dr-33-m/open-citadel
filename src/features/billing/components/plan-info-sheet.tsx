@@ -10,24 +10,19 @@ import { PlanNeurons } from '@/features/billing/components/plan-neurons';
 import { PlanSpendPanes } from '@/features/billing/components/plan-spend-panes';
 import { PlanSpendTile } from '@/features/billing/components/plan-spend-tile';
 import { usePlanInfo } from '@/features/billing/hooks/use-plan-info';
-import type { PlanFactModel } from '@/features/billing/utils/plan-facts';
 import { PLAN_ICON } from '@/features/billing/utils/plan-icon';
+import { ROUTER_LINE, ROUTER_PITCH } from '@/features/billing/utils/plan-offer-copy';
 import type { PlanSpend } from '@/features/billing/utils/plan-spend';
 import { useThemeTokens } from '@/hooks/use-theme-tokens';
 import type { CreditPlan, VoiceFigures } from 'samwell-shared';
 
-const TAGLINE = 'Cloud intelligence for your Citadel.';
-
-const SPEND_ICON: Record<PlanSpend, LucideIcon> = { brains: Brain, voices: AudioLines };
+const SPEND_ICON: Record<PlanSpend, LucideIcon> = { messages: Brain, voices: AudioLines };
 
 export interface PlanInfoSheetProps {
   visible: boolean;
   onClose: () => void;
   plan: CreditPlan;
-  models: readonly PlanFactModel[];
-  /** The server's own count, for when the catalogue itself is not available. */
-  modelCount: number;
-  /** The cloud reading voices and their hours; null from an older server, which leaves the brains alone. */
+  /** The cloud reading voices and their hours; null until the server says, which leaves the messages alone. */
   voices?: VoiceFigures | null;
   /** The side whoever raised the sheet was asking about. */
   opensOn?: PlanSpend;
@@ -36,44 +31,37 @@ export interface PlanInfoSheetProps {
 /**
  * What a plan buys, as one figure and the two things it is spent on.
  *
- * The month's Neurons lead, because they are the one thing bought. Under
- * them sit two equal tiles, brains and voices, each saying how far the whole
- * month would go spent its way: that the two draw on one balance is the
- * thing a reader most needs to take away, so it is the layout itself and not
- * a sentence. The tiles are also the tabs. The chosen one shows, beneath, the
- * control that browses its estimate and the list of what the plan includes
- * (`PlanSpendPanes`), so only one inventory is ever on screen, and the two
- * trade places with the short step the reading voice's panes take.
- *
- * Everything the sheet says is a number the server derived or a sum the
- * plan's own constants make true (`plan-spend.ts`). Against an older server
- * it keeps every promise it still can: no voices leaves one tile, no
- * catalogue leaves the counts.
+ * How Samwell picks his brain, then the month's Neurons, because they are the
+ * one thing bought. Under them sit two equal tiles, messages and voices, each
+ * saying how far the whole month would go spent its way: that the two draw on
+ * one balance is the thing a reader most needs to take away, so it is the
+ * layout itself and not a sentence. The tiles are also the tabs, and the
+ * chosen one shows its figure case by case beneath (`PlanSpendPanes`).
  */
-export function PlanInfoSheet({ visible, onClose, plan, models, modelCount, voices = null, opensOn = 'brains' }: PlanInfoSheetProps) {
+export function PlanInfoSheet({ visible, onClose, plan, voices = null, opensOn = 'messages' }: PlanInfoSheetProps) {
   const tokens = useThemeTokens();
   const muted = tokens['--color-muted-foreground'];
-  const info = usePlanInfo({ plan, models, modelCount, voices, opensOn });
-  const shared = info.tiles.length > 1;
+  const info = usePlanInfo({ plan, voices, opensOn });
 
   return (
     // A fixed viewport gives the registered scroll view a real box to scroll
     // inside, and keeps the sheet still as the sides trade places.
     <Sheet visible={visible} onClose={onClose} stackBehavior="push" fixedHeightRatio={0.82} scrollable>
+      <View className="flex-row items-center gap-3 px-6 pt-2">
+        <PrefixIcon icon={PLAN_ICON[plan.id]} color={tokens['--color-primary']} />
+        <View className="flex-1 gap-0.5">
+          <ThemedText type="headlineSm">{plan.label}</ThemedText>
+          <ThemedText type="bodySm" color={muted}>
+            {ROUTER_LINE}
+          </ThemedText>
+        </View>
+      </View>
       <PageFade edges="both" surface="popover">
         <Sheet.ScrollView showsVerticalScrollIndicator={false}>
-          <View className="gap-6 px-6 pb-6 pt-2">
-            <View className="flex-row items-center gap-3">
-              <PrefixIcon icon={PLAN_ICON[plan.id]} color={tokens['--color-primary']} />
-              <View className="flex-1 gap-0.5">
-                <ThemedText type="headlineSm">{plan.label}</ThemedText>
-                <ThemedText type="bodySm" color={muted}>
-                  {TAGLINE}
-                </ThemedText>
-              </View>
-            </View>
+          <View className="gap-6 px-6 py-6">
+            <ThemedText type="bodyMd">{ROUTER_PITCH}</ThemedText>
 
-            <PlanNeurons plan={plan} shared={shared} />
+            <PlanNeurons plan={plan} />
 
             <View className="gap-2">
               <ThemedText type="labelSm" color={muted}>
@@ -93,7 +81,7 @@ export function PlanInfoSheet({ visible, onClose, plan, models, modelCount, voic
               </View>
             </View>
 
-            <PlanSpendPanes shown={info.shown} panes={info.panes} />
+            <PlanSpendPanes shown={info.shown} sides={info.sides} />
           </View>
         </Sheet.ScrollView>
       </PageFade>

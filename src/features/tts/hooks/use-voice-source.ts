@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { CreditPlan, PlanId } from 'samwell-shared';
+import type { PlanId } from 'samwell-shared';
 
 import { CAN_SELL_PLANS } from '@/features/billing/utils/can-sell';
-import { cloudPaneView, cloudVoiceForPlan, plansForMaker } from '@/features/tts/utils/cloud-voices';
+import { cloudPaneView, cloudVoiceForPlan } from '@/features/tts/utils/cloud-voices';
 import { planShortName } from '@/utils/plan-name';
 import {
   CLOUD_PLANS_ELSEWHERE,
-  CLOUD_PLANS_LINE,
   CLOUD_VOICES_SOON,
   CLOUD_WITH_A_PLAN,
   type VoiceSource,
@@ -20,8 +19,6 @@ import type { PlanPreview } from '@/services/billing-plans';
 import { useSettingsStore } from '@/stores/settings';
 import { useSubscriptionStore } from '@/stores/subscription';
 
-type PlansOffer = { line: string; plans: CreditPlan[]; initialPlanId: PlanId | undefined };
-
 /**
  * A plan whose voices are being heard before it is bought. `key` is the voice
  * chosen while sampling, held here and nowhere else; `open` is whether the
@@ -33,14 +30,12 @@ const NO_SAMPLE: Sample = { plan: null, key: null, open: false };
 
 /**
  * Put the reading voice on the cloud voice this plan reads in: the one
- * remembered when the plan reaches it, the plan's default otherwise. Read
- * when a plan has just been bought, so the answer is the one in hand now,
- * not the one at render. Also where a plan bought mid-book lands
- * (`use-cloud-voice-failure`), since the plan may not reach the voice that
- * was reading.
+ * remembered, or the default. Read when a plan has just been bought, so the
+ * answer is the one in hand now, not the one at render. Also where a plan
+ * bought mid-book lands (`use-cloud-voice-failure`).
  *
  * `preferred` is a voice the reader was sampling when they bought: it is
- * where they land when the plan reaches it.
+ * where they land.
  */
 export function landOnCloud(plan: PlanId, preferred?: string | null): void {
   const figures = queryClient.getQueryData<PlanPreview>(billingKeys.planPreview())?.voices;
@@ -70,9 +65,6 @@ export function landOnCloud(plan: PlanId, preferred?: string | null): void {
  * voice as the reading voice, whatever they do next: close the panel, open a
  * book, quit. Buying the plan lands them on the voice they were sampling.
  *
- * A plans sheet still answers a locked voice box (`openPlansFor`), offering
- * only the plans that open it, and above the plan already held.
- *
  * A plan that ends while a cloud voice is chosen puts the voice back on the
  * phone, and the card returns to WITH A PLAN.
  */
@@ -93,9 +85,6 @@ export function useVoiceSource({ source, selectDevice }: { source: VoiceSource; 
   const [sample, setSample] = useState(NO_SAMPLE);
   // A cloud voice is reading, so a plan is held: there is nothing left to sample.
   if (source === 'cloud' && sample !== NO_SAMPLE) setSample(NO_SAMPLE);
-  // The offer stays after closing, so the sheet keeps its words as it leaves.
-  const [offer, setOffer] = useState<PlansOffer | null>(null);
-  const [offering, setOffering] = useState(false);
 
   // An older server answers with no voices at all: the card stays shut.
   const noVoices = query.data === null;
@@ -143,22 +132,6 @@ export function useVoiceSource({ source, selectDevice }: { source: VoiceSource; 
   const stopSampling = useCallback(() => setSample((before) => ({ ...before, open: false })), []);
   const pickSample = useCallback((key: string) => setSample((before) => ({ ...before, key })), []);
 
-  const openPlansFor = useCallback(
-    (maker: string, needed: PlanId) => {
-      if (!CAN_SELL_PLANS) return;
-      setOffer(plansForMaker(maker, needed, plan));
-      setOffering(true);
-    },
-    [plan],
-  );
-
-  const onActivated = useCallback(() => {
-    const bought = useSubscriptionStore.getState().plan;
-    if (bought) landOnCloud(bought);
-  }, []);
-
-  const closePlans = useCallback(() => setOffering(false), []);
-
   return {
     shown,
     pane,
@@ -173,15 +146,5 @@ export function useVoiceSource({ source, selectDevice }: { source: VoiceSource; 
     selectDevice: showDevice,
     selectCloud,
     retry,
-    openPlansFor,
-    plans: {
-      visible: offering,
-      onClose: closePlans,
-      line: offer?.line ?? CLOUD_PLANS_LINE,
-      plans: offer?.plans,
-      initialPlanId: offer?.initialPlanId,
-      infoOpensOn: 'voices' as const,
-      onActivated,
-    },
   };
 }

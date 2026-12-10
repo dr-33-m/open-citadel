@@ -3,12 +3,11 @@ import type { VoiceFigures, VoiceModelView } from 'samwell-shared';
 
 import { bookVoice } from '@/features/audiobook/utils/book-voice';
 
-const model = (id: string, minPlan: VoiceModelView['minPlan'], voices: string[]): VoiceModelView => ({
+const model = (id: string, voices: string[]): VoiceModelView => ({
   id,
   label: id,
   maker: id,
   description: '',
-  minPlan,
   speedSupported: false,
   maxCharacters: 1500,
   voices,
@@ -20,18 +19,19 @@ const model = (id: string, minPlan: VoiceModelView['minPlan'], voices: string[])
 
 const figures: VoiceFigures = {
   defaultModelId: 'kokoro',
-  models: [model('kokoro', 'maester', ['af_heart', 'am_adam']), model('eleven', 'archmaester', ['rachel'])],
+  models: [model('kokoro', ['af_heart', 'am_adam']), model('eleven', ['rachel'])],
   byPlan: {} as VoiceFigures['byPlan'],
 };
 
 describe('bookVoice', () => {
-  it('keeps the reader’s last cloud voice when the plan reaches it', () => {
+  it('keeps the reader’s last cloud voice, whichever plan they are on', () => {
     expect(bookVoice('cloud:kokoro:am_adam', figures, 'maester')?.key).toBe('cloud:kokoro:am_adam');
+    expect(bookVoice('cloud:eleven:rachel', figures, 'maester')?.key).toBe('cloud:eleven:rachel');
   });
 
-  it('falls to the plan’s default when none was chosen, or the plan no longer reaches it', () => {
+  it('falls to the default when none was chosen, or the voice is no longer offered', () => {
     expect(bookVoice(null, figures, 'maester')?.key).toBe('cloud:kokoro:af_heart');
-    expect(bookVoice('cloud:eleven:rachel', figures, 'maester')?.key).toBe('cloud:kokoro:af_heart');
+    expect(bookVoice('cloud:gone:somebody', figures, 'maester')?.key).toBe('cloud:kokoro:af_heart');
   });
 
   it('has no voice without a plan', () => {

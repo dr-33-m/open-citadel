@@ -16,21 +16,23 @@ import {
     PURCHASES_ENABLED,
     REVENUECAT_TEST_STORE,
 } from "@/constants/revenuecat";
-import { layout } from "@/constants/theme";
 import { CreditMeter } from "@/features/billing/components/credit-meter";
 import { PlanCheckCard } from "@/features/billing/components/plan-check-card";
 import { PlanPicker } from "@/features/billing/components/plan-picker";
 import { SubscriptionManagementSheet } from "@/features/billing/components/subscription-management-sheet";
 import { useBillingLifecycle } from "@/features/billing/hooks/use-billing-lifecycle";
+import { CAN_SELL_PLANS } from "@/features/billing/utils/can-sell";
 import { PLAN_ICON } from "@/features/billing/utils/plan-icon";
+import { biggerPlan } from "@/features/billing/utils/plan-reader";
 import { usePlanSale } from "@/features/billing/hooks/use-plan-sale";
 import { CloudModelSheet } from "@/features/settings/components/cloud-model-sheet";
 import { CloudTuneSheet } from "@/features/settings/components/cloud-tune-sheet";
 import { useCloudIdentity } from "@/hooks/use-cloud-identity";
 import { useSettingsStore } from "@/stores/settings";
 import { useSubscriptionStore } from "@/stores/subscription";
+import { useUpgradeOffer } from "@/stores/upgrade-offer";
 import { asColor } from "@/utils/colors";
-import { CREDIT_PLANS, PLANS, planRank } from "samwell-shared";
+import { CREDIT_PLANS } from "samwell-shared";
 
 /**
  * The cloud engine's panel.
@@ -65,7 +67,6 @@ export function CloudPanel({
   const status = useSubscriptionStore((s) => s.status);
   const plan = useSubscriptionStore((s) => s.plan);
   const models = useSubscriptionStore((s) => s.models);
-  const catalogue = useSubscriptionStore((s) => s.catalogue);
   const balance = useSubscriptionStore((s) => s.balance);
   const lifecycle = useSubscriptionStore((s) => s.lifecycle);
   const busy = useSubscriptionStore((s) => s.busy);
@@ -73,9 +74,7 @@ export function CloudPanel({
   const error = useSubscriptionStore((s) => s.error);
   const refresh = useSubscriptionStore((s) => s.refresh);
   const manage = useSubscriptionStore((s) => s.manage);
-  // Counted by the server, not here. Three per tier is true today and stops
-  // being true the first time `/admin/models` adds one.
-  const modelCounts = useSubscriptionStore((s) => s.modelsByPlan);
+  const openUpgrade = useUpgradeOffer((s) => s.open);
 
   /*
    * Account or guest, in one value. This panel used to ask "is there an
@@ -102,22 +101,6 @@ export function CloudPanel({
   const [tuneVisible, setTuneVisible] = React.useState(false);
   const [manageVisible, setManageVisible] = React.useState(false);
   const activeModel = models.find((m) => m.id === cloudModelId);
-  const upgradePlans = React.useMemo(
-    () =>
-      plan === null
-        ? []
-        : PLANS.filter((candidate) => planRank(candidate.id) > planRank(plan)),
-    [plan],
-  );
-  const downgradePlans = React.useMemo(
-    () =>
-      plan === null
-        ? []
-        : PLANS.filter(
-            (candidate) => planRank(candidate.id) < planRank(plan),
-          ).reverse(),
-    [plan],
-  );
 
   /*
    * Ask the server what this reader holds. Only the balance is about a
@@ -231,30 +214,18 @@ export function CloudPanel({
         {/* Keyed, and the branch below returns the same fragment with the
             same key, so React reconciles the two as one element instead of
             tearing this down and building it again. Without it, a checkout
-            ending flips the branch, the carousel remounts, and the card the
-            reader had swiped to springs back to the default. */}
+            ending flips the branch, the paywall remounts, and the size the
+            reader had chosen springs back to the default. */}
         <PlanPicker
           key="plans"
-          subtitle="Monthly Neurons for Samwell's cloud brains. No account needed."
-          packages={packages}
-          catalogue={offer.catalogue}
-          modelCounts={offer.modelCounts}
-          voices={offer.voices}
-          busy={sale.picker.busy}
-          ready={offer.ready}
-          prebuilt
-          failed={offer.failed}
-          onRetry={offer.retry}
-          onChoose={sale.picker.onChoose}
-          onRestore={sale.picker.onRestore}
+          line="One plan, and he is ready to answer. No account needed."
+          sale={sale.picker}
           /* The other ways in, listed with the restore under the plans. The
              account one goes to the account card rather than opening the
              browser from here, so sign-in still happens in one place; the
              code one asks for an account itself if it needs to. */
           onAccount={hasIdentity ? undefined : onRequestAccount}
           onInsiderCode={onInsiderCode}
-          surface="background"
-          bleed={layout.gutter}
         />
       </>
     );
@@ -291,27 +262,11 @@ export function CloudPanel({
       <>
         <PlanPicker
           key="plans"
-          subtitle="Each one opens up the brains he can think with."
-          packages={packages}
-          catalogue={offer.catalogue}
-          modelCounts={offer.modelCounts}
-          voices={offer.voices}
-          /* `preparing` first, the same as the branch above: the checkout
-             asks the server before it opens the store sheet, and without this
-             the button went quiet for that round trip and invited a second
-             tap. */
-          busy={sale.picker.busy}
-          ready={offer.ready}
-          prebuilt
-          failed={offer.failed}
-          onRetry={offer.retry}
-          onChoose={sale.picker.onChoose}
-          onRestore={sale.picker.onRestore}
+          line="One plan, and he is ready to answer."
+          sale={sale.picker}
           /* Signed in, or a phone whose own plan has lapsed: the account
              has nothing more to offer, a code still does. */
           onInsiderCode={onInsiderCode}
-          surface="background"
-          bleed={layout.gutter}
         />
       </>
     );
@@ -372,6 +327,7 @@ export function CloudPanel({
           loading={loading}
           error={error}
           onRefresh={() => void refresh({ fresh: true })}
+          onMore={CAN_SELL_PLANS && plan && biggerPlan(plan) ? openUpgrade : undefined}
         />
 
         {plan ? (
@@ -420,12 +376,9 @@ export function CloudPanel({
           plan={plan}
           lifecycle={lifecycle}
           balance={balance}
-          upgradePlans={upgradePlans}
-          downgradePlans={downgradePlans}
           packages={packages}
-          catalogue={catalogue}
-          modelCounts={modelCounts}
-          voices={offer.voices}
+          failed={offer.failed}
+          onRetry={offer.retry}
           testStore={REVENUECAT_TEST_STORE}
           busy={busy}
           onClose={() => setManageVisible(false)}

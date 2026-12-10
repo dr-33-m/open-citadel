@@ -1,11 +1,13 @@
 import { View, type TextStyle } from "react-native";
 import { useCSSVariable } from "uniwind";
 
+import { ChevronRight } from "@/components/icons";
 import { ThemedText } from "@/components/themed-text";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { Touchable } from "@/components/ui/touchable";
 import { insiderMeterDetail } from "@/features/billing/utils/insider";
+import { isLow } from "@/features/billing/utils/plan-reader";
 import { formatSubscriptionDate } from "@/features/billing/utils/subscription-lifecycle";
 import type { SubscriptionLifecycle } from "@/services/purchase-lifecycle";
 import { asColor } from "@/utils/colors";
@@ -16,9 +18,6 @@ const TABULAR_SMALL: TextStyle = {
   fontVariant: ["tabular-nums"],
 };
 const SMALL: TextStyle = { fontSize: 11 };
-
-/** Below this share of the grant, the number starts saying so. */
-const LOW_SHARE = 0.1;
 
 /**
  * What is left, against this plan's monthly grant.
@@ -34,12 +33,15 @@ export function CreditMeter({
   loading,
   error,
   onRefresh,
+  onMore,
 }: {
   balance: CreditBalance;
   lifecycle: SubscriptionLifecycle | null;
   loading: boolean;
   error: string | null;
   onRefresh: () => void;
+  /** A bigger plan can be had. Offered quietly under the number, once it is low. */
+  onMore?: () => void;
 }) {
   const [mutedForeground, primary, warning] = useCSSVariable([
     "--color-muted-foreground",
@@ -51,7 +53,7 @@ export function CreditMeter({
   const grant = Math.max(0, balance.grant);
   const available = Math.max(0, balance.available);
   const rollover = Math.max(0, available - grant);
-  const low = grant > 0 && available <= grant * LOW_SHARE;
+  const low = isLow(available, grant);
   const lifecycleMatchesPlan =
     lifecycle?.plan === balance.plan ? lifecycle : null;
   const periodEndsAt = lifecycleMatchesPlan?.expiresAt ?? balance.periodEndsAt;
@@ -114,6 +116,22 @@ export function CreditMeter({
         <ThemedText type="bodySm" color={muted} style={TABULAR_SMALL}>
           {details}
         </ThemedText>
+      ) : null}
+
+      {low && onMore ? (
+        <Touchable
+          className="min-h-8 flex-row items-center gap-1 self-start"
+          onPress={onMore}
+          haptic="select"
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="More neurons"
+        >
+          <ThemedText type="labelSm" color={asColor(primary)}>
+            MORE NEURONS
+          </ThemedText>
+          <ChevronRight size={14} color={asColor(primary)} />
+        </Touchable>
       ) : null}
 
       {error ? (

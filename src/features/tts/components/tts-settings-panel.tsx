@@ -17,7 +17,6 @@ import { EnhancedFitSheet } from '@/features/tts/components/enhanced-fit-sheet';
 import { CloudSourcePane } from '@/features/tts/components/cloud-source-pane';
 import { useCloudVoicePane } from '@/features/tts/hooks/use-cloud-voice-pane';
 import { useVoiceSource } from '@/features/tts/hooks/use-voice-source';
-import { PlansSheet } from '@/features/billing/components/plans-sheet';
 import { CLOUD_INFO, ENHANCED_UNSUPPORTED, LITE_SPEED_FIXED, ON_DEVICE_KINDS, onDeviceHint, type VoiceSource } from '@/features/tts/utils/voice-copy';
 import { Touchable } from '@/components/ui/touchable';
 import {
@@ -47,8 +46,6 @@ export interface TtsSettingsPanelProps {
    * it would build them mid-rise.
    */
   warm?: boolean;
-  /** The ground the panel sits on, for what fades into it: the reader's voice sheet is `popover`. */
-  surface?: 'background' | 'popover';
   /**
    * Only the cloud's voices, with no source cards: opened from a book
    * being heard, which only a cloud voice can read. Choosing one is still
@@ -90,13 +87,13 @@ export interface TtsSettingsPanelProps {
  * reader's own long-press quick-settings sheet can both mount it and always
  * show the same state.
  */
-export function TtsSettingsPanel({ onDone, warm = false, surface = 'background', cloudOnly = false }: TtsSettingsPanelProps) {
+export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: TtsSettingsPanelProps) {
   const [mutedForeground, primary] = useCSSVariable(['--color-muted-foreground', '--color-primary']);
 
   const { source, mode, liteVoiceId, selectKind, selectDevice: backToDevice, selectPhoneVoice } = useVoiceKind();
   const ai = useAiVoiceEngine();
   const voiceSource = useVoiceSource({ source, selectDevice: backToDevice });
-  const cloud = useCloudVoicePane({ onLockedMaker: voiceSource.openPlansFor, sample: voiceSource.sample, cloudOnly });
+  const cloud = useCloudVoicePane({ sample: voiceSource.sample, cloudOnly });
 
   React.useEffect(() => {
     // The phone's first answer is the slow one, so it is asked for now,
@@ -204,6 +201,7 @@ export function TtsSettingsPanel({ onDone, warm = false, surface = 'background',
                 boxes: cloud.boxes,
                 contents: cloud.contents,
                 info: cloud.info,
+                timeNote: cloud.timeNote,
                 figuresLabel: cloud.figuresLabel,
                 sampleLabel: cloud.sampleLabel,
                 warm,
@@ -211,7 +209,7 @@ export function TtsSettingsPanel({ onDone, warm = false, surface = 'background',
                 onModel: cloud.chooseModel,
                 onVoice: cloud.chooseVoice,
               }}
-              plans={{ surface, prebuilt: warm, onSample: voiceSource.startSampling }}
+              plans={{ onSample: voiceSource.startSampling }}
               onRetry={voiceSource.retry}
             />
           ),
@@ -224,9 +222,8 @@ export function TtsSettingsPanel({ onDone, warm = false, surface = 'background',
         onUseCloud={voiceSource.cloudLocked ? undefined : switchToCloud}
       />
       {/* Over the panel wherever it is mounted: in the reader that is inside
-          the voice sheet, so each must push rather than replace it. */}
+          the voice sheet, so it must push rather than replace it. */}
       <InfoSheet visible={cloudInfoVisible} onClose={closeCloudInfo} info={CLOUD_INFO} nested />
-      <PlansSheet nested {...voiceSource.plans} />
     </View>
   );
 }

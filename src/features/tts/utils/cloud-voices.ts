@@ -7,18 +7,12 @@
  */
 import {
   CLOUD_VOICE_MAX_CHARACTERS,
-  CREDIT_PLANS,
-  PLANS,
-  planRank,
   cloudVoiceKey,
   parseCloudVoiceKey,
-  planIncludes,
-  type CreditPlan,
   type PlanId,
   type VoiceFigures,
   type VoiceModelView,
 } from 'samwell-shared';
-
 
 export interface CloudSelection {
   model: VoiceModelView;
@@ -26,21 +20,21 @@ export interface CloudSelection {
 }
 
 /**
- * The model and voice a stored setting names, healed against what the plan
- * reaches. A model the plan no longer reaches (or the server no longer
- * lists) falls to the plan's default; a voice the model no longer offers
- * falls to the model's default. Null only when nothing at all is reachable.
+ * The model and voice a stored setting names, healed against what is on
+ * offer. A model the server no longer lists falls to the default; a voice
+ * the model no longer offers falls to the model's default. Null only when
+ * there is nothing on offer at all.
  */
 export function resolveCloudSelection(
   stored: string | null,
-  reachable: readonly VoiceModelView[],
+  models: readonly VoiceModelView[],
   defaultModelId: string | null,
 ): CloudSelection | null {
   const parsed = parseCloudVoiceKey(stored);
   const model =
-    reachable.find((m) => m.id === parsed?.modelId) ??
-    reachable.find((m) => m.id === defaultModelId) ??
-    reachable[0];
+    models.find((m) => m.id === parsed?.modelId) ??
+    models.find((m) => m.id === defaultModelId) ??
+    models[0];
   if (!model) return null;
   const voice = parsed && parsed.modelId === model.id && model.voices.includes(parsed.voice) ? parsed.voice : model.defaultVoice;
   return { model, voice };
@@ -78,16 +72,6 @@ export function cloudChoiceFor(
     maxCharacters: model?.maxCharacters ?? CLOUD_VOICE_MAX_CHARACTERS,
     format,
   };
-}
-
-/**
- * The cheapest plan that reaches the voice a stored setting names, or null
- * when it names none the catalogue knows. Where the plans sheet rests when a
- * plan has ended mid-book: on the plan that brings back the voice being heard.
- */
-export function planForCloudVoice(stored: string | null, models: readonly VoiceModelView[] | null | undefined): PlanId | null {
-  const parsed = parseCloudVoiceKey(stored);
-  return models?.find((model) => model.id === parsed?.modelId)?.minPlan ?? null;
 }
 
 /** What sits under the Cloud card: the voices, the plans that open them, or the wait before it is known which. */
@@ -154,7 +138,7 @@ export function rememberedVoice(picks: readonly string[], model: VoiceModelView)
 
 /**
  * Where choosing a voice box lands: the version and voice last chosen in it
- * while the plan still reaches them, and the box's default otherwise
+ * while they are still offered, and the box's default otherwise
  * (`modelForMaker`, on that version's default voice).
  */
 export function landingForMaker(
@@ -197,9 +181,9 @@ export function modelForMaker(
 }
 
 /**
- * The voice a plan reads in, as the stored setting: the one remembered when
- * the plan still reaches it, the plan's own default otherwise. What choosing
- * Cloud, and buying a plan from the Cloud card, both land on.
+ * The voice a plan reads in, as the stored setting: the one remembered while
+ * it is still offered, the default otherwise. What choosing Cloud, and buying
+ * a plan from the Cloud card, both land on.
  */
 export function cloudVoiceForPlan(
   figures: VoiceFigures | null | undefined,
@@ -207,22 +191,6 @@ export function cloudVoiceForPlan(
   remembered: string | null,
 ): string | null {
   if (!figures) return null;
-  const reachable = figures.models.filter((model) => planIncludes(plan, model.minPlan));
-  const selection = resolveCloudSelection(remembered, reachable, figures.byPlan[plan]?.defaultModelId ?? null);
+  const selection = resolveCloudSelection(remembered, figures.models, figures.byPlan[plan]?.defaultModelId ?? null);
   return selection ? selectionKey(selection) : null;
-}
-
-/**
- * What a locked voice box offers: the plans that open it, above the one held,
- * the sheet resting on the cheapest, and one line saying why they are shown.
- */
-export function plansForMaker(
-  maker: string,
-  needed: PlanId,
-  held: PlanId | null,
-): { line: string; plans: CreditPlan[]; initialPlanId: PlanId } {
-  const plans = PLANS.filter(
-    (candidate) => planRank(candidate.id) >= planRank(needed) && (!held || planRank(candidate.id) > planRank(held)),
-  );
-  return { line: `${maker} voices come with ${CREDIT_PLANS[needed].label}.`, plans, initialPlanId: needed };
 }
