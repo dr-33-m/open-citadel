@@ -14,9 +14,9 @@ patchedDependencies:
   '@rntp/player':
     hash: f36c41a564d083487f877e3a8a243a8be9b944b9ced50afc89b5a4b4e63ec6a7
     path: patches/@rntp__player.patch
-  react-native-executorch:
-    hash: 4acdd4089f67745a67b332acfbfce14db45397a9132046d22e9fe81910f40c30
-    path: patches/react-native-executorch.patch
+  react-native-executorch@0.10.7:
+    hash: ba8aac572bbb6772fe36cd88262d4bfc2ccd409204721a270dd006c01d41023b
+    path: patches/react-native-executorch@0.10.7.patch
   react-native-reorderable-list@0.18.3:
     hash: 26b0414a0ca035711ac0e7206b5aaa2bd2c588b69cec7211c454443d3f7ea6a2
     path: patches/react-native-reorderable-list@0.18.3.patch
@@ -221,14 +221,14 @@ importers:
         specifier: 0.88.2
         version: 0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0)
       react-native-blob-util:
-        specifier: ^0.24.9
-        version: 0.24.11(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        specifier: ^1.2.0
+        version: 1.2.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-enriched-markdown:
         specifier: ^1.0.2
         version: 1.0.2(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-executorch:
-        specifier: ^0.10.4
-        version: 0.10.4(patch_hash=4acdd4089f67745a67b332acfbfce14db45397a9132046d22e9fe81910f40c30)(react-native-blob-util@0.24.11(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        specifier: ^0.10.7
+        version: 0.10.7(patch_hash=ba8aac572bbb6772fe36cd88262d4bfc2ccd409204721a270dd006c01d41023b)(react-native-blob-util@1.2.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-gesture-handler:
         specifier: ~3.3.0
         version: 3.3.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -5243,11 +5243,11 @@ packages:
   react-is@19.3.1:
     resolution: {integrity: sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==}
 
-  react-native-blob-util@0.24.11:
-    resolution: {integrity: sha512-stwl/2Ye4Y7LJI/+u463H1fCu97qM+cwRMzjk2haLp9EgBMhRqUVj2IGdbW8BcxvRtprG8JIHK7dv1U7BcYo5g==}
+  react-native-blob-util@1.2.0:
+    resolution: {integrity: sha512-GJ2Q+Kbb0a94vaFepif9f5FVZ4Agf7R9FLJHogJ7TZWQEU0qUDA4iVotQ63V9u2FHV+gui+Y53iDIrdHjSqxWQ==}
     peerDependencies:
       react: '*'
-      react-native: '*'
+      react-native: '>=0.84.0'
 
   react-native-device-info@15.0.2:
     resolution: {integrity: sha512-dd71eXG2l3Cwp66IvKNadMTB8fhU3PEjyVddI97sYan+D4bgIAUmgGDhbSOFvHcGavksb2U17kiQYaDiK2WK2g==}
@@ -5272,14 +5272,14 @@ packages:
       katex:
         optional: true
 
-  react-native-executorch@0.10.4:
-    resolution: {integrity: sha512-XMg7YORVZ7sdOtV+PkPEIPzy9f1I9WXeu0LXzW6etKfwFAKHTlx5pFQ3BbJqf8vf3CZGa8Pi/3iSaV/L7uAbJA==}
+  react-native-executorch@0.10.7:
+    resolution: {integrity: sha512-+w45OobRUEJWq36qsof3HOXnIFGgkF0QiVGGRVjNiyVKGMm5oHL00KAsC5cWKyZhtz6PMP4eIwJUtxbKYjPIog==}
     peerDependencies:
       '@kesha-antonov/react-native-background-downloader': '>=4.4.0'
       react: '*'
       react-native: '*'
-      react-native-blob-util: ^0.24.0
-      react-native-worklets: '>=0.10.0 <0.13.0'
+      react-native-blob-util: '>=0.24.11'
+      react-native-worklets: '>=0.10.0 <0.14.0'
     peerDependenciesMeta:
       '@kesha-antonov/react-native-background-downloader':
         optional: true
@@ -11469,7 +11469,7 @@ snapshots:
 
   react-is@19.3.1: {}
 
-  react-native-blob-util@0.24.11(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+  react-native-blob-util@1.2.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
       base-64: 1.0.0
       react: 19.3.0
@@ -11492,14 +11492,14 @@ snapshots:
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0)
 
-  react-native-executorch@0.10.4(patch_hash=4acdd4089f67745a67b332acfbfce14db45397a9132046d22e9fe81910f40c30)(react-native-blob-util@0.24.11(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
+  react-native-executorch@0.10.7(patch_hash=ba8aac572bbb6772fe36cd88262d4bfc2ccd409204721a270dd006c01d41023b)(react-native-blob-util@1.2.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0):
     dependencies:
       '@huggingface/jinja': 0.5.10
       jsonrepair: 3.15.0
       jsonschema: 1.5.0
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0)
-      react-native-blob-util: 0.24.11(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+      react-native-blob-util: 1.2.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-device-info: 15.0.2(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))
       react-native-worklets: 0.13.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       zod: 4.6.7

@@ -80,9 +80,9 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
-    "react-native-blob-util": "^0.24.9",
+    "react-native-blob-util": "^1.2.0",
     "react-native-enriched-markdown": "^1.0.2",
-    "react-native-executorch": "^0.10.4",
+    "react-native-executorch": "^0.10.7",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-keyboard-controller": "1.22.7",
     "react-native-nitro-modules": "0.37.2",
@@ -152,10 +152,10 @@
       "@gorhom/bottom-sheet": "patches/@gorhom__bottom-sheet.patch",
       "react-native-svg": "patches/react-native-svg.patch",
       "@rntp/player": "patches/@rntp__player.patch",
-      "react-native-executorch": "patches/react-native-executorch.patch",
       "react-native-screen-transitions@4.2.0": "patches/react-native-screen-transitions@4.2.0.patch",
       "uniwind@1.14.1": "patches/uniwind@1.14.1.patch",
-      "react-native-reorderable-list@0.18.3": "patches/react-native-reorderable-list@0.18.3.patch"
+      "react-native-reorderable-list@0.18.3": "patches/react-native-reorderable-list@0.18.3.patch",
+      "react-native-executorch@0.10.7": "patches/react-native-executorch@0.10.7.patch"
     }
   },
   "expo": {
