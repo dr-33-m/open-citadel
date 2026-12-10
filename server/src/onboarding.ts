@@ -8,6 +8,7 @@ import {
   resolveContextTokens,
 } from 'samwell-shared';
 
+import { CONTEXT_BUDGET_RATIO } from './chat/context.js';
 import { clearToolResults, composeStrategies, evictOldest, withCompaction } from './compaction.js';
 import {
   claimOnboardingTurn,
@@ -48,9 +49,6 @@ import { readRunParams, runIdentity, splitSystemMessages } from './run-request.j
  * recorded, this route has stopped being what it says it is.
  */
 export const onboardingRoutes = new Hono();
-
-/** Same share of the window the metered route uses. See CONTEXT_BUDGET_RATIO. */
-const CONTEXT_BUDGET_RATIO = 0.66;
 
 /**
  * Whether this account still has its free conversation.

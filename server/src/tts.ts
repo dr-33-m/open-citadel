@@ -1,7 +1,7 @@
 /**
  * `POST /tts/speak`: one piece of a book, read aloud by a cloud voice.
  *
- * The same metering shape as `/chat/http` in `index.ts`, shortened to what a
+ * The same metering shape as `/chat/http` in `chat/`, shortened to what a
  * sentence needs: who is asking, whether they hold a plan (any plan reaches
  * every voice), an event row, a one-credit hold so an empty balance is refused before the maker
  * is paid, then the audio streamed straight through as it arrives, so the
