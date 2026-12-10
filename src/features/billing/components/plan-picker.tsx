@@ -1,62 +1,62 @@
-import React from "react";
-import { View } from "react-native";
-import { useCSSVariable } from "uniwind";
+import React from 'react';
+import { View } from 'react-native';
 
-import { ThemedText } from "@/components/themed-text";
-import {
-    PlanCarousel,
-    type PlanCarouselProps,
-} from "@/features/billing/components/plan-carousel";
-import { asColor } from "@/utils/colors";
+import { PlanCommit } from '@/features/billing/components/plan-commit';
+import { PlanOffer } from '@/features/billing/components/plan-offer';
+import { PlanSheetHeader } from '@/features/billing/components/plan-sheet-header';
+import { PlanSizes } from '@/features/billing/components/plan-sizes';
+import { PlanWaysIn } from '@/features/billing/components/plan-ways-in';
+import { usePlanFlow } from '@/features/billing/hooks/use-plan-flow';
+import type { PlanSalePicker } from '@/features/billing/hooks/use-plan-sale';
+import type { PlanSpend } from '@/features/billing/utils/plan-spend';
+import type { PlanId } from 'samwell-shared';
 
 /**
- * The plan carousel under its heading, which is how the cloud panel sells a
- * plan in both of the states that sell one: nobody signed in, and signed in
- * without a plan.
+ * The paywall drawn on a page rather than in a sheet: Samwell's cloud panel
+ * in Settings, and the Cloud reading voice, for a reader without a plan.
  *
- * One component rather than two copies of the same six lines, because the
- * heading and the run are a unit - the subtitle is the only thing that
- * differs, and it differs because the two states have different things worth
- * saying. Two copies would have been two places to fix the day the carousel
- * gains a prop.
+ * The same pieces as `PlansSheet`, with the button, its terms and the legal
+ * links straight under what they buy, since the page scrolls as one.
+ *
+ * A container: the state is `usePlanFlow`'s.
  */
 export function PlanPicker({
-  subtitle,
-  ...carousel
+  line,
+  sale,
+  infoOpensOn,
+  onSample,
+  onAccount,
+  onInsiderCode,
 }: {
-  /** The line under "Choose a plan". The reason it is on screen. */
-  subtitle: string;
-} & Pick<
-  PlanCarouselProps,
-  | "packages"
-  | "catalogue"
-  | "modelCounts"
-  | "voices"
-  | "infoOpensOn"
-  | "onSample"
-  | "busy"
-  | "ready"
-  | "prebuilt"
-  | "failed"
-  | "onRetry"
-  | "onChoose"
-  | "onRestore"
-  | "onAccount"
-  | "onInsiderCode"
-  | "surface"
-  | "bleed"
->) {
-  const mutedForeground = useCSSVariable("--color-muted-foreground");
+  /** The line under the title. The reason it is on screen. */
+  line: string;
+  sale: PlanSalePicker;
+  infoOpensOn?: PlanSpend;
+  /** Hear the voices before buying: puts HEAR SAMPLES beside the button. */
+  onSample?: (plan: PlanId) => void;
+  /** Sign in instead: for somebody whose account already holds a plan. */
+  onAccount?: () => void;
+  /** Redeem an insider code instead. */
+  onInsiderCode?: () => void;
+}) {
+  const flow = usePlanFlow({ sale, wallLine: line });
+  const offering = flow.view === 'offer';
+  const sample = onSample ? { onPress: () => onSample(flow.buying), disabled: sale.busy !== null } : null;
 
   return (
     <View className="gap-4">
-      <View className="gap-1">
-        <ThemedText type="bodyMd">Choose a plan</ThemedText>
-        <ThemedText type="bodySm" color={asColor(mutedForeground)}>
-          {subtitle}
-        </ThemedText>
-      </View>
-      <PlanCarousel {...carousel} />
+      <PlanSheetHeader {...flow.header} />
+      {offering ? <PlanOffer {...flow.offer} infoOpensOn={infoOpensOn} /> : <PlanSizes {...flow.sizes} />}
+      <PlanCommit {...flow.commit} sample={sample} />
+      {offering ? (
+        <PlanWaysIn
+          onRestore={sale.onRestore}
+          restoring={sale.busy === 'restore'}
+          disabled={sale.busy !== null}
+          onAccount={onAccount}
+          onInsiderCode={onInsiderCode}
+        />
+      ) : null}
     </View>
   );
 }

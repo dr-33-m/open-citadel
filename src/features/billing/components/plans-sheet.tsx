@@ -1,31 +1,28 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { Lock } from '@/components/icons';
 import { PageFade } from '@/components/scroll-fades';
-import { ThemedText } from '@/components/themed-text';
-import { Sheet, useSheetSettled } from '@/components/ui/sheet';
-import { layout } from '@/constants/theme';
-import { PlanCarousel } from '@/features/billing/components/plan-carousel';
-import { usePlanSale } from '@/features/billing/hooks/use-plan-sale';
+import { Sheet } from '@/components/ui/sheet';
+import { InsiderCodeSheet } from '@/features/billing/components/insider-code-sheet';
+import { PlanCommit } from '@/features/billing/components/plan-commit';
+import { PlanOffer } from '@/features/billing/components/plan-offer';
+import { PlanSheetHeader } from '@/features/billing/components/plan-sheet-header';
+import { PlanSizes } from '@/features/billing/components/plan-sizes';
+import { PlanWaysIn } from '@/features/billing/components/plan-ways-in';
+import { usePlansSheet } from '@/features/billing/hooks/use-plans-sheet';
+import type { PlanView } from '@/features/billing/utils/plan-reader';
 import type { PlanSpend } from '@/features/billing/utils/plan-spend';
-import { useCloudIdentity } from '@/hooks/use-cloud-identity';
-import { useThemeTokens } from '@/hooks/use-theme-tokens';
-import { useSubscriptionStore } from '@/stores/subscription';
-import type { CreditPlan, PlanId } from 'samwell-shared';
 
 export interface PlansSheetProps {
   visible: boolean;
   onClose: () => void;
-  /** Why the plans are on screen: the one line under the title. */
+  /** Why the plans are on screen: the one line under the title, for somebody without one. */
   line: string;
   /** A plan is active: the sheet has closed itself, and the wall behind it can go. */
   onActivated?: () => void;
-  /** A subset to offer, when only some plans open what was asked for. All of them by default. */
-  plans?: CreditPlan[];
-  /** The card the run rests on when it opens. */
-  initialPlanId?: PlanId;
-  /** The side a card's info sheet opens on: the voices, where a voice is what the wall was. */
+  /** The view it opens on. Left out, it follows who is looking. */
+  initialView?: PlanView;
+  /** The side the card's info sheet opens on: the voices, where a voice is what the wall was. */
   infoOpensOn?: PlanSpend;
   /**
    * Opened from inside another sheet (the reader's voice sheet). It then
@@ -35,19 +32,19 @@ export interface PlansSheetProps {
 }
 
 /**
- * The plans, sold where the wall is.
+ * The paywall, raised where the wall is.
  *
- * Wherever a missing plan stops somebody (Compass, a chat in the cloud), this
- * rises over that screen, takes the payment, and goes away, leaving them
- * where they were with the wall gone. Settings keeps its own copy of the
- * plans for managing a subscription; this is for getting one without leaving.
+ * Wherever a missing plan, or an empty balance, stops somebody, this rises
+ * over that screen, takes the payment, and goes away, leaving them where they
+ * were with the wall gone. Settings draws the same pieces on its own page
+ * (`PlanPicker`).
  */
 export function PlansSheet({ visible, onClose, nested = false, ...body }: PlansSheetProps) {
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
-      snapRatios={[0.78]}
+      fixedHeightRatio={0.9}
       scrollable
       contentPanning={false}
       stackBehavior={nested ? 'push' : undefined}
@@ -77,63 +74,26 @@ export function PlansSheetHost({
   return <PlansSheet visible={visible} onClose={close} {...sheet} />;
 }
 
-/** Inside the sheet, so it mounts with it and can tell when the rise is over. */
-function PlansSheetBody({ onClose, line, onActivated, plans, initialPlanId, infoOpensOn }: Omit<PlansSheetProps, 'visible' | 'nested'>) {
-  const tokens = useThemeTokens();
-  const identity = useCloudIdentity();
-  const settled = useSheetSettled();
-
-  // Once only. A plan can arrive two ways: the purchase reports it, or a
-  // payment that confirmed a moment late lands in the store afterwards with
-  // the sheet still open. Either closes the sheet; both must not.
-  const finished = React.useRef(false);
-  const activated = React.useCallback(() => {
-    if (finished.current) return;
-    finished.current = true;
-    onClose();
-    onActivated?.();
-  }, [onActivated, onClose]);
-
-  // The late arrival. Only a change to active while the sheet is open counts:
-  // a reader who opened it already holding a plan is here to change plans.
-  const status = useSubscriptionStore((s) => s.status);
-  const openedActive = React.useRef(status === 'active');
-  React.useEffect(() => {
-    if (status === 'active' && !openedActive.current) activated();
-  }, [status, activated]);
-  const { picker } = usePlanSale({ enabled: identity.kind !== 'unknown', onActivated: activated });
+/** Inside the sheet, so it mounts with it. A header, what scrolls, and the pinned commit. */
+function PlansSheetBody({ infoOpensOn, ...props }: Omit<PlansSheetProps, 'visible' | 'nested'>) {
+  const { flow, waysIn, insiderSheet } = usePlansSheet(props);
+  const offering = flow.view === 'offer';
 
   return (
-    <PageFade edges="both" surface="popover">
-      <Sheet.ScrollView contentContainerClassName="gap-5 pb-6 pt-2">
-        <View className="gap-1 px-6">
-          <ThemedText type="headlineSm">Choose a plan</ThemedText>
-          <ThemedText type="bodySm" color={tokens['--color-muted-foreground']}>
-            {line}
-          </ThemedText>
-        </View>
-
-        <View className="px-6">
-          {/* The run is the expensive part. Held behind its own skeleton
-              until the sheet has landed, so its mount does not stall the rise. */}
-          <PlanCarousel
-            {...picker}
-            ready={picker.ready && settled}
-            plans={plans}
-            initialPlanId={initialPlanId}
-            infoOpensOn={infoOpensOn}
-            surface="popover"
-            bleed={layout.gutter}
-          />
-        </View>
-
-        <View className="flex-row items-center gap-2 px-6">
-          <Lock size={16} color={tokens['--color-muted-foreground']} />
-          <ThemedText type="bodySm" color={tokens['--color-muted-foreground']} className="shrink">
-            No account needed. Cancel any time in Settings.
-          </ThemedText>
-        </View>
-      </Sheet.ScrollView>
-    </PageFade>
+    <>
+      <View className="px-6">
+        <PlanSheetHeader {...flow.header} />
+      </View>
+      <PageFade edges="both" surface="popover">
+        <Sheet.ScrollView className="flex-1" contentContainerClassName="gap-6 px-6 py-4">
+          {offering ? <PlanOffer {...flow.offer} infoOpensOn={infoOpensOn} /> : <PlanSizes {...flow.sizes} />}
+          {offering && waysIn ? <PlanWaysIn {...waysIn} /> : null}
+        </Sheet.ScrollView>
+      </PageFade>
+      <View className="px-6 pt-3">
+        <PlanCommit {...flow.commit} />
+      </View>
+      <InsiderCodeSheet {...insiderSheet} nested />
+    </>
   );
 }

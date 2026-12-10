@@ -79,6 +79,7 @@ import { ArrowRight } from '@/components/icons';
 import { showToast } from '@/components/toast/toast-provider';
 import { cloudHeaders } from '@/services/cloud-identity';
 import { reportUpdateRequired } from '@/stores/app-gate';
+import { moreNeuronsOffer } from '@/stores/upgrade-offer';
 import { createSmoothReveal } from '@/services/smooth-reveal';
 import { createReplySequence, replySegments } from '@/services/reply-sequence';
 import { createStreamTiming } from '@/services/stream-timing';
@@ -260,7 +261,7 @@ export function asCloudRefusal(error: unknown): CloudRefused | null {
   if (status === 402) {
     return new CloudRefused(
       'noCredits',
-      'You are out of AI Credits for this month. They renew on your next billing date.',
+      'You are out of Neurons for this month. They renew on your next billing date.',
     );
   }
   if (status === 429) {
@@ -304,6 +305,8 @@ export function sayCloudTurnFailed(error: unknown): void {
   showToast({
     key: TURN_FAILED_TOAST,
     message: refusal?.message ?? (unreachable ? UNREACHABLE_MESSAGE : TURN_FAILED_MESSAGE),
+    // Out of Neurons with a bigger plan to be had: the toast offers it, once a period.
+    ...(refusal?.reason === 'noCredits' ? moreNeuronsOffer() : null),
   });
 }
 
