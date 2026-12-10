@@ -11,9 +11,9 @@ patchedDependencies:
   '@openrouter/sdk@0.13.20':
     hash: ee0dc6a69dc1a10e61d907405556462916ff91db1913c4eb2926c60b4927b98c
     path: patches/@openrouter__sdk@0.13.20.patch
-  '@rntp/player':
-    hash: f36c41a564d083487f877e3a8a243a8be9b944b9ced50afc89b5a4b4e63ec6a7
-    path: patches/@rntp__player.patch
+  '@rntp/player@5.13.0':
+    hash: 5873534fda02b0cd4626976271bd41021d0b438a7d965a274212218c76837493
+    path: patches/@rntp__player@5.13.0.patch
   react-native-executorch@0.10.7:
     hash: ba8aac572bbb6772fe36cd88262d4bfc2ccd409204721a270dd006c01d41023b
     path: patches/react-native-executorch@0.10.7.patch
@@ -77,8 +77,8 @@ importers:
         specifier: ^7.5.3
         version: 7.5.3(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       '@rntp/player':
-        specifier: ^5.6.0
-        version: 5.6.0(patch_hash=f36c41a564d083487f877e3a8a243a8be9b944b9ced50afc89b5a4b4e63ec6a7)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)
+        specifier: ^5.13.0
+        version: 5.13.0(patch_hash=5873534fda02b0cd4626976271bd41021d0b438a7d965a274212218c76837493)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)
       '@shopify/flash-list':
         specifier: ^2.3.3
         version: 2.3.3(@babel/runtime@7.29.2)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
@@ -2218,8 +2218,8 @@ packages:
   '@revenuecat/purchases-typescript-internal@18.33.1':
     resolution: {integrity: sha512-TobtSjmMQUiPgNqcWZJfCyQgmCzhP77+KuvTZUKBcLlSTtoYTOFy5GnaOd5YPvwNHeFYL09nzgleg67n866pzw==}
 
-  '@rntp/player@5.6.0':
-    resolution: {integrity: sha512-ZlYGp0EDWNO5Gqg7eMDqJg0Izfo7WHmxvmJAnVd+0WZg181ZmU/WYF4vryCdEI/CrdvzZy/DFZuha5uxQDbVHA==}
+  '@rntp/player@5.13.0':
+    resolution: {integrity: sha512-tKtNhjB/8e8BgMMq0J5rl3QufE0vAbew7p4r0HLdhE8rVnM13IVuvwFKrmicJjyFs5o3I2O5KK2C+Fup4eJ6dA==}
     peerDependencies:
       react: '*'
       react-native: '*'
@@ -8184,7 +8184,7 @@ snapshots:
 
   '@revenuecat/purchases-typescript-internal@18.33.1': {}
 
-  '@rntp/player@5.6.0(patch_hash=f36c41a564d083487f877e3a8a243a8be9b944b9ced50afc89b5a4b4e63ec6a7)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)':
+  '@rntp/player@5.13.0(patch_hash=5873534fda02b0cd4626976271bd41021d0b438a7d965a274212218c76837493)(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)(shaka-player@5.2.6)':
     dependencies:
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0)

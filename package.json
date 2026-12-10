@@ -32,7 +32,7 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-masked-view/masked-view": "0.3.2",
     "@react-navigation/native": "^7.5.3",
-    "@rntp/player": "^5.6.0",
+    "@rntp/player": "^5.13.0",
     "@shopify/flash-list": "^2.3.3",
     "@tanstack/ai": "0.40.0",
     "@tanstack/ai-client": "0.20.0",
@@ -151,11 +151,11 @@
       "@openrouter/sdk@0.13.20": "patches/@openrouter__sdk@0.13.20.patch",
       "@gorhom/bottom-sheet": "patches/@gorhom__bottom-sheet.patch",
       "react-native-svg": "patches/react-native-svg.patch",
-      "@rntp/player": "patches/@rntp__player.patch",
       "react-native-screen-transitions@4.2.0": "patches/react-native-screen-transitions@4.2.0.patch",
       "uniwind@1.14.1": "patches/uniwind@1.14.1.patch",
       "react-native-reorderable-list@0.18.3": "patches/react-native-reorderable-list@0.18.3.patch",
-      "react-native-executorch@0.10.7": "patches/react-native-executorch@0.10.7.patch"
+      "react-native-executorch@0.10.7": "patches/react-native-executorch@0.10.7.patch",
+      "@rntp/player@5.13.0": "patches/@rntp__player@5.13.0.patch"
     }
   },
   "expo": {
