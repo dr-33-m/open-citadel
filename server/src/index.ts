@@ -1,7 +1,15 @@
 import 'dotenv/config';
 
 import { serve } from '@hono/node-server';
-import { chat, maxIterations, toHttpResponse, type ModelMessage, type StreamChunk } from '@tanstack/ai';
+import {
+  chat,
+  combineStrategies,
+  maxIterations,
+  toHttpResponse,
+  untilFinishReason,
+  type ModelMessage,
+  type StreamChunk,
+} from '@tanstack/ai';
 import { openRouterText } from '@tanstack/ai-openrouter';
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
@@ -106,7 +114,8 @@ import {
   sweepStaleReservations,
 } from './billing.js';
 import { readIdentity } from './identity.js';
-import { asOneRun } from './one-run.js';
+import { createOneRun } from './one-run.js';
+import { readRunParams, runIdentity, splitSystemMessages, type RunParams } from './run-request.js';
 import { clientToolDefinitionsFor, offeredClientTools, offersAny } from './offered-tools.js';
 import { createReadWebPageTool } from './web-page.js';
 import { pageKey, readablePageUrl } from './web-page-text.js';
@@ -116,15 +125,7 @@ import { transcribeRoutes, transcribeWorker } from './transcribe-production.js';
 import { voiceCatalog } from './voice-catalog.js';
 import { startVoiceMetadataRefresh } from './voice-metadata.js';
 import { voiceAdminRoutes, voiceSampleRoutes } from './voice-routes.js';
-type RunAgentInput = {
-  threadId?: string;
-  runId?: string;
-  messages?: unknown[];
-  /** AG-UI: the tools the client registered and can run. See `offered-tools.ts`. */
-  tools?: unknown;
-  forwardedProps?: Record<string, unknown>;
-  data?: Record<string, unknown>;
-};
+type ForwardedProps = RunParams['forwardedProps'];
 
 /**
  * Which model serves this turn.
@@ -136,11 +137,11 @@ type RunAgentInput = {
  * plan the cheapest thing in the catalogue.
  */
 function readModelId(
-  body: RunAgentInput,
+  props: ForwardedProps,
   knownModelIds: string[],
   fallback: string,
 ): string {
-  const raw = body.forwardedProps?.modelId ?? body.data?.modelId;
+  const raw = props.modelId;
   if (typeof raw === 'string' && knownModelIds.includes(raw)) return raw;
   return knownModelIds.includes(fallback)
     ? fallback
@@ -169,8 +170,8 @@ function readModelId(
  */
 type SamwellMode = 'samwell' | 'reading' | 'compass' | 'onboarding';
 
-function readMode(body: RunAgentInput): SamwellMode {
-  const raw = body.forwardedProps?.mode ?? body.data?.mode;
+function readMode(props: ForwardedProps): SamwellMode {
+  const raw = props.mode;
   if (raw === 'samwell') return 'samwell';
   if (raw === 'compass') return 'compass';
   if (raw === 'onboarding') return 'onboarding';
@@ -243,14 +244,12 @@ function personaPromptsFor(mode: SamwellMode, onboardingFeeds: boolean, declared
 const THINKING_BUDGETS = ['low', 'medium', 'high'] as const;
 type ThinkingBudget = (typeof THINKING_BUDGETS)[number];
 
-function readThinkingBudget(body: RunAgentInput): ThinkingBudget {
+function readThinkingBudget(props: ForwardedProps): ThinkingBudget {
   const raw =
-    body.forwardedProps?.thinkingBudget ??
-    body.data?.thinkingBudget ??
+    props.thinkingBudget ??
     // Older builds sent a four-way reasoning effort; `off` had no reasoning at
     // all, which the floor now does a little of.
-    body.forwardedProps?.reasoningEffort ??
-    body.data?.reasoningEffort;
+    props.reasoningEffort;
   if ((THINKING_BUDGETS as readonly unknown[]).includes(raw)) return raw as ThinkingBudget;
   if (raw === 'off') return 'low';
   return 'medium';
@@ -264,7 +263,12 @@ function readThinkingBudget(body: RunAgentInput): ThinkingBudget {
  * tells Samwell to match the question and never pad); depth is `reasoning.effort`.
  */
 
-function isCountableUserTurn(messages: unknown[]): boolean {
+/**
+ * Whether the reader just spoke. A request that answers an interrupt (an
+ * approval, a device tool's result) carries `resume` and is the same turn.
+ */
+function isCountableUserTurn({ messages, resume }: RunParams): boolean {
+  if (resume?.length) return false;
   const last = messages.at(-1);
   if (!last || typeof last !== 'object') return true;
   return (last as { role?: unknown }).role === 'user';
@@ -368,12 +372,14 @@ type MeteredBilling = {
   turnCeiling: number;
   /** Dollars spent outside the model's own tokens (web searches), read at the settle. */
   extraCostUsd: () => number;
+  /** False when the run ended without asking the model anything. See `createOneRun`. */
+  calledModel: () => boolean;
 };
 
 async function* meterStream(
   stream: AsyncIterable<StreamChunk>,
   usageEventId: string,
-  threadId: string | undefined,
+  threadId: string,
   modelId: string,
   billing: MeteredBilling | null,
 ): AsyncIterable<StreamChunk> {
@@ -403,17 +409,19 @@ async function* meterStream(
             CACHED_SHARE,
           );
           const extraUsd = billing.extraCostUsd();
-          const actual = costToCredits(
-            modelCostUsd(
-              billing.pricing,
-              {
-                inputTokens: promptTokens,
-                cachedInputTokens: cachedTokens,
-                outputTokens: completionTokens,
-              },
-            ) + extraUsd,
-            billing.creditValue,
-          );
+          // A request that only carries an approval to the app costs nothing,
+          // and `costToCredits` never charges less than one.
+          const free = !billing.calledModel() && extraUsd === 0;
+          const actual = free
+            ? 0
+            : costToCredits(
+                modelCostUsd(billing.pricing, {
+                  inputTokens: promptTokens,
+                  cachedInputTokens: cachedTokens,
+                  outputTokens: completionTokens,
+                }) + extraUsd,
+                billing.creditValue,
+              );
           const spend = recordTurnSpend(
             turnCredits,
             billing.turnKey,
@@ -424,6 +432,7 @@ async function* meterStream(
           const settle = await settleCredits({
             usageEventId,
             actualCredits: actual,
+            omitZeroLedgerRow: free,
             // The recorded cost is everything the turn spent, searches too.
             usage: extraUsd > 0 ? { ...usage, costUsd: (usage.costUsd ?? 0) + extraUsd } : usage,
             priceSnapshot: {
@@ -453,7 +462,7 @@ async function* meterStream(
               available: fresh?.available ?? null,
               spentThisTurn: spend.total,
             },
-            threadId: threadId ?? '',
+            threadId,
             runId: usageEventId,
             timestamp: Date.now(),
           } as StreamChunk;
@@ -500,7 +509,7 @@ async function* meterStream(
     }
     yield {
       type: 'RUN_ERROR',
-      threadId: threadId ?? '',
+      threadId,
       runId: usageEventId,
       model: modelId,
       timestamp: Date.now(),
@@ -910,15 +919,13 @@ app.post('/chat/http', async (c) => {
   requireOpenRouterKey();
 
   const { id: accountId } = await readIdentity(c);
-  const body = (await c.req.json()) as RunAgentInput;
-  if (!Array.isArray(body.messages)) {
-    throw new HTTPException(400, { message: 'messages must be an array.' });
-  }
+  const params = await readRunParams(c);
+  const { threadId, forwardedProps } = params;
 
-  const mode = readMode(body);
+  const mode = readMode(forwardedProps);
   // Onboarding's podcasts and blogs, for a build that can follow them. See
   // `ONBOARDING_FEEDS_PROP`.
-  const onboardingFeeds = readOnboardingFeeds(body.forwardedProps);
+  const onboardingFeeds = readOnboardingFeeds(forwardedProps);
 
   /*
    * Onboarding is on the house, on this route as much as on the free one.
@@ -935,7 +942,7 @@ app.post('/chat/http', async (c) => {
    * client makes. Past that ceiling the turns count again, which degrades
    * rather than refuses.
    */
-  const isNewUserTurn = isCountableUserTurn(body.messages);
+  const isNewUserTurn = isCountableUserTurn(params);
 
   /*
    * How many times this message has already been round the tool loop.
@@ -950,14 +957,14 @@ app.post('/chat/http', async (c) => {
    */
   const loop = admitRequest(
     openTurns,
-    turnKey(accountId, body.threadId),
+    turnKey(accountId, threadId),
     isNewUserTurn,
     Date.now(),
   );
   if (!loop.allowed) {
     console.warn(
       `[Samwell Cloud] Tool loop ceiling hit: account=${accountId} ` +
-        `thread=${body.threadId ?? '(none)'} continuations=${loop.continuations}`,
+        `thread=${threadId} continuations=${loop.continuations}`,
     );
     return c.json(
       {
@@ -995,11 +1002,8 @@ app.post('/chat/http', async (c) => {
   const planModels = modelsForPlan(knownModels, plan);
   const planModelIds = planModels.map((model) => model.id);
 
-  const rawMessages = body.messages as { role?: string; content?: unknown }[];
-  const sessionSystemPrompts = rawMessages
-    .filter((m) => m?.role === 'system' && typeof m.content === 'string' && m.content.trim())
-    .map((m) => m.content as string);
-  const conversationMessages = rawMessages.filter((m) => m?.role !== 'system');
+  const { systemPrompts: sessionSystemPrompts, conversation: conversationMessages } =
+    splitSystemMessages(params.messages);
 
   /*
    * Onboarding runs on the onboarding model, whoever is paying for it.
@@ -1018,10 +1022,9 @@ app.post('/chat/http', async (c) => {
   const modelId =
     mode === 'onboarding'
       ? await getOnboardingModelId()
-      : readModelId(body, planModelIds, await getDefaultModelIdForPlan(plan));
-  const thinkingBudget = readThinkingBudget(body);
-  const usageEventId =
-    body.runId ?? `run-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      : readModelId(forwardedProps, planModelIds, await getDefaultModelIdForPlan(plan));
+  const thinkingBudget = readThinkingBudget(forwardedProps);
+  const usageEventId = params.runId;
 
   // The event row exists before any hold is taken against it: the credit
   // reservation stamps `credits_reserved` onto it, and the sweep finds stale
@@ -1079,10 +1082,11 @@ app.post('/chat/http', async (c) => {
   );
   // Reading a page is part of vetting a source, so it goes to the builds that
   // were told how to vet one.
-  const webTools = offersAny(body.tools, DISCOVERY_TOOL_NAMES)
+  const webTools = offersAny(params.tools, DISCOVERY_TOOL_NAMES)
     ? [webSearch, createReadWebPageTool(searchedPages)]
     : [webSearch];
 
+  const oneRun = createOneRun();
   let metered: MeteredBilling | null = null;
   if (!onTheHouse) {
     /*
@@ -1120,7 +1124,7 @@ app.post('/chat/http', async (c) => {
       ) +
       // The persona and the book grounding are re-sent by the server on every
       // request; the client never sends them, so the estimate adds them.
-      [...personaPromptsFor(mode, onboardingFeeds, body.tools), ...sessionSystemPrompts].reduce(
+      [...personaPromptsFor(mode, onboardingFeeds, params.tools), ...sessionSystemPrompts].reduce(
         (sum, text) => sum + estimateTextTokens(text),
         0,
       );
@@ -1152,7 +1156,7 @@ app.post('/chat/http', async (c) => {
     const fresh = await peekCredits(accountId);
     const turn = admitTurnSpend(
       turnCredits,
-      turnKey(accountId, body.threadId),
+      turnKey(accountId, threadId),
       isNewUserTurn,
       required,
       fresh?.available ?? 0,
@@ -1200,9 +1204,10 @@ app.post('/chat/http', async (c) => {
     metered = {
       pricing,
       creditValue,
-      turnKey: turnKey(accountId, body.threadId),
+      turnKey: turnKey(accountId, threadId),
       turnCeiling: turn.ceiling,
       extraCostUsd: () => searchCostUsd,
+      calledModel: oneRun.calledModel,
     };
   }
 
@@ -1255,7 +1260,7 @@ app.post('/chat/http', async (c) => {
    * logs could not say whether a run of requests was one turn or three, which
    * is the first question about any turn that stopped early.
    */
-  const turnLabel = `thread=${(body.threadId ?? 'none').slice(0, 8)} step=${loop.continuations}`;
+  const turnLabel = `thread=${threadId.slice(0, 8)} step=${loop.continuations}`;
   c.req.raw.signal?.addEventListener('abort', () => abortController.abort(), { once: true });
   /*
    * The reader's side closed the connection before the reply was done: stop
@@ -1291,15 +1296,20 @@ app.post('/chat/http', async (c) => {
     // Not cached for Anthropic, even in onboarding: this route is the
     // reader's bill, and it does not price in a cache write. See
     // `cachedOnboardingPrompt`.
-    systemPrompts: [...personaPromptsFor(mode, onboardingFeeds, body.tools), ...sessionSystemPrompts],
+    systemPrompts: [...personaPromptsFor(mode, onboardingFeeds, params.tools), ...sessionSystemPrompts],
     // The device's tools as definitions only (the app runs them), and the
     // web search as a server tool TanStack runs here in its own agent loop.
     tools:
       mode === 'onboarding'
         ? onboardingClientToolDefinitions({ feeds: onboardingFeeds })
-        : [...offeredClientTools(clientToolDefinitionsFor(mode), body.tools), ...webTools],
-    threadId: body.threadId,
-    runId: body.runId ?? usageEventId,
+        : [...offeredClientTools(clientToolDefinitionsFor(mode), params.tools), ...webTools],
+    ...runIdentity(params),
+    /*
+     * Off, because `@tanstack/ai` turns it on by default: it would send the
+     * raw thread id as OpenRouter's `session_id`, and mark Claude requests for
+     * the cache, whose writes this route's bill does not price in.
+     */
+    promptCache: 'none',
     /*
      * This bounds iterations INSIDE one server-side loop. Every tool but one runs
      * on the device and ends the run at its call; the exception is
@@ -1310,9 +1320,16 @@ app.post('/chat/http', async (c) => {
      *
      * Only a turn that may vet a source goes further, since searches and page
      * reads share the count: running out mid-check leaves no answer at all.
+     *
+     * A custom strategy replaces the default, so the stop on a reply cut off
+     * at its length limit is named here too.
      */
-    agentLoopStrategy: maxIterations(webTools.length > 1 ? 8 : 5),
+    agentLoopStrategy: combineStrategies([
+      maxIterations(webTools.length > 1 ? 8 : 5),
+      untilFinishReason(['length']),
+    ]),
     middleware: [
+      oneRun.middleware,
       withCompaction({
         // A share of the window rather than all of it: the system prompts,
         // the tool schemas and the reply reserve are all charged against the
@@ -1331,7 +1348,7 @@ app.post('/chat/http', async (c) => {
               summarizeForCompaction({ dropped, previous, modelId, accountId }),
             // Reused by this conversation's next requests, and by the
             // round trips of this turn's tool calls.
-            checkpoints: threadCheckpoints(accountId, body.threadId),
+            checkpoints: threadCheckpoints(accountId, threadId),
           }),
           // Last resort, if summarising failed or was not enough.
           evictOldest(),
@@ -1401,9 +1418,9 @@ app.post('/chat/http', async (c) => {
         : ` plan=${plan}`),
   );
 
-  // `asOneRun` joins the agent loop's steps (a search, then the answer) into
-  // the one run per response that the meter and the app both expect.
-  return toHttpResponse(meterStream(asOneRun(stream), usageEventId, body.threadId, modelId, metered), {
+  // `oneRun.join` makes the agent loop's steps (a search, then the answer)
+  // end in the one finish, with their summed usage, that the meter settles on.
+  return toHttpResponse(meterStream(oneRun.join(stream), usageEventId, threadId, modelId, metered), {
     abortController,
     headers: {
       'Content-Type': 'application/x-ndjson',

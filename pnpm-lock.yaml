@@ -11,9 +11,6 @@ patchedDependencies:
   '@gorhom/bottom-sheet':
     hash: 5902fb4627266a94debe21a8cfe3a0d7832db8ed03de1aa29dd11bf4b0cb1c75
     path: patches/@gorhom__bottom-sheet.patch
-  '@openrouter/sdk@0.13.20':
-    hash: ee0dc6a69dc1a10e61d907405556462916ff91db1913c4eb2926c60b4927b98c
-    path: patches/@openrouter__sdk@0.13.20.patch
   '@rntp/player':
     hash: f36c41a564d083487f877e3a8a243a8be9b944b9ced50afc89b5a4b4e63ec6a7
     path: patches/@rntp__player.patch
@@ -92,11 +89,11 @@ importers:
         specifier: ^2.0.2
         version: 2.0.2(@babel/runtime@7.29.2)(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)
       '@tanstack/ai':
-        specifier: 0.40.0
-        version: 0.40.0
+        specifier: 1.13.1
+        version: 1.13.1(zod@4.6.7)
       '@tanstack/ai-client':
-        specifier: 0.20.0
-        version: 0.20.0
+        specifier: 1.5.0
+        version: 1.5.0(zod@4.6.7)
       '@tanstack/query-async-storage-persister':
         specifier: ^5.104.0
         version: 5.104.0
@@ -333,8 +330,8 @@ importers:
   packages/samwell-shared:
     dependencies:
       '@tanstack/ai':
-        specifier: '*'
-        version: 0.40.0
+        specifier: ^1.13.0
+        version: 1.13.1(zod@4.6.7)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -348,11 +345,11 @@ importers:
         specifier: ^0.18.0
         version: 0.18.0
       '@tanstack/ai':
-        specifier: 0.40.0
-        version: 0.40.0
+        specifier: 1.13.1
+        version: 1.13.1(zod@4.6.7)
       '@tanstack/ai-openrouter':
-        specifier: 0.15.8
-        version: 0.15.8(@tanstack/ai@0.40.0)
+        specifier: 1.2.0
+        version: 1.2.0(@tanstack/ai@1.13.1(zod@4.6.7))
       dotenv:
         specifier: ^17.2.3
         version: 17.4.2
@@ -381,8 +378,13 @@ importers:
 
 packages:
 
-  '@ag-ui/core@0.0.52':
-    resolution: {integrity: sha512-Xo0bUaNV56EqylzcrAuhUkQX7et7+SZIrqZZtEByGwEq/I1EHny6ZMkWHLkKR7UNi0FJZwJyhKYmKJS3B2SEgA==}
+  '@ag-ui/core@1.0.0':
+    resolution: {integrity: sha512-yCRhsQvb4+lmGMrDsi4TOJxqKpm/kb3H64wwL+Z90jNVrkhy17RErfzsNgybfbjNKLM0nenEDYDVJsZHJJSigQ==}
+    peerDependencies:
+      zod: ^3.25.18 || ^4.0.0
+    peerDependenciesMeta:
+      zod:
+        optional: true
 
   '@babel/code-frame@7.29.0':
     resolution: {integrity: sha512-9NhCeYjq9+3uxgdtp20LSiJXJvN0FeCtNGpJxuMFZ1Kv3cWUNb6DOhJwUvcVCzKGR66cw4njwM6hrJLqgOwbcw==}
@@ -1042,6 +1044,9 @@ packages:
   '@babel/types@7.29.8':
     resolution: {integrity: sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg==}
     engines: {node: '>=6.9.0'}
+
+  '@cfworker/json-schema@4.1.8':
+    resolution: {integrity: sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q==}
 
   '@dr33m/react-native-readium@5.0.0-rc.34':
     resolution: {integrity: sha512-ZGjb6quOZO899bSBaLXzCFCkbreWAtzCGxrDWrtWycCXB7/adXNdbIYOAdSXHWZk8DQQvGNTriSsqNLZMUU6Eg==}
@@ -2701,22 +2706,22 @@ packages:
     resolution: {integrity: sha512-z8ZgnzX8gdNoWLBLqBPoh/sjnxkwvf9ZuWjnO0l0yIzbLa5/9S+eC5QxGZKRobVHIC3/1BoMWjHblqWjcgFgag==}
     engines: {node: '>= 20'}
 
-  '@tanstack/ai-client@0.20.0':
-    resolution: {integrity: sha512-pxx940CaZ/eQGYiYpOWvVuQCBLqnJgS/PUn6+vKtyV6W4G8vZ+SqJf3UI/pDyqre7wv048G5cu6/EEj8dBn5JA==}
+  '@tanstack/ai-client@1.5.0':
+    resolution: {integrity: sha512-PNNqADJrtp0SGWqrnRpGTt9k2HO5RNyhrgFGl/p1h2oz3837+mLB4ps8YwVRcwp2qPBeYWPR6bYwY87r+AKxug==}
 
-  '@tanstack/ai-event-client@0.6.8':
-    resolution: {integrity: sha512-h7/HLz9u2LF9ba6uKFMnSZkFlkzQONJ5u3Hi+4qGxpsHyvcGRtW6v186jaFLoklndhEwyC49ytkC4eafi7Qq8w==}
+  '@tanstack/ai-event-client@1.2.0':
+    resolution: {integrity: sha512-TvGe2ph27AiDjqCbERQu7ots/Q1E747JO5oPigw/t3wG0H9BRGmobPQGVI7ti4hjx3dcHTzOKgBweeyzTxQqRg==}
 
-  '@tanstack/ai-openrouter@0.15.8':
-    resolution: {integrity: sha512-kSAb6p/j+79z2xLxUwNoPUJia6/3QHnsCajz2BDr04a6EBWJwYPi1fPGg3df433HtXXMHaC+yxzuN8YVcedBxw==}
+  '@tanstack/ai-openrouter@1.2.0':
+    resolution: {integrity: sha512-zNUBSf/4uYCnZv/AiT30mt+fnijpTaoZhUfPFMsK6DbV/OPPPp1ABGXMb2nnwyzFtC9MJbY9/zJmdC4rIzqiAg==}
     peerDependencies:
-      '@tanstack/ai': ^0.40.0
+      '@tanstack/ai': ^1.12.0
 
-  '@tanstack/ai-utils@0.3.1':
-    resolution: {integrity: sha512-fgbjd5DohL3k5rTWr/KInauLVYMiHVm0cnmTsNrzL3cr4wWhEld5vmFSrjiwUWACAuONjZa+uBXuS+ZSO8fwDQ==}
+  '@tanstack/ai-utils@1.1.0':
+    resolution: {integrity: sha512-li47v/794azVLourgteS/+jjH/ZF+cIp/3RMVA1VybtKAFiMy3ZGxREU10OzfUghMzYLdfpK2l6ahvlWxNVHug==}
 
-  '@tanstack/ai@0.40.0':
-    resolution: {integrity: sha512-7942RQkjHccHRL9lTuqAjcgt5z+281HJEvWSSEIX9ZDgntSj5Xt9cOK8SL5tXtGrjj2ZpGnzaFdog5lE4QD07A==}
+  '@tanstack/ai@1.13.1':
+    resolution: {integrity: sha512-WYgl0nTMWSKHPxd5WXMs2XUD+NQoTDS6j65vFQCXjkgwT4aYlG9O9FqwJyNcHaA+27t2prNlWKwObIlR5Qgu8w==}
     engines: {node: '>=18'}
     peerDependencies:
       '@opentelemetry/api': '>=1.9.0'
@@ -2748,6 +2753,9 @@ packages:
     resolution: {integrity: sha512-e1TZmDCQnWIfiDVryIHeA6Idj+Lfx1hORLOhXS/l5wcgvtVD4yYqbTDl378sGQKIi2cSgb0TEMC9cKK8GGoJEw==}
     peerDependencies:
       react: ^18 || ^19
+
+  '@tanstack/store@0.11.3':
+    resolution: {integrity: sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w==}
 
   '@tybys/wasm-util@0.10.3':
     resolution: {integrity: sha512-F3fo1MYrRJYL3zER0OUOmkutjr1Vp23m7OsSgp7nq4SP6OqX6C/56XFIPAl5bt3zaBRjmW7SGz3u/6LwFpYcOg==}
@@ -4256,6 +4264,9 @@ packages:
 
   fast-deep-equal@3.1.3:
     resolution: {integrity: sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==}
+
+  fast-json-patch@3.1.3:
+    resolution: {integrity: sha512-Z9RYMY9uZEL5cRwwTkYIbavE0fKOnbqptnosQHPMTPr5hZDI4slZr8CRTdDwqwNgvL4e0VVGhKUVSQB7Ip4AKw==}
 
   fast-json-stable-stringify@2.1.0:
     resolution: {integrity: sha512-lhd/wF+Lk98HZoTCtlVraHtfh5XYijIjalXck7saUtuanSDyLMxnHhSXEDJqHxD7msR8D0uCmqlkwjCV8xvwHw==}
@@ -6563,9 +6574,9 @@ packages:
 
 snapshots:
 
-  '@ag-ui/core@0.0.52':
-    dependencies:
-      zod: 3.25.76
+  '@ag-ui/core@1.0.0(zod@4.6.7)':
+    optionalDependencies:
+      zod: 4.6.7
 
   '@babel/code-frame@7.29.0':
     dependencies:
@@ -7408,6 +7419,8 @@ snapshots:
     dependencies:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
+
+  '@cfworker/json-schema@4.1.8': {}
 
   '@dr33m/react-native-readium@5.0.0-rc.34(patch_hash=36317f7a1206aba7f0b080644d1e82d9fce6d8ee6fc55fb50f4af94b1e338e7c)(react-native-nitro-modules@0.35.10(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@babel/core@7.29.0)(@react-native/metro-config@0.86.3(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.3))(react@19.2.3)':
     dependencies:
@@ -8392,7 +8405,7 @@ snapshots:
 
   '@nolyfill/is-core-module@1.0.39': {}
 
-  '@openrouter/sdk@0.13.20(patch_hash=ee0dc6a69dc1a10e61d907405556462916ff91db1913c4eb2926c60b4927b98c)':
+  '@openrouter/sdk@0.13.20':
     dependencies:
       zod: 4.6.7
 
@@ -8932,33 +8945,39 @@ snapshots:
       '@tailwindcss/oxide-win32-arm64-msvc': 4.3.2
       '@tailwindcss/oxide-win32-x64-msvc': 4.3.2
 
-  '@tanstack/ai-client@0.20.0':
+  '@tanstack/ai-client@1.5.0(zod@4.6.7)':
     dependencies:
-      '@tanstack/ai': 0.40.0
-      '@tanstack/ai-event-client': 0.6.8
-      '@tanstack/ai-utils': 0.3.1
+      '@tanstack/ai': 1.13.1(zod@4.6.7)
+      '@tanstack/ai-event-client': 1.2.0
+      '@tanstack/ai-utils': 1.1.0
+      '@tanstack/store': 0.11.3
     transitivePeerDependencies:
       - '@opentelemetry/api'
+      - zod
 
-  '@tanstack/ai-event-client@0.6.8':
+  '@tanstack/ai-event-client@1.2.0':
     dependencies:
       '@tanstack/devtools-event-client': 0.4.4
 
-  '@tanstack/ai-openrouter@0.15.8(@tanstack/ai@0.40.0)':
+  '@tanstack/ai-openrouter@1.2.0(@tanstack/ai@1.13.1(zod@4.6.7))':
     dependencies:
-      '@openrouter/sdk': 0.13.20(patch_hash=ee0dc6a69dc1a10e61d907405556462916ff91db1913c4eb2926c60b4927b98c)
-      '@tanstack/ai': 0.40.0
-      '@tanstack/ai-utils': 0.3.1
+      '@openrouter/sdk': 0.13.20
+      '@tanstack/ai': 1.13.1(zod@4.6.7)
+      '@tanstack/ai-utils': 1.1.0
 
-  '@tanstack/ai-utils@0.3.1': {}
+  '@tanstack/ai-utils@1.1.0': {}
 
-  '@tanstack/ai@0.40.0':
+  '@tanstack/ai@1.13.1(zod@4.6.7)':
     dependencies:
-      '@ag-ui/core': 0.0.52
+      '@ag-ui/core': 1.0.0(zod@4.6.7)
+      '@cfworker/json-schema': 4.1.8
       '@standard-schema/spec': 1.1.0
-      '@tanstack/ai-event-client': 0.6.8
-      '@tanstack/ai-utils': 0.3.1
+      '@tanstack/ai-event-client': 1.2.0
+      '@tanstack/ai-utils': 1.1.0
+      fast-json-patch: 3.1.3
       partial-json: 0.1.7
+    transitivePeerDependencies:
+      - zod
 
   '@tanstack/devtools-event-client@0.4.4': {}
 
@@ -8983,6 +9002,8 @@ snapshots:
     dependencies:
       '@tanstack/query-core': 5.104.0
       react: 19.2.3
+
+  '@tanstack/store@0.11.3': {}
 
   '@tybys/wasm-util@0.10.3':
     dependencies:
@@ -10743,6 +10764,8 @@ snapshots:
   exponential-backoff@3.1.3: {}
 
   fast-deep-equal@3.1.3: {}
+
+  fast-json-patch@3.1.3: {}
 
   fast-json-stable-stringify@2.1.0: {}
 

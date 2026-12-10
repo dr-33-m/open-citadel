@@ -16,8 +16,8 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@libsql/client": "^0.18.0",
-    "@tanstack/ai": "0.40.0",
-    "@tanstack/ai-openrouter": "0.15.8",
+    "@tanstack/ai": "1.13.1",
+    "@tanstack/ai-openrouter": "1.2.0",
     "dotenv": "^17.2.3",
     "hono": "^4.13.24",
     "jose": "^6.3.1",

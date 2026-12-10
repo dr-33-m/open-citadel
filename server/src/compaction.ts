@@ -7,26 +7,22 @@
  *
  * ## Why this is written out rather than installed
  *
- * `@tanstack/ai-compaction` does exactly this job, and its shape is what the
- * code below follows: a `withCompaction` middleware, a strategy function that
+ * `@tanstack/ai-compaction` does this job, and its shape is what the code
+ * below follows: a `withCompaction` middleware, a strategy function that
  * rewrites messages when an estimate crosses `maxTokens`, and the same three
- * built-in strategies. It is not installed because it declares
- * `peerDependencies: { '@tanstack/ai': '^0.52.0' }` and this project is pinned
- * to 0.40.0 across both the app and this server. Adopting the package means a
- * twelve-minor-version bump of the library every paid chat request already
- * flows through, to gain one 0.1.0 dependency.
+ * built-in strategies. It was written out while this project was pinned to an
+ * `@tanstack/ai` the package did not support.
  *
- * The whole mechanism it needs is already in 0.40: `onConfig` fires at init
- * and at the start of each agent iteration, may return a partial config to
- * replace `messages`, and may be async — which is what makes an LLM-backed
- * summarize step possible. So the middleware is ~40 lines here, and the
- * project's own token estimator can be used instead of a generic one.
+ * The whole mechanism is `onConfig`: it fires at init and at the start of each
+ * agent iteration, may return a partial config to replace `messages`, and may
+ * be async, which is what makes an LLM-backed summarize step possible.
  *
- * If the pin ever reaches 0.52, most of this file can be deleted in favour of
- * the package; the option names were kept identical so that swap is
- * mechanical. `summarizeOldest`'s checkpoints (a summary kept between
- * requests and updated rather than rewritten) are this project's own, and
- * would need to come across as a custom strategy.
+ * Now that the pin allows the package, most of this file can be deleted in
+ * favour of it (a follow-up, not part of the move to 1.x); the option names
+ * were kept identical so that swap is mechanical. `summarizeOldest`'s
+ * checkpoints (a summary kept between requests and updated rather than
+ * rewritten) are this project's own, and would need to come across as a custom
+ * strategy.
  *
  * ## What is kept safe
  *
