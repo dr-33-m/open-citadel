@@ -18,7 +18,7 @@
     "server:build": "pnpm --filter samwell-cloud-server build"
   },
   "dependencies": {
-    "@dr33m/react-native-readium": "5.0.0-rc.34",
+    "@dr33m/react-native-readium": "file:vendor/dr33m-react-native-readium-5.0.0-rc.35.tar.gz",
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
     "@expo-google-fonts/manrope": "^0.4.3",
     "@expo-google-fonts/newsreader": "^0.4.1",
@@ -85,7 +85,7 @@
     "react-native-executorch": "^0.10.4",
     "react-native-gesture-handler": "~2.32.0",
     "react-native-keyboard-controller": "1.21.9",
-    "react-native-nitro-modules": "^0.35.9",
+    "react-native-nitro-modules": "0.37.2",
     "react-native-pager-view": "8.0.2",
     "react-native-purchases": "^10.9.0",
     "react-native-reanimated": "4.6.0",
@@ -151,7 +151,6 @@
       "@openrouter/sdk@0.13.20": "patches/@openrouter__sdk@0.13.20.patch",
       "@gorhom/bottom-sheet": "patches/@gorhom__bottom-sheet.patch",
       "react-native-svg": "patches/react-native-svg.patch",
-      "@dr33m/react-native-readium": "patches/@dr33m__react-native-readium.patch",
       "expo-modules-core": "patches/expo-modules-core.patch",
       "@rntp/player": "patches/@rntp__player.patch",
       "react-native-executorch": "patches/react-native-executorch.patch",
