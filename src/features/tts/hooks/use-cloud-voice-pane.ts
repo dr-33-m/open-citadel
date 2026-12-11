@@ -73,7 +73,7 @@ export function useCloudVoicePane({
   return {
     tiers: voiceTiers(models, plan),
     content: contents.find((content) => content.maker === selection?.model.maker) ?? null,
-    info: Object.fromEntries(models.map((model) => [model.id, versionInfo(model, plan)])),
+    info: Object.fromEntries(models.map((model) => [model.id, versionInfo(model, plan, models)])),
     chooseMaker,
     chooseModel,
     chooseVoice,

@@ -1,29 +1,14 @@
 /**
- * The cloud voices as a reader chooses them: three kinds, named for how they
- * sound rather than for who makes them, each with how long a month lasts.
+ * The cloud voices as a reader chooses them: a chip for each kind
+ * (`voice-kinds`) with how long a month lasts, and the voices on the page.
  *
  * Pure, so it can be tested on its own.
  */
 import type { PlanId, VoiceModelView } from 'samwell-shared';
 
 import { hoursOn } from '@/features/tts/utils/cloud-voice-cards';
+import { kindRank, tierName } from '@/features/tts/utils/voice-kinds';
 import { listeningTime } from '@/utils/format';
-
-/** By maker, best sounding first. A maker not listed keeps its own name. */
-const TIERS: readonly [maker: string, name: string][] = [
-  ['ElevenLabs', 'Studio'],
-  ['Google', 'Expressive'],
-  ['Kokoro', 'Everyday'],
-];
-
-export function tierName(maker: string): string {
-  return TIERS.find(([known]) => known === maker)?.[1] ?? maker;
-}
-
-function rank(maker: string): number {
-  const at = TIERS.findIndex(([known]) => known === maker);
-  return at === -1 ? TIERS.length : at;
-}
 
 /** One kind of voice, as its chip reads: "STUDIO", "54 MIN A MONTH". */
 export interface VoiceTier {
@@ -34,7 +19,7 @@ export interface VoiceTier {
 
 /** A chip for every maker the server offers. The time is the longest any of its versions lasts. */
 export function voiceTiers(models: readonly VoiceModelView[], plan: PlanId | null): VoiceTier[] {
-  const makers = [...new Set(models.map((model) => model.maker))].sort((a, b) => rank(a) - rank(b));
+  const makers = [...new Set(models.map((model) => model.maker))].sort((a, b) => kindRank(a) - kindRank(b));
   return makers.map((maker) => {
     const hours = models
       .filter((model) => model.maker === maker)

@@ -42,7 +42,7 @@ describe('boxContents', () => {
     expect(contents.map((content) => content.maker)).toEqual(['Kokoro', 'Google', 'ElevenLabs']);
     // The box in hand: the version and voice the reader chose.
     expect(contents[1]).toMatchObject({ model: FLASH, voice: 'Puck' });
-    expect(contents[1].versions.map((choice) => choice.label)).toEqual(['FLASH LITE', 'FLASH']);
+    expect(contents[1].versions.map((choice) => choice.label)).toEqual(['STANDARD', 'HIGH']);
     // The plan's default is one of ElevenLabs': its tab lands there, on its own default voice.
     expect(contents[2]).toMatchObject({ model: TURBO, voice: TURBO.defaultVoice });
     // No default among Kokoro's: its first version, which has no versions to choose between.
@@ -58,10 +58,10 @@ describe('boxContents', () => {
 
 describe('voiceVersions', () => {
   it('tells a box versions apart by what differs, and offers none for a single version', () => {
-    expect(voiceVersions(of('Google'), null).map((choice) => choice.label)).toEqual(['FLASH LITE', 'FLASH']);
+    expect(voiceVersions(of('Google'), null).map((choice) => choice.label)).toEqual(['STANDARD', 'HIGH']);
     expect(voiceVersions(of('ElevenLabs'), 'archmaester')).toEqual([
-      { value: 'elevenlabs/eleven-v4-turbo', label: 'V4 TURBO', detail: '23 H' },
-      { value: 'elevenlabs/eleven-v4', label: 'V4', detail: '18 H' },
+      { value: 'elevenlabs/eleven-v4-turbo', label: 'STANDARD', detail: '23 H' },
+      { value: 'elevenlabs/eleven-v4', label: 'HIGH', detail: '18 H' },
     ]);
     expect(voiceVersions(of('Kokoro'), null)).toEqual([]);
   });
@@ -102,8 +102,8 @@ describe('cloudFigures', () => {
 
 describe('versionInfo', () => {
   it('names the box and the version, with its figures and how to read them', () => {
-    const info = versionInfo(of('Google')[0], 'grand_maester');
-    expect(info).toMatchObject({ label: 'GOOGLE', title: 'Gemini Flash Lite', line: 'Clear and natural, and it lasts.' });
+    const info = versionInfo(of('Google')[0], 'grand_maester', VIEWS);
+    expect(info).toMatchObject({ label: 'QUALITY', title: 'Expressive, Standard', line: 'Clear and natural, and it lasts.' });
     expect(info.figures).toHaveLength(2);
     expect(info.points).toEqual([
       'The time is what a whole month of Neurons buys on this voice.',
@@ -113,14 +113,24 @@ describe('versionInfo', () => {
   });
 
   it('says nothing about pace for a voice whose speed can be set, or about figures it does not have', () => {
-    expect(versionInfo(of('Kokoro')[0], 'maester').points).toHaveLength(2);
-    expect(versionInfo({ ...of('Kokoro')[0], hours: null, hoursByPlan: {}, chapterCredits: null }, 'maester').points).toEqual([]);
+    expect(versionInfo(of('Kokoro')[0], 'maester', VIEWS).points).toHaveLength(2);
+    expect(versionInfo({ ...of('Kokoro')[0], hours: null, hoursByPlan: {}, chapterCredits: null }, 'maester', VIEWS).points).toEqual([]);
   });
 
   it('never uses an em dash', () => {
     for (const model of VIEWS) {
-      const info = versionInfo(model, 'archmaester');
+      const info = versionInfo(model, 'archmaester', VIEWS);
       for (const line of [info.title, info.line, ...info.points]) expect(line).not.toMatch(/—/);
+    }
+  });
+});
+
+describe('what a reader is told about a voice', () => {
+  it('never names who makes it', () => {
+    for (const model of VIEWS) {
+      const info = versionInfo(model, 'maester', VIEWS);
+      const said = [info.label, info.title, info.line, ...info.points].join(' ');
+      expect(said).not.toMatch(/eleven|gemini|google|kokoro|flash|turbo|v4/i);
     }
   });
 });

@@ -23,7 +23,8 @@ export interface CloudVoicePaneProps {
 
 /**
  * The cloud voices, laid out as a voice picker usually is: the kinds across
- * the top, the voices to tap and hear under them, and how they read below.
+ * the top, then how they read (quality or speed), and the voices to tap and
+ * hear last.
  *
  * Every voice is on every plan, so how long a month lasts is on each chip,
  * before it is chosen. What else a version costs is behind its "i".
@@ -41,12 +42,13 @@ export function CloudVoicePane({ tiers, content, info, onMaker, onModel, onVoice
   return (
     <View className="gap-4">
       <ChoiceChips choices={tiers} value={maker} onChange={onMaker} gutter="none" fill />
-      {/* Keyed on the version, so a sample from the last one cannot play on. */}
-      <CloudVoiceList key={model.id} modelId={model.id} voices={model.voices} selected={voice} onPick={onVoice} />
       {versions.length > 0 ? (
         <ChoiceChips label="QUALITY" choices={versions} value={model.id} onChange={onModel} onInfo={openInfo} gutter="none" fill />
       ) : null}
       {model.speedSupported ? <SpeedChips /> : null}
+      {/* Last, because it is the long part and ends with the way to the rest.
+          Keyed on the version, so a sample from the last one cannot play on. */}
+      <CloudVoiceList key={model.id} modelId={model.id} voices={model.voices} selected={voice} onPick={onVoice} />
       {/* `nested`: in the reader this opens from inside the voice sheet. */}
       <InfoSheet visible={sheet?.open ?? false} onClose={closeInfo} info={shown} nested>
         {shown ? <CloudFigures figures={shown.figures} /> : null}

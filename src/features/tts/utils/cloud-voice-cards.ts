@@ -21,6 +21,7 @@ import {
 
 import { landingForMaker, type CloudSelection } from '@/features/tts/utils/cloud-voices';
 import { CLOUD_SPEED_FIXED } from '@/features/tts/utils/voice-copy';
+import { qualityName, versionWords } from '@/features/tts/utils/voice-kinds';
 import { listeningTime } from '@/utils/format';
 
 /** Hours a month of Neurons buys on a voice: on this plan, or the server's own figure. */
@@ -51,17 +52,14 @@ export interface VoiceVersion {
 }
 
 /**
- * A box's versions as chips, named by what tells them apart: "Gemini Flash
- * Lite" and "Gemini Flash" are FLASH LITE and FLASH under Google. A box with
- * one version has nothing to choose, and gets no chips.
+ * A kind's versions as chips, STANDARD and HIGH. A kind with one version has
+ * nothing to choose, and gets no chips.
  */
 export function voiceVersions(models: readonly VoiceModelView[], plan: PlanId | null): VoiceVersion[] {
   if (models.length < 2) return [];
-  const firstWords = new Set(models.map((model) => model.label.split(' ')[0]));
-  const shared = firstWords.size === 1 ? `${[...firstWords][0]} ` : '';
   return models.map((model) => ({
     value: model.id,
-    label: (shared && model.label.startsWith(shared) ? model.label.slice(shared.length) : model.label).toUpperCase(),
+    label: qualityName(model, models).toUpperCase(),
     detail: listeningSpan([model], plan),
   }));
 }
@@ -136,7 +134,7 @@ export function cloudFigures(model: VoiceModelView, plan: PlanId | null): CloudF
 /** How long the chapter the estimates are drawn against takes to hear, in minutes. */
 const CHAPTER_MINUTES = Math.round(CHAPTER_CHARACTERS / CHARACTERS_PER_SECOND / 60);
 
-/** What a version's "i" opens: who makes it, what it is like, its figures, and how to read them. */
+/** What a version's "i" opens: its kind, what it is like, its figures, and how to read them. */
 export interface VersionInfo {
   label: string;
   title: string;
@@ -145,7 +143,7 @@ export interface VersionInfo {
   points: string[];
 }
 
-export function versionInfo(model: VoiceModelView, plan: PlanId | null): VersionInfo {
+export function versionInfo(model: VoiceModelView, plan: PlanId | null, models: readonly VoiceModelView[]): VersionInfo {
   const figures = cloudFigures(model, plan);
   const points: string[] = [];
   if (figures.some((figure) => figure.key === 'hours')) {
@@ -155,5 +153,5 @@ export function versionInfo(model: VoiceModelView, plan: PlanId | null): Version
     points.push(`A chapter is about ${CHAPTER_MINUTES} minutes of listening.`);
   }
   if (!model.speedSupported) points.push(CLOUD_SPEED_FIXED);
-  return { label: model.maker.toUpperCase(), title: model.label, line: model.description, figures, points };
+  return { label: 'QUALITY', ...versionWords(model, models), figures, points };
 }
