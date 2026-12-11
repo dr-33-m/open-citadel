@@ -161,10 +161,9 @@ describe('a turn with a device tool', () => {
     await turn({ onPaused });
 
     expect(onPaused).toHaveBeenCalledWith('circling');
-    const sent = cloud.requests.length;
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(cloud.requests).toHaveLength(sent);
-    expect(sent).toBeLessThan(20);
+    // The third ask is the one that is circling, and its result is never sent.
+    expect(cloud.requests).toHaveLength(3);
   });
 });
 
