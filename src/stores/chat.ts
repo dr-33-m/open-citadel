@@ -930,6 +930,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     dropProposal();
 
     const messageId = id ?? uuid();
+    let photos: ChatImage[] | undefined;
+    try {
+      // Moved out of the cache and into the chat, so reopening it shows them.
+      photos = images?.length ? keepChatImages(activeSession.id, messageId, images) : undefined;
+    } catch (err) {
+      reportHandled('samwell.keep_photos', err);
+      showToast({ key: 'photos', message: 'Your photos could not be saved. Add them again.' });
+      useSamwellSessionStore.getState().set({ draft: content });
+      return;
+    }
     const userMsg: ChatMessage = {
       id: messageId,
       sessionId: activeSession.id,
@@ -939,8 +949,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // Which engine hears it decides whether the journal may ever read it:
       // only cloud turns are sent to be written up (see `chat_messages.via`).
       via: samwellMode === 'cloud' ? 'cloud' : 'device',
-      // Moved out of the cache and into the chat, so reopening it shows them.
-      images: images?.length ? keepChatImages(activeSession.id, messageId, images) : undefined,
+      images: photos,
     };
 
     db.insert(chatMessages).values(messageRow(userMsg)).run();
