@@ -51,9 +51,13 @@ describe('the server’s own model', () => {
     expect(pickUtilityModel('anthropic/claude-haiku-5.5', CLOUD_MODEL_CATALOG)).toBe('anthropic/claude-haiku-5.5');
   });
 
-  it('can call tools: one that is known not to is passed over', () => {
-    const toolless = [{ id: 'x/no-tools', capabilities: ['text' as const] }];
-    expect(pickUtilityModel('x/no-tools', toolless)).toBe(DEFAULT_UTILITY_MODEL_ID);
+  it('can call tools and read images: one known to lack either is passed over', () => {
+    const lacking = [
+      { id: 'x/no-tools', capabilities: ['text' as const, 'vision' as const] },
+      { id: 'x/blind', capabilities: ['text' as const, 'tools' as const] },
+    ];
+    expect(pickUtilityModel('x/no-tools', lacking)).toBe(DEFAULT_UTILITY_MODEL_ID);
+    expect(pickUtilityModel('x/blind', lacking)).toBe(DEFAULT_UTILITY_MODEL_ID);
   });
 
   it('defaults to a seeded model that calls tools and reads images', () => {

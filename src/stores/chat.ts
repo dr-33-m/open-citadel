@@ -1,6 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
 import { and, eq } from 'drizzle-orm';
-import type { SamwellBrain } from 'samwell-shared';
+import { ROUTER_MODEL, type SamwellBrain } from 'samwell-shared';
 import { create } from 'zustand';
 
 import { hasCloudIdentity } from '@/hooks/use-cloud-identity';
@@ -923,7 +923,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     // AI title is worth generating.
     const isFirstRealMessage = !activeSession.bookId && realMessageCount(get().messages) === 0;
 
-    const { samwellMode, cloudBaseUrl, cloudModelId } = useSettingsStore.getState();
+    const { samwellMode, cloudBaseUrl } = useSettingsStore.getState();
     if (sendBlocked()) return;
     dropProposal();
 
@@ -956,13 +956,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (samwellMode === 'cloud') {
       let finalContent = '';
       let brain: SamwellBrain | null = null;
-      const metric = startReplyMetric('cloud', cloudModelId);
+      const metric = startReplyMetric('cloud', ROUTER_MODEL);
       cloudAbort = new AbortController();
       try {
         const history = get().messages.filter((m) => m.id !== userMsg.id && !isLegacyIdentity(m));
         finalContent = await sendCloudChatTurn({
           baseUrl: cloudBaseUrl,
-          modelId: cloudModelId,
           sessionId: activeSession.id,
           bookId: activeSession.bookId,
           // Reading and goals in one conversation. A server from before the

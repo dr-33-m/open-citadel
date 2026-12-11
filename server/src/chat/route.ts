@@ -9,6 +9,7 @@
  */
 import { chat, combineStrategies, maxIterations, toHttpResponse, untilFinishReason } from '@tanstack/ai';
 import { Hono } from 'hono';
+import { ROUTER_MODEL } from 'samwell-shared';
 
 import {
   claimHouseOnboardingTurn,
@@ -26,7 +27,7 @@ import { admitTurn } from './admission.js';
 import { chatCompaction, estimatePromptTokens } from './context.js';
 import { disconnectSignal } from './disconnect.js';
 import { meterStream, type MeteredBilling } from './metering.js';
-import { ROUTER_MODEL, modelRequestFor } from './model-request.js';
+import { modelRequestFor } from './model-request.js';
 import { personaPromptsFor } from './prompts.js';
 import { chatBodyLimit, readChatRequest } from './request.js';
 import { assembleTools } from './tools.js';

@@ -1,26 +1,26 @@
 /**
  * Everything a turn's request to OpenRouter is made with.
  *
- * `modelRequestFor` is the one place these options are built. A constraint on
- * which model may answer (what an attached image needs, say) goes in
- * `modelOptionsFor`, so it holds for the retry as well as the first request.
+ * `modelRequestFor` is the one place these options are built. The router is
+ * given no list of ours to choose from and no `models` array: it fails over
+ * within its own pool.
+ *
+ * **A constraint on who may answer goes in `modelOptionsFor`**, which builds
+ * both the router's request and the retry on the server's own model, so it
+ * holds for both. For attached images: say so on `TurnModelInput`, pass it
+ * down to `modelOptionsFor`, and note that the retry model can already see
+ * (`pickUtilityModel` accepts no model that cannot).
  */
 import { createHash } from 'node:crypto';
 
 import type { AnyTextAdapter } from '@tanstack/ai';
 import { openRouterText } from '@tanstack/ai-openrouter';
+import { ROUTER_MODEL } from 'samwell-shared';
 
 import { PROVIDER_PREFERENCES } from '../openrouter.js';
 import { maxPriceFor, type MaxPrice } from './price-ceiling.js';
 import { withPriceFallback } from './price-fallback.js';
 import { routerHttpClient } from './router-log.js';
-
-/**
- * OpenRouter's Auto Router: it picks a model, and how hard it should think,
- * for every request. No list of ours narrows it, and it is never sent with a
- * `models` array; it fails over within its own pool.
- */
-export const ROUTER_MODEL = 'openrouter/auto';
 
 /**
  * The conversation, as OpenRouter knows it: the same for every request of a

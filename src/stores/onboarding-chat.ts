@@ -237,7 +237,7 @@ export const useOnboardingChatStore = create<OnboardingChatState>((set, get) => 
     const sessionId = get().sessionId;
     if (!sessionId) return;
 
-    const { cloudBaseUrl, cloudModelId } = useSettingsStore.getState();
+    const { cloudBaseUrl } = useSettingsStore.getState();
     if (!cloudBaseUrl) {
       sayCloudTurnBlocked('Samwell Cloud is not set up in this build.');
       return;
@@ -274,9 +274,6 @@ export const useOnboardingChatStore = create<OnboardingChatState>((set, get) => 
     try {
       const reply = await sendCloudChatTurn({
         baseUrl: cloudBaseUrl,
-        // Read but unused on the free route, where the server picks the model.
-        // Sent anyway so the metered fallback below needs no second code path.
-        modelId: cloudModelId,
         sessionId,
         bookId: null,
         mode: 'onboarding',

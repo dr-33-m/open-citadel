@@ -77,7 +77,6 @@ vi.mock('@/lib/network', () => ({
 }));
 vi.mock('@/utils/backoff', () => ({ retryDelayMs: () => 0 }));
 vi.mock('@/services/cloud-identity', () => ({ cloudHeaders: async () => ({}) }));
-vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ cloudThinkingBudget: 'low' }) } }));
 
 const { showToast } = await import('@/components/toast/toast-provider');
 const { useApprovalStore } = await import('@/stores/approval');
@@ -104,7 +103,6 @@ type Turn = Partial<Parameters<typeof sendCloudChatTurn>[0]>;
 function turn(overrides: Turn = {}) {
   return sendCloudChatTurn({
     baseUrl: 'https://cloud.test',
-    modelId: 'test-model',
     sessionId: 's1',
     bookId: null,
     history: [],

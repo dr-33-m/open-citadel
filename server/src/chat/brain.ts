@@ -2,9 +2,7 @@
  * Naming the brain that answered.
  */
 import type { StreamChunk } from '@tanstack/ai';
-import { SAMWELL_BRAIN_EVENT, type SamwellBrain } from 'samwell-shared';
-
-import { ROUTER_MODEL } from './model-request.js';
+import { ROUTER_MODEL, SAMWELL_BRAIN_EVENT, type SamwellBrain } from 'samwell-shared';
 
 /**
  * The model that served a finished run, or null if the run never said: the

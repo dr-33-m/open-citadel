@@ -166,6 +166,12 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
   },
 ];
 
+/**
+ * What every cloud chat turn asks for: OpenRouter's Auto Router, which picks a
+ * model, and how hard it should think, for every request.
+ */
+export const ROUTER_MODEL = 'openrouter/auto';
+
 /** The custom stream event naming the brain that answered a turn. */
 export const SAMWELL_BRAIN_EVENT = 'samwell-brain';
 

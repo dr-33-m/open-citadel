@@ -5,14 +5,13 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import { logger } from 'hono/logger';
-import { PLAN_ORDER, type CloudModelOption } from 'samwell-shared';
+import { PLAN_ORDER, ROUTER_MODEL, type CloudModelOption } from 'samwell-shared';
 import { z } from 'zod';
 
 import { accountRoutes } from './account-routes.js';
 import { APP_HEADERS, appGate, appGateRoutes, gateConfigFromEnv } from './app-gate.js';
 import { guestRoutes } from './guest-routes.js';
 import { managementConfigured } from './logto-management.js';
-import { ROUTER_MODEL } from './chat/model-request.js';
 import { chatRoutes } from './chat/route.js';
 import { chatTitleRoutes } from './chat-title.js';
 import { gutenbergRoutes } from './gutenberg.js';
