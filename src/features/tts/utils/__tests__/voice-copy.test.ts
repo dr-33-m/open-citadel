@@ -11,6 +11,12 @@ import {
   voiceKindName,
 } from '../voice-copy';
 
+describe('the cloud sheet', () => {
+  it('keeps each point to a line', () => {
+    for (const point of CLOUD_INFO.points) expect(point.split(/\s+/).length, point).toBeLessThanOrEqual(14);
+  });
+});
+
 describe('the on-device kinds', () => {
   it('climbs from Lite to Enhanced', () => {
     expect(ON_DEVICE_KINDS.map((kind) => kind.mode)).toEqual(['native', 'ai']);

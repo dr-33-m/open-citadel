@@ -44,12 +44,12 @@ export const CLOUD_PLANS_ELSEWHERE = 'Cloud voices come with a plan. Choose one 
  */
 export const CLOUD_INFO = {
   label: 'CLOUD',
-  title: 'Studio voices, read from the cloud.',
+  title: 'Voices read from the cloud.',
   points: [
-    'The page being read is sent to the cloud to be spoken, and is not kept.',
-    'Neurons pay for the voice, never the book. Samples are free to play.',
-    'What you have already heard is kept on this phone, so going back costs nothing.',
-    'Needs a connection. On-device voices work without one, and stay free.',
+    'Each page is sent to be spoken, and is not kept.',
+    'Neurons pay for listening, never for the book. Samples are free.',
+    'What you have heard is kept on this phone, so replaying is free.',
+    'Needs an internet connection.',
   ],
 };
 
