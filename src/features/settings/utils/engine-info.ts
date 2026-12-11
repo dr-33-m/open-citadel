@@ -16,7 +16,7 @@ export const ENGINE_INFO: Record<EngineMode, InfoContent> = {
       'He runs entirely on your device. Nothing you say leaves your phone.',
       'Works anywhere, with no internet.',
       'No usage limits, and free.',
-      'He is bound by your phone, so he uses a smaller brain than the cloud.',
+      'Your phone limits him to a smaller brain than the cloud.',
       'Compass is not available offline.',
     ],
     notice: {
