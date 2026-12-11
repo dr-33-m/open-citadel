@@ -93,7 +93,7 @@ function scheduleIndexWrite(): void {
     indexTimer = null;
     if (!index) return;
     try {
-      indexFile().write(JSON.stringify(Object.fromEntries(index)));
+      indexFile().writeSync(JSON.stringify(Object.fromEntries(index)));
     } catch {
       // Next change tries again.
     }
@@ -153,7 +153,7 @@ export async function writeCachedPiece(
       const stale = pieceFile(key, previous.kind ?? 'pcm');
       if (stale.exists) stale.delete();
     }
-    pieceFile(key, format.kind).write(joined);
+    pieceFile(key, format.kind).writeSync(joined);
     entries.set(key, { bytes: length, ...format, usedAt: Date.now() });
     trim(entries);
     scheduleIndexWrite();
