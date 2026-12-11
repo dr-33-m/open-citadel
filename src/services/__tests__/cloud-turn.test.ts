@@ -8,6 +8,9 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeCloud } from '../../../server/src/__tests__/fake-cloud';
+import { stubBuffer } from '../../../server/src/__tests__/stub-connector';
+import type { ConnectorStore } from '../../../server/src/connectors/store';
+import { connectorToolsFor } from '../../../server/src/connectors/tools';
 
 /*
  * Whole cloud turns: `sendCloudChatTurn` and its real ChatClient, over the
@@ -205,6 +208,101 @@ describe('a turn that needs the reader’s go-ahead', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(cloud.requests).toHaveLength(1);
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * A connector's write runs on the server, so the question reaches the app as a
+ * `server-tool-approval`: a tool it has no definition of. The server's side is
+ * the real connector tools against a pretend Buffer.
+ */
+describe('a write to a connected service', () => {
+  let buffer: ReturnType<typeof stubBuffer>;
+  const post = {
+    channelId: 'ch-1',
+    channelName: 'opencitadel',
+    text: 'Reading is the whole point.',
+    mode: 'addToQueue',
+    schedulingType: 'automatic',
+  };
+  const find = call('__lazy__tool__discovery__', { toolNames: ['buffer_create_post'] });
+  const write = (input: unknown) => ({ text: 'May I? ', ...call('buffer_create_post', input) });
+
+  function connected(responses: Parameters<typeof fakeCloud>[0]) {
+    const { access_token } = buffer.issue();
+    const store = {
+      connection: async () => ({ tokens: { accessToken: access_token, clientId: 'c' }, needsReconnect: false }),
+      markNeedsReconnect: async () => {},
+    } as unknown as ConnectorStore;
+    cloud = fakeCloud(responses, connectorToolsFor(store, 'account:a', ['buffer']).tools);
+  }
+
+  beforeEach(() => {
+    buffer = stubBuffer();
+    vi.stubGlobal('fetch', (input: RequestInfo, init?: RequestInit) =>
+      String(input).endsWith('/health') ? Promise.resolve({ ok: true, status: 200 }) : buffer.fetch(input, init),
+    );
+  });
+
+  it('shows what will be sent, and sends it once they allow it', async () => {
+    connected([find, write(post), { text: 'It is in your queue.' }]);
+    const statuses: (string | null)[] = [];
+    const done = turn({ onToolStatus: (status) => statuses.push(status) });
+
+    expect(await card()).toMatchObject({ toolName: 'buffer_create_post', input: post });
+    expect(buffer.log.calls).toEqual([]);
+    answer(true);
+
+    await expect(done).resolves.toContain('It is in your queue.');
+    // The channel is checked first, and its name stays with us.
+    const { channelName: _, ...sent } = post;
+    expect(buffer.log.calls).toEqual([
+      { name: 'get_channel', args: { channelId: 'ch-1' } },
+      { name: 'create_post', args: sent },
+    ]);
+    expect(statuses).toContain('Waiting for your OK…');
+    expect(statuses).toContain('Sending it to Buffer…');
+  });
+
+  it('sends nothing when they say no, and he carries on', async () => {
+    connected([find, write(post), { text: 'Left it alone.' }]);
+    const done = turn();
+    await card();
+    answer(false);
+
+    await expect(done).resolves.toContain('Left it alone.');
+    expect(buffer.log.mcpRequests).toBe(0);
+  });
+
+  it('is asked about every time, even in the same chat', async () => {
+    connected([
+      find,
+      write(post),
+      { ...call('buffer_create_post', { ...post, text: 'And another.' }, 'second') },
+      { text: 'Both queued.' },
+    ]);
+    const done = turn();
+    await card();
+    answer(true);
+    await vi.waitFor(() =>
+      expect(useApprovalStore.getState().pendingBySession.get('s1')?.request.input).toMatchObject({
+        text: 'And another.',
+      }),
+    );
+    answer(false);
+
+    await expect(done).resolves.toContain('Both queued.');
+    expect(buffer.log.calls.filter((c) => c.name === 'create_post')).toHaveLength(1);
+  });
+
+  it('posts nothing when the name they approved is not that channel', async () => {
+    connected([find, write({ ...post, channelName: 'somebody else' }), { text: 'That was the wrong channel.' }]);
+    const done = turn();
+    await card();
+    answer(true);
+
+    await expect(done).resolves.toContain('wrong channel');
+    expect(buffer.log.calls.map((c) => c.name)).toEqual(['get_channel']);
   });
 });
 

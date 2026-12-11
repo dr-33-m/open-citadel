@@ -2,8 +2,9 @@ import React from 'react';
 import { View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
+import { ApprovalFields } from '@/components/approval-fields';
+import { FitSheet } from '@/components/fit-sheet';
 import { ThemedText } from '@/components/themed-text';
-import { Sheet } from '@/components/ui/sheet';
 import { Touchable } from '@/components/ui/touchable';
 import { approvalCopy } from '@/services/approval-copy';
 import { useApprovalStore, type PendingApproval } from '@/stores/approval';
@@ -17,6 +18,10 @@ import { asColor } from '@/utils/colors';
  * is too long to share a row on a phone, so CANCEL was pushed off the card's
  * edge. Stacked full-width here, every choice keeps its whole label and a thumb
  * reaches all three.
+ *
+ * A write to a connected service also shows exactly what it will send, which
+ * can be long, so the sheet fits what it holds and scrolls only that: the
+ * question stays above and the answers below.
  *
  * One request at a time, and the next only once the last has finished leaving.
  * A sheet reports `onClose` when its exit animation ends, which is after an
@@ -71,42 +76,52 @@ export function ApprovalSheet() {
   const confirmInk = copy?.destructive ? destructiveForeground : primaryForeground;
   const visible = shown !== null && !answered && pending === shown;
 
+  const header = (
+    <View className="gap-2 px-6 pb-6">
+      <ThemedText type="headlineSm">{copy?.title ?? ''}</ThemedText>
+      <ThemedText type="bodySm" color={asColor(mutedForeground)}>
+        {copy?.body ?? ''}
+      </ThemedText>
+    </View>
+  );
+
+  const answers = (
+    <View className="gap-2 px-6 pt-2">
+      <Touchable
+        className={`items-center py-3 ${confirmSurface}`}
+        haptic="commit"
+        onPress={() => answer(true)}
+      >
+        <ThemedText type="labelSm" color={asColor(confirmInk)}>
+          {copy?.confirmLabel ?? ''}
+        </ThemedText>
+      </Touchable>
+      {/* Never offered for a destructive approval: a delete does not get a
+          "remember this". Nor for anything sent to another service, where
+          every message is its own decision. */}
+      {copy && !copy.destructive && !copy.once && (
+        <Touchable
+          className="items-center border border-border py-3"
+          onPress={() => answer(true, { rememberForSession: true })}
+        >
+          <ThemedText type="labelSm">ALLOW FOR THIS SESSION</ThemedText>
+        </Touchable>
+      )}
+      <Touchable className="items-center py-3" haptic="warn" onPress={() => answer(false)}>
+        <ThemedText type="labelSm" color={asColor(mutedForeground)}>
+          CANCEL
+        </ThemedText>
+      </Touchable>
+    </View>
+  );
+
   return (
-    <Sheet visible={visible} onClose={handleClose}>
-      <View className="gap-6 px-6">
-        <View className="gap-2">
-          <ThemedText type="headlineSm">{copy?.title ?? ''}</ThemedText>
-          <ThemedText type="bodySm" color={asColor(mutedForeground)}>
-            {copy?.body ?? ''}
-          </ThemedText>
+    <FitSheet visible={visible} onClose={handleClose} header={header} footer={answers}>
+      {copy?.fields ? (
+        <View className="px-6 pb-4">
+          <ApprovalFields fields={copy.fields} />
         </View>
-        <View className="gap-2">
-          <Touchable
-            className={`items-center py-3 ${confirmSurface}`}
-            haptic="commit"
-            onPress={() => answer(true)}
-          >
-            <ThemedText type="labelSm" color={asColor(confirmInk)}>
-              {copy?.confirmLabel ?? ''}
-            </ThemedText>
-          </Touchable>
-          {/* Never offered for a destructive approval: a delete does not get a
-              "remember this". */}
-          {copy && !copy.destructive && (
-            <Touchable
-              className="items-center border border-border py-3"
-              onPress={() => answer(true, { rememberForSession: true })}
-            >
-              <ThemedText type="labelSm">ALLOW FOR THIS SESSION</ThemedText>
-            </Touchable>
-          )}
-          <Touchable className="items-center py-3" haptic="warn" onPress={() => answer(false)}>
-            <ThemedText type="labelSm" color={asColor(mutedForeground)}>
-              CANCEL
-            </ThemedText>
-          </Touchable>
-        </View>
-      </View>
-    </Sheet>
+      ) : null}
+    </FitSheet>
   );
 }
