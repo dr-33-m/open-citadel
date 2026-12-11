@@ -2,11 +2,9 @@ import React from 'react';
 import { View } from 'react-native';
 
 import { PitchBody } from '@/features/billing/components/pitch-body';
-import { PlanCommit } from '@/features/billing/components/plan-commit';
 import { PlanOfferFooter } from '@/features/billing/components/plan-offer-footer';
 import { PlanOfferHeader } from '@/features/billing/components/plan-offer-header';
-import { PlanSheetHeader } from '@/features/billing/components/plan-sheet-header';
-import { PlanSizes } from '@/features/billing/components/plan-sizes';
+import { PlanSizesSheet } from '@/features/billing/components/plan-sizes-sheet';
 import { usePlanFlow } from '@/features/billing/hooks/use-plan-flow';
 import type { PlanSalePicker } from '@/features/billing/hooks/use-plan-sale';
 import type { Pitch } from '@/features/billing/utils/plan-pitch';
@@ -34,17 +32,11 @@ export function PlanPicker({
   /** Redeem an insider code instead. */
   onInsiderCode?: () => void;
 }) {
-  const flow = usePlanFlow({ sale, pitch });
-
-  if (flow.view !== 'offer') {
-    return (
-      <View className="gap-4">
-        <PlanSheetHeader {...flow.header} />
-        <PlanSizes {...flow.sizes} />
-        <PlanCommit {...flow.commit} />
-      </View>
-    );
-  }
+  // All plans: a sheet over the page, so the page itself never turns into a list.
+  const [sizesOpen, setSizesOpen] = React.useState(false);
+  const showSizes = React.useCallback(() => setSizesOpen(true), []);
+  const closeSizes = React.useCallback(() => setSizesOpen(false), []);
+  const flow = usePlanFlow({ sale, pitch, onShowSizes: showSizes });
 
   return (
     <View className="gap-8 pt-4">
@@ -63,6 +55,8 @@ export function PlanPicker({
           onInsiderCode,
         }}
       />
+      {/* `nested`: on the reader's voice sheet this rises over it. */}
+      <PlanSizesSheet visible={sizesOpen} onClose={closeSizes} nested />
     </View>
   );
 }

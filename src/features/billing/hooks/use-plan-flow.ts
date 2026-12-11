@@ -10,9 +10,12 @@ import { defaultSize, openingView, planReader, type PlanView } from '@/features/
 import { storePrices } from '@/features/billing/utils/price';
 
 /**
- * The paywall's state, wherever it is drawn: which of its two views is up,
+ * The paywall's state, wherever it is drawn: which of its two views it shows,
  * which size is chosen, and what to hand each piece. What any of it says is
  * `plan-offer-copy`'s; the selling is `usePlanSale`'s.
+ *
+ * A view is not moved away from: the sizes are their own sheet, opened over
+ * the offer (`onShowSizes`), and not a second page inside it.
  *
  * Returns a group of props per piece: `header` for `PlanSheetHeader`, `offer`
  * for `PlanOffer`, `sizes` for `PlanSizes` and `commit` for `PlanCommit`.
@@ -22,6 +25,7 @@ export function usePlanFlow({
   pitch = 'mentor',
   wallLine,
   initialView,
+  onShowSizes,
   onDismiss,
 }: {
   sale: PlanSalePicker;
@@ -30,13 +34,14 @@ export function usePlanFlow({
   /** Why the paywall rose, said under the title in place of the pitch's own line. */
   wallLine?: string;
   initialView?: PlanView;
+  /** Opens the sizes over the offer. Left out where there is nothing bigger to show. */
+  onShowSizes?: () => void;
   /** NOT NOW, where the paywall can be put away. */
   onDismiss?: () => void;
 }) {
   const facts = usePlanOfferFacts();
-  const [chosenView, setView] = React.useState<PlanView | null>(initialView ?? null);
   // Not latched at mount: a plan read a moment late still opens the right view.
-  const view = chosenView ?? openingView(planReader(facts));
+  const view = initialView ?? openingView(planReader(facts));
   const [picked, setPicked] = React.useState<PlanId | null>(null);
   const rows = sizeRows(facts);
   const selected = picked && rows.some((row) => !row.held && row.plan === picked) ? picked : defaultSize(facts);
@@ -44,7 +49,6 @@ export function usePlanFlow({
   const prices = storePrices(sale.packages);
   const screen = planScreen(facts, { view, selected, price: prices[buying] ?? null, pitch, wallLine });
   const failed = sale.failed && !sale.ready;
-  const back = React.useCallback(() => setView('offer'), []);
   const buy = screen.action;
   const packageToBuy = buy ? sale.packages[buy.plan] : undefined;
 
@@ -52,9 +56,7 @@ export function usePlanFlow({
     view,
     /** The plan the button is about. */
     buying,
-    canGoBack: view === 'sizes' && screen.back !== null,
-    back,
-    header: { title: screen.title, line: screen.line, back: screen.back, onBack: back },
+    header: { title: screen.title, line: screen.line },
     /** What the paywall's main view shows. */
     offer: { pitch, voices: sale.voices?.models ?? [] },
     /** Over its button: the price, or the way to ask the store again. */
@@ -65,7 +67,7 @@ export function usePlanFlow({
       onRetry: sale.onRetry,
     },
     /** To the three sizes, or null where there is nothing bigger. */
-    onMore: screen.more ? () => setView('sizes') : null,
+    onMore: screen.more && onShowSizes ? onShowSizes : null,
     sizes: { rows, prices, selected, onSelect: setPicked, failed, onRetry: sale.onRetry },
     commit: {
       action: buy

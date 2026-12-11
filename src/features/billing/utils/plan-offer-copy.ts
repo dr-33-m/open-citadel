@@ -23,10 +23,6 @@ import {
   type PlanView,
 } from '@/features/billing/utils/plan-reader';
 
-/** Under the three sizes. */
-export const SIZES_FOOTNOTE = 'Harder questions use more neurons. Plans differ only in how many.';
-
-const SAME_THING = 'Same brains, same voices. More of him each month.';
 const REPLACES_INSIDER = 'A plan you buy takes the place of your insider plan.';
 const RENEWS = 'Renews monthly. Cancel any time.';
 
@@ -83,9 +79,8 @@ export function downgradeRows(plan: PlanId): SizeRow[] {
 /** Everything the paywall says around its card or its rows. */
 export interface PlanScreen {
   title: string;
-  line: string;
-  /** The back row's word, when this view was reached from another. */
-  back: string | null;
+  /** One line under the title, where there is something to say. Null where the title is enough. */
+  line: string | null;
   /** The way to the sizes, from the main view. */
   more: boolean;
   /** The gold button, or null where there is nothing to buy here. */
@@ -98,7 +93,7 @@ export interface PlanScreen {
   dismiss: string | null;
 }
 
-const NOTHING = { back: null, more: false, action: null, note: null, terms: null, dismiss: null };
+const NOTHING = { line: null, more: false, action: null, note: null, terms: null, dismiss: null };
 
 function action(plan: PlanId, verb: string): PlanScreen['action'] {
   return {
@@ -150,17 +145,15 @@ function lowLine(facts: PlanOfferFacts): string {
 
 function sizesScreen(facts: PlanOfferFacts, selected: PlanId, price: string | null): PlanScreen {
   const reader = planReader(facts);
-  const title = 'More neurons';
+  const title = 'Get more neurons';
   switch (reader) {
     case 'new':
-      return { ...NOTHING, title, line: SAME_THING, back: 'MAESTER', action: action(selected, 'CHOOSE'), terms: terms(price) };
+      return { ...NOTHING, title, action: action(selected, 'CHOOSE'), terms: terms(price) };
     case 'insider': {
       const buying = selected !== facts.plan;
       return {
         ...NOTHING,
         title,
-        line: SAME_THING,
-        back: tierName(facts.plan ?? 'maester').toUpperCase(),
         action: buying ? action(selected, 'CHOOSE') : null,
         note: buying ? REPLACES_INSIDER : null,
         terms: buying ? terms(price) : null,
@@ -180,7 +173,8 @@ function sizesScreen(facts: PlanOfferFacts, selected: PlanId, price: string | nu
       return {
         ...NOTHING,
         title,
-        line: reader === 'low' ? lowLine(facts) : SAME_THING,
+        // Somebody running low is told so; everyone else has the title.
+        line: reader === 'low' ? lowLine(facts) : null,
         action: action(selected, 'UPGRADE TO'),
         // Somebody running low has already been told when, in the line.
         note:

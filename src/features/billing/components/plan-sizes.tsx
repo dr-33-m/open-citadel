@@ -1,11 +1,9 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
 import { PlanOfferFailed } from '@/features/billing/components/plan-offer-failed';
 import { PlanSizeRow } from '@/features/billing/components/plan-size-row';
-import { SIZES_FOOTNOTE, type SizeRow } from '@/features/billing/utils/plan-offer-copy';
-import { useThemeTokens } from '@/hooks/use-theme-tokens';
+import type { SizeRow } from '@/features/billing/utils/plan-offer-copy';
 import type { PlanId } from 'samwell-shared';
 
 export interface PlanSizesProps {
@@ -18,13 +16,8 @@ export interface PlanSizesProps {
   onRetry: () => void;
 }
 
-/**
- * The sizes, as a list: the same thing, more of it. One line under them says
- * so, since the only difference between the rows is how many Neurons.
- */
+/** The sizes, as a list: the only difference between the rows is how many neurons. */
 export function PlanSizes({ rows, prices, selected, onSelect, failed, onRetry }: PlanSizesProps) {
-  const muted = useThemeTokens()['--color-muted-foreground'];
-
   return (
     <View className="gap-2" accessibilityRole="radiogroup">
       {failed ? <PlanOfferFailed onRetry={onRetry} /> : null}
@@ -38,9 +31,6 @@ export function PlanSizes({ rows, prices, selected, onSelect, failed, onRetry }:
           onSelect={() => onSelect(row.plan)}
         />
       ))}
-      <ThemedText type="bodySm" color={muted} className="pt-2">
-        {SIZES_FOOTNOTE}
-      </ThemedText>
     </View>
   );
 }

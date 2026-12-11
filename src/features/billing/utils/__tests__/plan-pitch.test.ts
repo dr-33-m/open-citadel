@@ -1,7 +1,7 @@
 import type { VoiceModelView } from 'samwell-shared';
 import { describe, expect, it } from 'vitest';
 
-import { BENEFITS, PITCH_COPY, TRUST_LINE, otherPitch, showcaseVoices } from '../plan-pitch';
+import { BENEFITS, PITCH_COPY, otherPitch, showcaseVoices } from '../plan-pitch';
 
 const model = (id: string, maker: string, voices: string[]) => ({ id, maker, voices }) as unknown as VoiceModelView;
 
@@ -13,7 +13,6 @@ describe('the pitch', () => {
 
   it('carries no em dashes and calls Samwell he', () => {
     const every = [
-      TRUST_LINE,
       ...Object.values(PITCH_COPY).flatMap((copy) => Object.values(copy)),
       ...BENEFITS.flatMap((benefit) => [benefit.title, benefit.how]),
     ];

@@ -38,9 +38,6 @@ export const BENEFITS: readonly { key: BenefitKey; title: string; how: string }[
   { key: 'listen', title: 'Keep learning on the move', how: 'He reads to you in lifelike voices' },
 ];
 
-/** Under the benefits, beside the padlock. */
-export const TRUST_LINE = 'Your books and chats stay on your phone.';
-
 /** The three voices the paywall lets you hear, one of each kind. */
 const SHOWCASE = [
   { maker: 'ElevenLabs', voice: 'george', mood: 'Rich and steady' },

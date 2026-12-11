@@ -5,8 +5,6 @@ import { useInsiderCode } from '@/features/billing/hooks/use-insider-code';
 import { usePlanFlow } from '@/features/billing/hooks/use-plan-flow';
 import { usePlanSale } from '@/features/billing/hooks/use-plan-sale';
 import type { Pitch } from '@/features/billing/utils/plan-pitch';
-import type { PlanView } from '@/features/billing/utils/plan-reader';
-import { useBackHandler } from '@/hooks/use-back-handler';
 import { useCloudIdentity } from '@/hooks/use-cloud-identity';
 import { useAccountStore } from '@/stores/account';
 import { useSubscriptionStore } from '@/stores/subscription';
@@ -18,22 +16,10 @@ async function signIn(): Promise<void> {
 }
 
 /**
- * The plans sheet: the paywall's flow, the ways into a plan that are not
- * buying one, and closing itself once a plan has arrived.
+ * What every plans sheet needs: the sale, and closing itself once a plan has
+ * arrived, by whichever way it does.
  */
-export function usePlansSheet({
-  onClose,
-  line,
-  pitch,
-  onActivated,
-  initialView,
-}: {
-  onClose: () => void;
-  line?: string;
-  pitch?: Pitch;
-  onActivated?: () => void;
-  initialView?: PlanView;
-}) {
+export function usePlanSheetSale({ onClose, onActivated }: { onClose: () => void; onActivated?: () => void }) {
   const identity = useCloudIdentity();
   const status = useSubscriptionStore((s) => s.status);
   const refresh = useSubscriptionStore((s) => s.refresh);
@@ -53,9 +39,9 @@ export function usePlansSheet({
   // a reader who opened it already holding a plan is here to change plans.
   const [openedActive] = React.useState(status === 'active');
   // A code being redeemed has a last screen of its own, over this sheet.
-  const redeeming = React.useRef(false);
+  const redeemingRef = React.useRef(false);
   React.useEffect(() => {
-    if (status === 'active' && !openedActive && !redeeming.current) activated();
+    if (status === 'active' && !openedActive && !redeemingRef.current) activated();
   }, [status, openedActive, activated]);
 
   // A plan holder is shown what is left, so ask again as the sheet opens.
@@ -64,17 +50,37 @@ export function usePlansSheet({
   }, [openedActive, refresh]);
 
   const { picker } = usePlanSale({ enabled: identity.kind !== 'unknown', onActivated: activated });
-  const flow = usePlanFlow({ sale: picker, pitch, wallLine: line, initialView, onDismiss: onClose });
-  useBackHandler(flow.canGoBack, flow.back);
+  return { picker, identity, openedActive, redeemingRef, activated };
+}
+
+/**
+ * The plans sheet: the paywall's flow, the ways into a plan that are not
+ * buying one, and closing itself once a plan has arrived.
+ */
+export function usePlansSheet({
+  onClose,
+  line,
+  pitch,
+  onActivated,
+  onShowSizes,
+}: {
+  onClose: () => void;
+  line?: string;
+  pitch?: Pitch;
+  onActivated?: () => void;
+  onShowSizes?: () => void;
+}) {
+  const { picker, identity, openedActive, redeemingRef, activated } = usePlanSheetSale({ onClose, onActivated });
+  const flow = usePlanFlow({ sale: picker, pitch, wallLine: line, onShowSizes, onDismiss: onClose });
 
   const code = useInsiderCode();
   const openCode = () => {
-    redeeming.current = true;
+    redeemingRef.current = true;
     code.open();
   };
   const closeCode = () => {
     code.sheet.onClose();
-    redeeming.current = false;
+    redeemingRef.current = false;
     if (!openedActive && useSubscriptionStore.getState().status === 'active') activated();
   };
 
@@ -92,4 +98,10 @@ export function usePlansSheet({
         },
     insiderSheet: { ...code.sheet, onClose: closeCode },
   };
+}
+
+/** The sizes sheet: the same sale, and the flow opened on the three sizes. */
+export function usePlanSizesSheet({ onClose, onActivated }: { onClose: () => void; onActivated?: () => void }) {
+  const { picker } = usePlanSheetSale({ onClose, onActivated });
+  return usePlanFlow({ sale: picker, initialView: 'sizes', onDismiss: onClose });
 }

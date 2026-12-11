@@ -4,14 +4,12 @@ import { View } from 'react-native';
 import { PageFade } from '@/components/scroll-fades';
 import { Sheet } from '@/components/ui/sheet';
 import { InsiderCodeSheet } from '@/features/billing/components/insider-code-sheet';
-import { PlanCommit } from '@/features/billing/components/plan-commit';
 import { PitchBody } from '@/features/billing/components/pitch-body';
 import { PlanOfferFooter } from '@/features/billing/components/plan-offer-footer';
 import { PlanOfferHeader } from '@/features/billing/components/plan-offer-header';
-import { PlanSheetHeader } from '@/features/billing/components/plan-sheet-header';
-import { PlanSizes } from '@/features/billing/components/plan-sizes';
+import { PlanSizesSheet } from '@/features/billing/components/plan-sizes-sheet';
+import { useOpeningView } from '@/features/billing/hooks/use-plan-facts';
 import { usePlansSheet } from '@/features/billing/hooks/use-plans-sheet';
-import type { PlanView } from '@/features/billing/utils/plan-reader';
 import type { Pitch } from '@/features/billing/utils/plan-pitch';
 
 export interface PlansSheetProps {
@@ -21,8 +19,6 @@ export interface PlansSheetProps {
   line?: string;
   /** A plan is active: the sheet has closed itself, and the wall behind it can go. */
   onActivated?: () => void;
-  /** The view it opens on. Left out, it follows who is looking. */
-  initialView?: PlanView;
   /** Which half of the plan leads: the voices, where a voice is what the wall was. */
   pitch?: Pitch;
   /**
@@ -40,7 +36,13 @@ export interface PlansSheetProps {
  * were with the wall gone. Settings draws the same pieces on its own page
  * (`PlanPicker`).
  */
-export function PlansSheet({ visible, onClose, nested = false, ...body }: PlansSheetProps) {
+export function PlansSheet({ visible, onClose, nested = false, onActivated, ...body }: PlansSheetProps) {
+  // Somebody on a plan is here for more, which is the sizes, in a sheet of their own.
+  const view = useOpeningView();
+  if (view === 'sizes') {
+    return <PlanSizesSheet visible={visible} onClose={onClose} onActivated={onActivated} nested={nested} />;
+  }
+
   return (
     <Sheet
       visible={visible}
@@ -50,7 +52,7 @@ export function PlansSheet({ visible, onClose, nested = false, ...body }: PlansS
       contentPanning={false}
       stackBehavior={nested ? 'push' : undefined}
     >
-      <PlansSheetBody onClose={onClose} {...body} />
+      <PlansSheetBody onClose={onClose} onActivated={onActivated} {...body} />
     </Sheet>
   );
 }
@@ -77,27 +79,27 @@ export function PlansSheetHost({
 
 /** Inside the sheet, so it mounts with it. A header, what scrolls, and the pinned commit. */
 function PlansSheetBody(props: Omit<PlansSheetProps, 'visible' | 'nested'>) {
-  const { flow, waysIn, insiderSheet } = usePlansSheet(props);
-  const offering = flow.view === 'offer';
+  // All plans: its own sheet over this one, so the offer never turns into a list.
+  const [sizesOpen, setSizesOpen] = React.useState(false);
+  const showSizes = React.useCallback(() => setSizesOpen(true), []);
+  const closeSizes = React.useCallback(() => setSizesOpen(false), []);
+  const { flow, waysIn, insiderSheet } = usePlansSheet({ ...props, onShowSizes: showSizes });
 
   return (
     <>
       <View className="px-6">
-        {offering ? <PlanOfferHeader {...flow.header} /> : <PlanSheetHeader {...flow.header} />}
+        <PlanOfferHeader {...flow.header} />
       </View>
       <PageFade edges="both" surface="popover">
         <Sheet.ScrollView className="flex-1" contentContainerClassName="grow justify-center px-6 py-4">
-          {offering ? <PitchBody {...flow.offer} /> : <PlanSizes {...flow.sizes} />}
+          <PitchBody {...flow.offer} />
         </Sheet.ScrollView>
       </PageFade>
       <View className="px-6 pt-3">
-        {offering ? (
-          <PlanOfferFooter {...flow.offer} {...flow.commit} price={flow.price} onMore={flow.onMore} waysIn={waysIn} />
-        ) : (
-          <PlanCommit {...flow.commit} />
-        )}
+        <PlanOfferFooter {...flow.offer} {...flow.commit} price={flow.price} onMore={flow.onMore} waysIn={waysIn} />
       </View>
       <InsiderCodeSheet {...insiderSheet} nested />
+      <PlanSizesSheet visible={sizesOpen} onClose={closeSizes} nested />
     </>
   );
 }

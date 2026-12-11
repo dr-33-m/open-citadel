@@ -55,7 +55,7 @@ describe('a first-time buyer', () => {
     const { view, screen: s } = opening(NEW, '$6');
     expect(planReader(NEW)).toBe('new');
     expect(view).toBe('offer');
-    expect(s).toMatchObject({ title: 'Personal mentor.', line: WALL, more: true, back: null, dismiss: null });
+    expect(s).toMatchObject({ title: 'Personal mentor.', line: WALL, more: true, dismiss: null });
     expect(s.action).toMatchObject({ plan: 'maester', label: 'GET SAMWELL CLOUD' });
     expect(s.action?.accessibilityLabel).toContain('$6 a month');
     expect(s.terms).toBe('Renews monthly. Cancel any time.');
@@ -71,7 +71,7 @@ describe('a first-time buyer', () => {
     );
   });
 
-  it('sees all three sizes one tap deeper, with Maester chosen and a way back', () => {
+  it('sees all three sizes in a sheet of their own, with Maester chosen', () => {
     expect(sizeRows(NEW).map((row) => [row.name, row.neurons, row.detail, row.held])).toEqual([
       ['Maester', '2,500', 'About 50 to 310 messages', false],
       ['Grand Maester', '10,000', '4× Maester', false],
@@ -79,7 +79,8 @@ describe('a first-time buyer', () => {
     ]);
     expect(defaultSize(NEW)).toBe('maester');
     const s = screen(NEW, 'sizes', 'maester', '$6');
-    expect(s).toMatchObject({ title: 'More neurons', line: 'Same brains, same voices. More of him each month.', back: 'MAESTER', dismiss: null });
+    // A title and the sizes: no line of small print under it.
+    expect(s).toMatchObject({ title: 'Get more neurons', line: null, dismiss: null });
     expect(s.action?.label).toBe('CHOOSE MAESTER');
     expect(s.terms).toBe('$6 a month. Renews monthly. Cancel any time.');
     expect(screen(NEW, 'sizes', 'archmaester').action?.label).toBe('CHOOSE ARCHMAESTER');
@@ -92,7 +93,7 @@ describe('Maester, low or out', () => {
     expect(planReader(MAESTER_LOW)).toBe('low');
     expect(view).toBe('sizes');
     expect(defaultSize(MAESTER_LOW)).toBe('grand_maester');
-    expect(s).toMatchObject({ title: 'More neurons', back: null, dismiss: 'NOT NOW' });
+    expect(s).toMatchObject({ title: 'Get more neurons', dismiss: 'NOT NOW' });
     expect(s.action).toMatchObject({ plan: 'grand_maester', label: 'UPGRADE TO GRAND MAESTER' });
     expect(opening({ ...MAESTER_LOW, available: 0 }).view).toBe('sizes');
   });
@@ -126,7 +127,7 @@ describe('a plan holder who is not low', () => {
     const { view, screen: s } = opening(MAESTER);
     expect(planReader(MAESTER)).toBe('holder');
     expect(view).toBe('sizes');
-    expect(s.line).toBe('Same brains, same voices. More of him each month.');
+    expect(s.line).toBeNull();
     expect(s.note).toBe('The extra neurons start on 10 Jan.');
     expect(opening({ ...MAESTER, upgradeAddsNow: true }).screen.note).toBeNull();
   });
@@ -177,7 +178,6 @@ describe('an insider', () => {
     const s = screen(INSIDER, 'sizes', defaultSize(INSIDER));
     expect(s.action?.label).toBe('CHOOSE GRAND MAESTER');
     expect(s.note).toBe('A plan you buy takes the place of your insider plan.');
-    expect(s.back).toBe('MAESTER');
   });
 
   it('is offered nothing on the largest plan', () => {
