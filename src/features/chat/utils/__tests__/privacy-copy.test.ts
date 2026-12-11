@@ -11,7 +11,7 @@ describe('the privacy sheet', () => {
   it('still makes the promises: nothing kept, no training, and only counts on the server', () => {
     const said = PRIVACY_INFO.points.join(' ');
     expect(PRIVACY_INFO.title).toBe('Nothing you say is kept');
-    expect(said).toMatch(/keeps nothing/);
+    expect(said).toMatch(/only what it needs to answer, then deletes it/);
     expect(said).toMatch(/never trains an AI/);
     expect(said).toMatch(/only counts the neurons/);
     expect(said).toMatch(/saved on this phone/);

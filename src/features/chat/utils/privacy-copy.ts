@@ -20,7 +20,7 @@ export const PRIVACY_INFO: InfoContent = {
   title: 'Nothing you say is kept',
   line: 'Samwell only uses brains that promise this.',
   points: [
-    'Your message goes to the brain, which answers and keeps nothing.',
+    'The brain reads only what it needs to answer, then deletes it.',
     'Nobody can read it later, and it never trains an AI.',
     'Our server only counts the neurons used.',
     'Your chats are saved on this phone.',
