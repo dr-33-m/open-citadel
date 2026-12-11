@@ -47,6 +47,8 @@ here"). Everything on it serves that sentence or goes one tap deeper.
   never shows everything at once. Owner rule, 2026-12-11: "I don't want
   clutter and overwhelming too much information all at once, this must be
   principle." See the reading voice's versions and Samwell's Thinking effort.
+  Each point in a sheet is one short line, about ten words: the fact, not the
+  reasoning behind it.
 - **Instructions are numbered steps, not sentences.** Each step a square box
   with its number in the serif, then what to do. Names of things on another
   screen (menus, buttons) in `fontFamily.sansSemiBold` so they can be found.
