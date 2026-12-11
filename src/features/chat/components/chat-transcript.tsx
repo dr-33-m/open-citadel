@@ -17,6 +17,7 @@ import { holdCardReply } from "@/features/chat/utils/card-reply";
 import type { SamwellStatus } from "@/features/chat/hooks/use-samwell-status";
 import type { TurnIndicator } from "@/features/chat/utils/agent-activity";
 import type { ChatMessage } from "@/stores/chat";
+import type { ChatImage } from "@/utils/chat-image";
 import type { TurnActivity } from "@/utils/turn-activity";
 import type { PodcastCardKind } from '@/services/listening-tools/card';
 
@@ -42,7 +43,7 @@ interface ChatTranscriptProps {
   /** The user's message, held locally until the store has it — see below.
    *  Carries the id it will be committed under, so it can be drawn as the
    *  same element rather than one that gets replaced. */
-  pendingUserMessage: { id: string; content: string } | null;
+  pendingUserMessage: { id: string; content: string; images?: ChatImage[] } | null;
   contentColumn: ViewStyle;
   floatingClearance: ViewStyle;
   keyboardOffset?: number;
@@ -110,6 +111,7 @@ export function ChatTranscript({
         sessionId: sessionId ?? "",
         role: "user" as const,
         content: pendingUserMessage.content,
+        images: pendingUserMessage.images,
         createdAt: new Date().toISOString(),
       },
     ];

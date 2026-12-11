@@ -3,10 +3,12 @@ import type { View } from "react-native";
 import Animated, { FadeInUp, useReducedMotion } from "react-native-reanimated";
 import { useCSSVariable } from "uniwind";
 
+import { MessagePhotos } from "@/components/chat/message-photos";
 import { SamwellResponse } from "@/components/chat/samwell-response";
 import { ThemedText } from "@/components/themed-text";
 import { Message } from "@/components/ui/message";
 import { easing, fontFamily, motion } from "@/constants/theme";
+import type { ChatImage } from "@/utils/chat-image";
 import { asColor } from "@/utils/colors";
 import { haptics } from "@/utils/haptics";
 import type { HeldMessage } from "@/hooks/use-message-actions";
@@ -29,6 +31,10 @@ const ROW_CLASS = "mb-1 px-4";
 interface ChatBubbleProps {
   role: "user" | "assistant";
   content: string;
+  /** The reader's turns only: the photos sent with it. `content` may then be empty. */
+  images?: readonly ChatImage[];
+  /** The reader's turns only: a tap on one of them. */
+  onOpenPhoto?: (photo: ChatImage) => void;
   streaming?: boolean;
   /** Samwell's turns only: what he did on the way to the reply, and its sources. */
   activity?: TurnActivity | null;
@@ -69,6 +75,8 @@ interface ChatBubbleProps {
 export const ChatBubble = React.memo(function ChatBubble({
   role,
   content,
+  images,
+  onOpenPhoto,
   streaming,
   activity,
   onNavigateToHighlight,
@@ -94,7 +102,8 @@ export const ChatBubble = React.memo(function ChatBubble({
 
   // Measured when held, not kept: the bubble moves as the transcript scrolls,
   // and the actions rise out of wherever it is now. The bubble, not the row
-  // Message holds by, which is the column's full width.
+  // Message holds by, which is the column's full width. Photos with no words
+  // have no bubble, and are measured instead.
   const bubbleRef = React.useRef<View>(null);
   const hold = React.useCallback(() => {
     if (!onHold || !messageId) return;
@@ -132,19 +141,29 @@ export const ChatBubble = React.memo(function ChatBubble({
         accessibilityHint={holdable ? "Hold to copy it, or to send it again if it failed" : undefined}
       >
         <Message.Content>
-          <Message.Bubble ref={bubbleRef} className="border-e-2 border-muted-foreground/50 bg-muted">
-            <Message.BubbleContent
-              className="text-foreground"
-              style={USER_TEXT}
-            >
-              {content}
-              {streaming && (
-                <ThemedText type="bodyMd" color={asColor(mutedForeground)}>
-                  {" ▍"}
-                </ThemedText>
-              )}
-            </Message.BubbleContent>
-          </Message.Bubble>
+          {images?.length ? (
+            <MessagePhotos
+              ref={content ? undefined : bubbleRef}
+              photos={images}
+              onOpen={onOpenPhoto}
+              onLongPress={holdable ? hold : undefined}
+            />
+          ) : null}
+          {content ? (
+            <Message.Bubble ref={bubbleRef} className="border-e-2 border-muted-foreground/50 bg-muted">
+              <Message.BubbleContent
+                className="text-foreground"
+                style={USER_TEXT}
+              >
+                {content}
+                {streaming && (
+                  <ThemedText type="bodyMd" color={asColor(mutedForeground)}>
+                    {" ▍"}
+                  </ThemedText>
+                )}
+              </Message.BubbleContent>
+            </Message.Bubble>
+          ) : null}
         </Message.Content>
       </Message>
     </Animated.View>

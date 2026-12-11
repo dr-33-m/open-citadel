@@ -44,3 +44,13 @@ export async function chatImageBase64(uri: string): Promise<string | null> {
     return null;
   }
 }
+
+/** Deletes one waiting photo the reader took back off the message. */
+export function deleteImageFile(uri: string): void {
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // It is in the cache, which the system clears in its own time.
+  }
+}

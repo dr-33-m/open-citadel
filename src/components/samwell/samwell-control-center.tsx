@@ -4,11 +4,13 @@ import { TextInput, View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
 
 import { NewChatButton } from '@/components/samwell/new-chat-button';
+import { PhotoChips } from '@/components/samwell/photo-chips';
 import { SamwellPlaceholder } from '@/components/samwell-placeholder';
 import { ToggleButton } from '@/components/ui/toggle-button';
 import { Spinner } from '@/components/ui/spinner';
 import { Touchable } from '@/components/ui/touchable';
 import { elevation, fontFamily, iconSize, stackedShadow } from '@/constants/theme';
+import type { ChatImage } from '@/utils/chat-image';
 import { asColor } from '@/utils/colors';
 import { cn } from '@/lib/cn';
 
@@ -19,6 +21,10 @@ type SamwellControlCenterProps = {
   onToggleToolbox: () => void;
   text: string;
   onChangeText: (t: string) => void;
+  /** Photos waiting to go with the message. Sending them with no words is allowed. */
+  photos: readonly ChatImage[];
+  addingPhotos: boolean;
+  onRemovePhoto: (id: string) => void;
   onSend: () => void;
   busy: boolean;
   placeholder: string;
@@ -58,6 +64,9 @@ export function SamwellControlCenter({
   onToggleToolbox,
   text,
   onChangeText,
+  photos,
+  addingPhotos,
+  onRemovePhoto,
   onSend,
   busy,
   placeholder,
@@ -78,7 +87,8 @@ export function SamwellControlCenter({
       // parchment. See `stackedShadow`.
       '--color-shadow-stacked',
     ]);
-  const canSend = text.trim().length > 0 && !busy;
+  // Held while photos are being readied, so none is left behind.
+  const canSend = (text.trim().length > 0 || photos.length > 0) && !addingPhotos && !busy;
 
   // "Stop was tapped and the turn has not wound down." Reset on the edge where
   // the Stop button goes away rather than in an effect — setState during
@@ -123,6 +133,8 @@ export function SamwellControlCenter({
         { zIndex: 1 },
       ]}
     >
+      <PhotoChips photos={photos} adding={addingPhotos} onRemove={onRemovePhoto} />
+
       {/* No border/background of its own — reads as part of the same card
           surface rather than a boxed field inside it.
 
@@ -198,6 +210,9 @@ export function SamwellControlCenter({
           <Touchable
             className={cn('h-10 w-10 items-center justify-center bg-primary', !canSend && 'bg-surface-tertiary')}
             onPress={canSend ? onSend : undefined}
+            accessibilityRole="button"
+            accessibilityLabel="Send"
+            accessibilityState={{ disabled: !canSend }}
           >
             <Send size={18} color={asColor(canSend ? primaryForeground : mutedForeground)} />
           </Touchable>

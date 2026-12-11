@@ -5,6 +5,7 @@ import { ArticlePickerSheet } from '@/features/blogs/components/article-picker-s
 import { BookPickerSheet } from '@/features/chat/components/book-picker-sheet';
 import { BrainSheetHost } from '@/features/chat/components/brain-sheet-host';
 import { ChatHistorySheet } from '@/features/chat/components/chat-history-sheet';
+import { PhotoSourceSheet } from '@/features/chat/components/photo-source-sheet';
 import { AboutCompassSheet } from '@/features/compass/components/about-compass-sheet';
 import { InsightsSheet } from '@/features/compass/components/insights-sheet';
 import { LogDeckSheet } from '@/features/compass/components/log-deck-sheet';
@@ -20,6 +21,7 @@ import {
   useChatHistorySheet,
   useEpisodePickerSheet,
   useEpisodeTranscriptSheet,
+  usePhotoSheet,
 } from '@/features/samwell/hooks/use-chat-sheets';
 import { useCompassGoalSheets, usePlannerSheet } from '@/features/samwell/hooks/use-compass-sheets';
 import { useCompassWarm } from '@/features/samwell/hooks/use-compass-warm';
@@ -55,6 +57,7 @@ const BookPicker = () => <BookPickerSheet {...useBookPickerSheet()} />;
 const ArticlePicker = () => <ArticlePickerSheet {...useArticlePickerSheet()} />;
 const EpisodePicker = () => <EpisodePickerSheet {...useEpisodePickerSheet()} />;
 const ChatHistory = () => <ChatHistorySheet {...useChatHistorySheet()} />;
+const PhotoSource = () => <PhotoSourceSheet {...usePhotoSheet()} />;
 const EpisodeTranscript = () => <TranscriptViewer {...useEpisodeTranscriptSheet()} />;
 const LogDeck = () => <LogDeckSheet {...useSamwellSheet('deck')} />;
 const Planner = () => <PlannerSheet {...usePlannerSheet()} />;
@@ -98,6 +101,7 @@ export const SamwellSheets = React.memo(function SamwellSheets() {
       <WhenOpened sheets={['post']}><ArticlePicker /></WhenOpened>
       <WhenOpened sheets={['episode']}><EpisodePicker /></WhenOpened>
       <WhenOpened sheets={['history']}><ChatHistory /></WhenOpened>
+      <WhenOpened sheets={['photo']}><PhotoSource /></WhenOpened>
       <WhenOpened sheets={['episode-transcript']}><EpisodeTranscript /></WhenOpened>
       <WhenOpened sheets={['deck']} warm={compassWarm}><LogDeck /></WhenOpened>
       <WhenOpened sheets={['planner']} warm={compassWarm}><Planner /></WhenOpened>

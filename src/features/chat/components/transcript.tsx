@@ -17,14 +17,16 @@
  * a `scrollToEnd` on every content-size change that dragged the reader back to
  * the live edge whatever they were half way through reading.
  *
- * It owns the conversation's sheets (sources, thought, tasks, privacy) and its
- * one strip of message actions, so each is wired once for every surface.
+ * It owns the conversation's sheets (sources, thought, tasks, privacy), its
+ * photo viewer and its one strip of message actions, so each is wired once for
+ * every surface.
  */
 import React from 'react';
 import type { ViewStyle } from 'react-native';
 
 import { ChatBubble } from '@/components/chat/chat-bubble';
 import { MessageActions } from '@/components/chat/message-actions';
+import { PhotoViewer } from '@/components/chat/photo-viewer';
 import { PrivacySheet } from '@/components/chat/privacy-sheet';
 import { SourcesSheet } from '@/components/chat/sources-sheet';
 import { TasksSheet } from '@/components/chat/tasks-sheet';
@@ -38,6 +40,7 @@ import { transcriptContent } from '@/features/chat/utils/transcript-layout';
 import { useMessageActions } from '@/hooks/use-message-actions';
 import { useHeldSheet } from '@/hooks/use-held-sheet';
 import type { ChatMessage } from '@/services/chat-sessions';
+import type { ChatImage } from '@/utils/chat-image';
 import type { ReplyThought } from '@/utils/reply-thought';
 import type { TurnActivity, TurnStep } from '@/utils/turn-activity';
 import type { WebSource } from 'samwell-shared';
@@ -110,6 +113,7 @@ export function Transcript({
   const sourcesSheet = useHeldSheet<readonly WebSource[]>(NO_SOURCES);
   const thoughtSheet = useHeldSheet<ReplyThought | null>(null);
   const tasksSheet = useHeldSheet<readonly TurnStep[]>(NO_STEPS);
+  const photoViewer = useHeldSheet<ChatImage | null>(null);
   const [privacyVisible, setPrivacyVisible] = React.useState(false);
   const openPrivacy = React.useCallback(() => setPrivacyVisible(true), []);
   const closePrivacy = React.useCallback(() => setPrivacyVisible(false), []);
@@ -126,6 +130,8 @@ export function Transcript({
       <ChatBubble
         role={m.role}
         content={m.content}
+        images={m.images}
+        onOpenPhoto={photoViewer.open}
         activity={m.activity}
         // The just-streamed reply is already on screen; animating its
         // "arrival" is the flick the reader sees when a turn finishes.
@@ -193,6 +199,7 @@ export function Transcript({
       <TasksSheet visible={tasksSheet.visible} onClose={tasksSheet.onClose} steps={tasksSheet.value} />
       <ThoughtSheet visible={thoughtSheet.visible} onClose={thoughtSheet.onClose} reply={thoughtSheet.value} />
       <MessageActions {...messageActions.popover} />
+      <PhotoViewer visible={photoViewer.visible} onClose={photoViewer.onClose} photo={photoViewer.value} />
     </>
   );
 }
