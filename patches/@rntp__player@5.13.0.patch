@@ -1,47 +1,25 @@
 diff --git a/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt b/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
-index 7da495f568b686444e13e4a3857911e5641ff7d0..40eaa9ca973ccf93022078734452e2af51b05fda 100644
+index 92c6b6371a115e3618b06de7d225f73c29eaf911..4dda8b1f5ee4058848218d3ce9296b60c323c83e 100644
 --- a/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
 +++ b/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerModule.kt
-@@ -24,6 +24,7 @@ import com.facebook.react.bridge.WritableMap
- import com.google.common.util.concurrent.MoreExecutors
- import com.doublesymmetry.trackplayer.extensions.emitEvent
+@@ -25,6 +25,7 @@ import com.facebook.react.bridge.WritableMap
+ import com.google.common.util.concurrent.ListenableFuture
+ import androidx.media3.session.SessionResult
  import androidx.media3.datasource.cache.ContentMetadata
 +import com.doublesymmetry.trackplayer.models.ChapterClock
  import com.doublesymmetry.trackplayer.models.TrackPlayerMediaItem
  import com.doublesymmetry.trackplayer.models.BrowseTree
  import com.doublesymmetry.trackplayer.models.MediaHeaders
-@@ -58,7 +59,20 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
- 
-   @ReactMethod
-   override fun setupPlayer(map: ReadableMap) {
--    val config = PlayerConfig.fromReadableMap(map)
-+    // PATCHED (Open Citadel): what the lock screen may do is `setCommands`'s to
-+    // say, not this call's, which knows nothing of it and was putting it back
-+    // to play/pause with 15 second skips. A second setup in a process whose
-+    // service is still playing (the app reopened after its task was swiped
-+    // away) then left the service with those until the next `setCommands`.
-+    // Upstream keeps them from 5.11.
-+    val stored = PlayerConfig().load(context)
-+    val config = PlayerConfig.fromReadableMap(map).copy(
-+      availableCommands = stored.availableCommands,
-+      remoteControlHandling = stored.remoteControlHandling,
-+      perCommandHandling = stored.perCommandHandling,
-+      forwardInterval = stored.forwardInterval,
-+      backwardInterval = stored.backwardInterval,
-+    )
-     config.store(context)
-     controller.run {
-       val sessionToken = SessionToken(context, ComponentName(context, TrackPlayerPlaybackService::class.java))
-@@ -112,6 +126,18 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+@@ -175,6 +176,18 @@ class TrackPlayerModule internal constructor(
      }
    }
  
 +  /** PATCHED (Open Citadel): whether the sentence being heard is highlighted, for the notification's button. */
 +  @ReactMethod
 +  override fun setHighlighted(highlighted: Boolean) {
-+    controller.run { mc ->
++    controller.enqueue("setHighlighted") { mc ->
 +      val args = Bundle().apply { putBoolean("highlighted", highlighted) }
-+      mc?.sendCustomCommand(
++      mc.sendCustomCommand(
 +        SessionCommand(TrackPlayerPlaybackService.COMMAND_SET_HIGHLIGHTED, Bundle.EMPTY),
 +        args
 +      )
@@ -50,26 +28,27 @@ index 7da495f568b686444e13e4a3857911e5641ff7d0..40eaa9ca973ccf93022078734452e2af
 +
    @ReactMethod
    override fun seekTo(position: Double) {
-     controller.run { mc ->
-@@ -204,8 +230,16 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+     controller.enqueue("seekTo") { mc ->
+@@ -266,8 +279,17 @@ class TrackPlayerModule internal constructor(
    @ReactMethod
    override fun setMediaItems(data: ReadableArray, startIndex: Double) {
      val mediaItems = readableArrayToMediaItems(data)
 +    // PATCHED (Open Citadel): the start item's `startPosition`, so the queue
 +    // loads where it should begin. A separate seekTo is a custom command that
 +    // can reach the session before this load does, and the load resets to 0.
-+    val startMap = data.getMap(startIndex.toInt())
++    val start = startIndex.toInt()
++    val startMap = if (start >= 0 && start < data.size()) data.getMap(start) else null
 +    val startPositionMs =
 +      if (startMap != null && startMap.hasKey("startPosition") && !startMap.isNull("startPosition"))
 +        (startMap.getDouble("startPosition") * 1000).toLong().coerceAtLeast(0)
 +      else 0L
-     controller.run { mc ->
--      mc?.setMediaItems(mediaItems, startIndex.toInt(), 0)
-+      mc?.setMediaItems(mediaItems, startIndex.toInt(), startPositionMs)
-       mc?.prepare()
+     controller.enqueue("setMediaItems", playerCommand = true) { mc ->
+-      mc.setMediaItems(mediaItems, startIndex.toInt(), 0)
++      mc.setMediaItems(mediaItems, start, startPositionMs)
+       mc.prepare()
      }
-     context.emitEvent(QueueChangedEvent())
-@@ -350,10 +384,22 @@ class TrackPlayerModule internal constructor(private val context: ReactApplicati
+   }
+@@ -428,10 +450,22 @@ class TrackPlayerModule internal constructor(
          map.putDouble("buffered", 0.0)
          map.putDouble("cached", 0.0)
        } else {
@@ -96,21 +75,19 @@ index 7da495f568b686444e13e4a3857911e5641ff7d0..40eaa9ca973ccf93022078734452e2af
          val cache = TrackPlayerPlaybackService.sharedCache
          val uri = mc.currentMediaItem?.localConfiguration?.uri?.toString()
 diff --git a/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt b/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
-index 9c0906bb5c3687d584501d6e5bd84eb8fd28d657..380e034a3e9bc78a4e1c82337fd12971f62e3861 100644
+index d30014e29a1d08ec07ed24be310c2160699f4436..eec9f1055e73ba359e96e26371c961bc2588c097 100644
 --- a/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
 +++ b/android/src/main/java/com/doublesymmetry/trackplayer/TrackPlayerPlaybackService.kt
-@@ -36,6 +36,9 @@ import androidx.media3.exoplayer.hls.offline.HlsDownloader
+@@ -42,6 +42,7 @@ import androidx.media3.exoplayer.ExoPlayer
+ import androidx.media3.exoplayer.hls.offline.HlsDownloader
  import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
  import androidx.media3.exoplayer.source.MediaSource
- import java.io.File
 +import androidx.media3.extractor.DefaultExtractorsFactory
-+import androidx.media3.session.CommandButton
-+import androidx.media3.session.R as Media3R
- import androidx.media3.session.DefaultMediaNotificationProvider
- import androidx.media3.session.LibraryResult
- import androidx.media3.session.MediaLibraryService
-@@ -56,6 +59,8 @@ import com.doublesymmetry.trackplayer.models.PlayerCommand
- import com.doublesymmetry.trackplayer.models.PlayerConfig
+ import java.io.File
+ import java.util.Collections
+ import java.util.IdentityHashMap
+@@ -80,6 +81,8 @@ import com.doublesymmetry.trackplayer.models.PlayerConfig
+ import com.doublesymmetry.trackplayer.models.LiveResumeBehavior
  import com.doublesymmetry.trackplayer.models.RemoteControlHandling
  import com.doublesymmetry.trackplayer.models.RemotePlayEvent
 +import com.doublesymmetry.trackplayer.models.RemoteHighlightEvent
@@ -118,56 +95,56 @@ index 9c0906bb5c3687d584501d6e5bd84eb8fd28d657..380e034a3e9bc78a4e1c82337fd12971
  import com.doublesymmetry.trackplayer.models.RemotePauseEvent
  import com.doublesymmetry.trackplayer.models.RemoteNextEvent
  import com.doublesymmetry.trackplayer.models.RemotePreviousEvent
-@@ -73,6 +78,8 @@ import org.json.JSONObject
+@@ -197,6 +200,8 @@ internal fun remoteHandlingLogFields(config: PlayerConfig, policy: LegacyPolicy
  
  class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.MediaLibrarySession.Callback {
    private var mediaSession: MediaLibraryService.MediaLibrarySession? = null
 +  /** PATCHED (Open Citadel): the sentence being heard is highlighted, so the button shows filled. */
 +  private var sentenceHighlighted = false
-   private var playerConfig: PlayerConfig? = null
-   private var simpleCache: SimpleCache? = null
-   private var exoPlayer: ExoPlayer? = null
-@@ -126,7 +133,16 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-         cachedFactory = DefaultMediaSourceFactory(cacheDataSourceFactory),
-         uncachedFactory = DefaultMediaSourceFactory(upstreamFactory)
+   private var playbackStartRequested = false
+   private var playbackStartId: Int? = null
+   private val playbackStartControllers = Collections.newSetFromMap(
+@@ -301,6 +306,14 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+     )
+     val upstreamFactory: DataSource.Factory = DefaultDataSource.Factory(this, httpFactory)
+ 
++    // PATCHED (Open Citadel): an MP3 or AAC stream with no seek table of its
++    // own (no Xing/VBRI frame, or one without a table of contents) is
++    // otherwise not seekable at all. Media3 then withholds the seek command
++    // for that item, so the lock screen has no scrubber for it and a seek
++    // made in the app restarts it. Seeking by bitrate is what podcast
++    // players do for these.
++    val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
++
+     val mediaSourceFactory: MediaSource.Factory = config.cacheMaxSizeBytes?.let { maxBytes ->
+       val cacheDir = File(cacheDir, CACHE_DIRECTORY_NAME)
+       val evictor = LeastRecentlyUsedCacheEvictor(maxBytes)
+@@ -317,10 +330,10 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+       // the LRU); non-live tracks read/write through it. When caching is off,
+       // every track uses the bare upstream factory and no routing is needed.
+       LivenessRoutingMediaSourceFactory(
+-        cachedFactory = DefaultMediaSourceFactory(cacheDataSourceFactory),
+-        uncachedFactory = DefaultMediaSourceFactory(upstreamFactory)
++        cachedFactory = DefaultMediaSourceFactory(cacheDataSourceFactory, extractors),
++        uncachedFactory = DefaultMediaSourceFactory(upstreamFactory, extractors)
        )
 -    } ?: DefaultMediaSourceFactory(upstreamFactory)
-+    } ?: DefaultMediaSourceFactory(
-+      upstreamFactory,
-+      // PATCHED (Open Citadel): an MP3 or AAC stream with no seek table of its
-+      // own (no Xing/VBRI frame, or one without a table of contents) is
-+      // otherwise not seekable at all. Media3 then withholds the seek command
-+      // for that item, so the lock screen has no scrubber for it and a seek
-+      // made in the app restarts it. Seeking by bitrate is what podcast
-+      // players do for these.
-+      DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
-+    )
++    } ?: DefaultMediaSourceFactory(upstreamFactory, extractors)
  
      val built = ExoPlayer.Builder(this)
-       .setMediaSourceFactory(mediaSourceFactory)
-@@ -195,10 +211,21 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-         if (isPlaying) startProgressSyncTimer() else stopProgressSyncTimer(fireFinalTick = true)
-       }
- 
-+      // PATCHED (Open Citadel): the item's own commands changed (it has become
-+      // seekable, or is not), which is what the scrubber goes by.
-+      override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
-+        val session = mediaSession ?: return
-+        logRemoteCommands("player", playerConfig ?: config, session)
-+      }
-+
-       override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-         val currentIndex = activePlayer?.currentMediaItemIndex ?: 0
-         sleepTimerController?.handleItemTransition(currentIndex)
-         lastStreamMetadata = null
+       .setMediaSourceFactory(LiveRefreshMediaSourceFactory(mediaSourceFactory))
+@@ -398,6 +411,10 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+         this@TrackPlayerPlaybackService.emitEvent(
+           mediaItemTransitionEvent(mediaItem, currentIndex, reason)
+         )
 +        // PATCHED (Open Citadel): Highlight comes and goes with a book, and a
 +        // new sentence starts unhighlighted until the app says otherwise.
 +        sentenceHighlighted = false
 +        mediaSession?.let { syncMediaButtonPreferences(it, playerConfig ?: config) }
        }
  
-       override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-@@ -222,6 +249,14 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+       override fun onPlaybackStateChanged(playbackState: Int) {
+@@ -460,6 +477,14 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
  
      val sessionActivityIntent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -178,30 +155,22 @@ index 9c0906bb5c3687d584501d6e5bd84eb8fd28d657..380e034a3e9bc78a4e1c82337fd12971
 +      // its action is VIEW; the activity is still named explicitly, so no
 +      // intent filter is needed for this address.
 +      action = Intent.ACTION_VIEW
-+      data = android.net.Uri.parse("trackplayer://notification.click")
++      data = Uri.parse("trackplayer://notification.click")
      }
      val sessionActivity = sessionActivityIntent?.let {
        PendingIntent.getActivity(
-@@ -232,6 +267,8 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+@@ -490,7 +515,35 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+         sessionPlayerListeners.remove(listener)
+       }
  
-     mediaSession = MediaLibraryService.MediaLibrarySession.Builder(this, player, this)
-       .apply { sessionActivity?.let { setSessionActivity(it) } }
-+      // PATCHED (Open Citadel): see `mediaButtonPreferencesFor`.
-+      .setMediaButtonPreferences(mediaButtonPreferencesFor(config))
-       .build()
- 
-     setupNotificationProvider(config)
-@@ -240,6 +277,40 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-   @OptIn(UnstableApi::class)
-   private fun createForwardingPlayer(player: Player, config: PlayerConfig): Player {
-     return object : ForwardingPlayer(player) {
+-      override fun getCurrentPosition(): Long = livePositionGuard.reportedPositionMs(player)
 +      // PATCHED (Open Citadel): the chapter clock (`ChapterClock`). This is the
 +      // player the session shows the notification and the lock screen; the
 +      // app's own commands go to the player itself, and its reads are put back
 +      // on the sentence's clock in `TrackPlayerModule.getProgress`.
 +      override fun getCurrentPosition(): Long {
-+        val chapter = ChapterClock.of(currentMediaItem) ?: return super.getCurrentPosition()
-+        return chapter.startMs + super.getCurrentPosition()
++        val chapter = ChapterClock.of(currentMediaItem)
++        return (chapter?.startMs ?: 0L) + livePositionGuard.reportedPositionMs(player)
 +      }
 +
 +      override fun getContentPosition(): Long {
@@ -219,128 +188,57 @@ index 9c0906bb5c3687d584501d6e5bd84eb8fd28d657..380e034a3e9bc78a4e1c82337fd12971
 +        return chapter.startMs + super.getContentBufferedPosition()
 +      }
 +
-+      override fun getDuration(): Long {
-+        val chapter = ChapterClock.of(currentMediaItem) ?: return super.getDuration()
-+        return chapter.lengthMs
-+      }
++      override fun getDuration(): Long =
++        ChapterClock.of(currentMediaItem)?.lengthMs ?: super.getDuration()
 +
-+      override fun getContentDuration(): Long {
-+        val chapter = ChapterClock.of(currentMediaItem) ?: return super.getContentDuration()
-+        return chapter.lengthMs
-+      }
-+
-       override fun play() {
-         if (shouldHandleNatively(PlayerCommand.PLAY_PAUSE)) {
-           super.play()
-@@ -282,28 +353,181 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-         emitRemoteEventIfNeeded(RemotePreviousEvent(), PlayerCommand.PREVIOUS)
-       }
++      override fun getContentDuration(): Long =
++        ChapterClock.of(currentMediaItem)?.lengthMs ?: super.getContentDuration()
  
-+      // PATCHED (Open Citadel): the skip lengths in force now. ExoPlayer's own
-+      // are fixed when the player is built, from a config that `setupPlayer`
-+      // writes before `setCommands` has said what they are, so a skip from
-+      // the lock screen or a headset was always 15 seconds whatever the
-+      // listener had chosen.
-+      override fun getSeekForwardIncrement(): Long = (playerConfig ?: config).forwardInterval * 1000
-+
-+      override fun getSeekBackIncrement(): Long = (playerConfig ?: config).backwardInterval * 1000
-+
-       override fun seekForward() {
-+        val incrementMs = seekForwardIncrement
-         if (shouldHandleNatively(PlayerCommand.SKIP_FORWARD)) {
--          super.seekForward()
-+          seekByOffset(wrappedPlayer, incrementMs)
-         }
-         emitRemoteEventIfNeeded(
--          RemoteSkipForwardEvent(config.forwardInterval.toDouble()),
-+          RemoteSkipForwardEvent(incrementMs / 1000.0),
-           PlayerCommand.SKIP_FORWARD
-         )
+       override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
+         clearEndedPlayIntent()
+@@ -818,6 +871,16 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+         playerConfig = PlayerConfig().load(this)
+         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
        }
++      // PATCHED (Open Citadel): see `highlightButton`.
++      COMMAND_HIGHLIGHT -> {
++        this@TrackPlayerPlaybackService.emitEvent(RemoteHighlightEvent())
++        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
++      }
++      COMMAND_SET_HIGHLIGHTED -> {
++        sentenceHighlighted = args.getBoolean("highlighted", false)
++        syncMediaButtonPreferences(session, playerConfig ?: PlayerConfig().load(this))
++        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
++      }
+       COMMAND_PLAY -> {
+         activePlayer?.let(::handlePlay)
+         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+@@ -1126,6 +1189,9 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+       .add(SessionCommand(COMMAND_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+       .add(SessionCommand(COMMAND_PRELOAD, Bundle.EMPTY))
+       .add(SessionCommand(COMMAND_CANCEL_PRELOAD, Bundle.EMPTY))
++      // PATCHED (Open Citadel): Highlight from the notification, and its state from the app.
++      .add(SessionCommand(COMMAND_HIGHLIGHT, Bundle.EMPTY))
++      .add(SessionCommand(COMMAND_SET_HIGHLIGHTED, Bundle.EMPTY))
+       .build()
  
-       override fun seekBack() {
-+        val incrementMs = seekBackIncrement
-         if (shouldHandleNatively(PlayerCommand.SKIP_BACKWARD)) {
--          super.seekBack()
-+          seekByOffset(wrappedPlayer, -incrementMs)
-         }
-         emitRemoteEventIfNeeded(
--          RemoteSkipBackwardEvent(config.backwardInterval.toDouble()),
-+          RemoteSkipBackwardEvent(incrementMs / 1000.0),
-           PlayerCommand.SKIP_BACKWARD
-         )
-       }
-     }
+   // endregion
+@@ -1166,12 +1232,36 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+     return builder.build()
    }
  
-+  /** PATCHED (Open Citadel): a skip by `offsetMs`, kept inside the item, as ExoPlayer's own is. */
-+  private fun seekByOffset(player: Player, offsetMs: Long) {
-+    var positionMs = player.currentPosition + offsetMs
-+    val durationMs = player.duration
-+    if (durationMs != C.TIME_UNSET) positionMs = minOf(positionMs, durationMs)
-+    player.seekTo(maxOf(positionMs, 0L))
-+  }
-+
-+  // region Media Button Preferences (PATCHED, Open Citadel)
-+
-+  /**
-+   * The skip buttons for the notification and the lock screen. Without media
-+   * button preferences Media3 only ever offers previous, play and next there,
-+   * so `SkipBackward` and `SkipForward` were capabilities with no button. As
-+   * upstream does from 5.11: a skip takes its side's slot, and next or
-+   * previous move to the overflow rather than being lost.
-+   */
-+  @OptIn(UnstableApi::class)
+-  private fun mediaButtonPreferencesFor(config: PlayerConfig): List<CommandButton> =
+-    buildMediaButtonPreferences(
 +  private fun mediaButtonPreferencesFor(config: PlayerConfig): List<CommandButton> {
-+    val commands = config.availableCommands
-+    val skipBack = PlayerCommand.SKIP_BACKWARD in commands
-+    val skipForward = PlayerCommand.SKIP_FORWARD in commands
-+    if (!skipBack && !skipForward) return emptyList()
-+    val buttons = mutableListOf<CommandButton>()
-+    if (skipBack) {
-+      buttons.add(
-+        commandButton(
-+          skipBackIcon(config.backwardInterval),
-+          Player.COMMAND_SEEK_BACK,
-+          getString(Media3R.string.media3_controls_seek_back_description),
-+          CommandButton.SLOT_BACK
-+        )
-+      )
-+    }
-+    if (skipForward) {
-+      buttons.add(
-+        commandButton(
-+          skipForwardIcon(config.forwardInterval),
-+          Player.COMMAND_SEEK_FORWARD,
-+          getString(Media3R.string.media3_controls_seek_forward_description),
-+          CommandButton.SLOT_FORWARD
-+        )
-+      )
-+    }
-+    if (skipBack && PlayerCommand.PREVIOUS in commands) {
-+      buttons.add(
-+        commandButton(
-+          CommandButton.ICON_PREVIOUS,
-+          Player.COMMAND_SEEK_TO_PREVIOUS,
-+          getString(Media3R.string.media3_controls_seek_to_previous_description),
-+          CommandButton.SLOT_BACK,
-+          CommandButton.SLOT_OVERFLOW
-+        )
-+      )
-+    }
-+    if (skipForward && PlayerCommand.NEXT in commands) {
-+      buttons.add(
-+        commandButton(
-+          CommandButton.ICON_NEXT,
-+          Player.COMMAND_SEEK_TO_NEXT,
-+          getString(Media3R.string.media3_controls_seek_to_next_description),
-+          CommandButton.SLOT_FORWARD,
-+          CommandButton.SLOT_OVERFLOW
-+        )
-+      )
-+    }
-+    highlightButton()?.let { buttons.add(it) }
-+    return buttons
++    val buttons = buildMediaButtonPreferences(
+       config.availableCommands,
+       config.seekBackIncrementMs,
+       config.seekForwardIncrementMs,
+     ) { mediaButtonLabels(this) }
++    // PATCHED (Open Citadel): Highlight sits beside the skip buttons, for a book.
++    if (buttons.isEmpty()) return buttons
++    val highlight = highlightButton() ?: return buttons
++    return buttons + highlight
 +  }
 +
 +  /**
@@ -361,147 +259,25 @@ index 9c0906bb5c3687d584501d6e5bd84eb8fd28d657..380e034a3e9bc78a4e1c82337fd12971
 +    if (resId != 0) builder.setCustomIconResId(resId)
 +    return builder.build()
 +  }
-+
-+  @OptIn(UnstableApi::class)
-+  private fun commandButton(icon: Int, playerCommand: Int, displayName: String, vararg slots: Int): CommandButton =
-+    CommandButton.Builder(icon)
-+      .setPlayerCommand(playerCommand)
-+      .setSlots(*slots)
-+      .setDisplayName(displayName)
-+      .build()
-+
-+  private fun skipBackIcon(seconds: Long): Int = when (seconds) {
-+    5L -> CommandButton.ICON_SKIP_BACK_5
-+    10L -> CommandButton.ICON_SKIP_BACK_10
-+    15L -> CommandButton.ICON_SKIP_BACK_15
-+    30L -> CommandButton.ICON_SKIP_BACK_30
-+    else -> CommandButton.ICON_SKIP_BACK
-+  }
-+
-+  private fun skipForwardIcon(seconds: Long): Int = when (seconds) {
-+    5L -> CommandButton.ICON_SKIP_FORWARD_5
-+    10L -> CommandButton.ICON_SKIP_FORWARD_10
-+    15L -> CommandButton.ICON_SKIP_FORWARD_15
-+    30L -> CommandButton.ICON_SKIP_FORWARD_30
-+    else -> CommandButton.ICON_SKIP_FORWARD
-+  }
-+
-+  @OptIn(UnstableApi::class)
-+  private fun syncMediaButtonPreferences(session: MediaSession, config: PlayerConfig) {
-+    val preferences = mediaButtonPreferencesFor(config)
-+    if (preferences != session.mediaButtonPreferences) {
-+      session.setMediaButtonPreferences(preferences)
-+    }
-+  }
-+
-+  /**
-+   * One line per change of what the lock screen may do, for `adb logcat -s
-+   * TrackPlayer`: the capabilities asked for, the buttons offered, and whether
-+   * the item playing can be seeked in at all (no scrubber is drawn if not).
-+   */
-+  @OptIn(UnstableApi::class)
-+  private fun logRemoteCommands(source: String, config: PlayerConfig, session: MediaSession) {
-+    val player = activePlayer
-+    android.util.Log.d(
-+      "TrackPlayer",
-+      "[RNTP-COMMANDS] source=$source " +
-+        "capabilities=${config.availableCommands.joinToString(",") { it.value }} " +
-+        "buttons=${session.mediaButtonPreferences.size} " +
-+        "controllers=${session.connectedControllers.size} " +
-+        "seekBackMs=${config.backwardInterval * 1000} seekForwardMs=${config.forwardInterval * 1000} " +
-+        "seekable=${player?.isCurrentMediaItemSeekable} durationMs=${player?.duration}"
-+    )
-+  }
-+
-+  // endregion
-+
+ 
    @OptIn(UnstableApi::class)
-   private fun setupNotificationProvider(config: PlayerConfig) {
-     val channelId = config.notificationChannelId ?: return
-@@ -388,11 +612,19 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-     session: MediaSession,
-     controller: MediaSession.ControllerInfo
-   ): MediaSession.ConnectionResult {
--    playerConfig = PlayerConfig().load(this)
-+    val config = PlayerConfig().load(this)
-+    playerConfig = config
-+
-+    // PATCHED (Open Citadel): the notification's controller is the one whose
-+    // buttons and commands the lock screen shows.
-+    if (session.isMediaNotificationController(controller)) {
-+      syncMediaButtonPreferences(session, config)
-+      logRemoteCommands("notification-connect", config, session)
-+    }
- 
-     return AcceptedResultBuilder(session)
-       .setAvailableSessionCommands(buildSessionCommands())
--      .setAvailablePlayerCommands(buildPlayerCommands(playerConfig ?: PlayerConfig()))
-+      .setAvailablePlayerCommands(buildPlayerCommands(config))
-       .build()
-   }
- 
-@@ -404,12 +636,16 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-   ): ListenableFuture<SessionResult> {
-     when (customCommand.customAction) {
-       COMMAND_UPDATE_COMMANDS -> {
--        playerConfig = PlayerConfig().load(this)
--        val playerCommands = buildPlayerCommands(playerConfig ?: PlayerConfig())
-+        val config = PlayerConfig().load(this)
-+        playerConfig = config
-+        val playerCommands = buildPlayerCommands(config)
-         val sessionCommands = buildSessionCommands()
-+        // PATCHED (Open Citadel): the skip buttons follow the capabilities.
-+        syncMediaButtonPreferences(session, config)
-         for (connectedController in session.connectedControllers) {
-           session.setAvailableCommands(connectedController, sessionCommands, playerCommands)
-         }
-+        logRemoteCommands("update", config, session)
-         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-       }
-       COMMAND_UPDATE_BROWSE_TREE -> {
-@@ -423,6 +659,16 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-         playerConfig = PlayerConfig().load(this)
-         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-       }
-+      // PATCHED (Open Citadel): see `highlightButton`.
-+      COMMAND_HIGHLIGHT -> {
-+        this@TrackPlayerPlaybackService.emitEvent(RemoteHighlightEvent())
-+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-+      }
-+      COMMAND_SET_HIGHLIGHTED -> {
-+        sentenceHighlighted = args.getBoolean("highlighted", false)
-+        syncMediaButtonPreferences(session, playerConfig ?: PlayerConfig().load(this))
-+        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-+      }
-       COMMAND_PLAY -> {
-         activePlayer?.play()
-         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-@@ -643,6 +889,9 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
-       .add(SessionCommand(COMMAND_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
-       .add(SessionCommand(COMMAND_PRELOAD, Bundle.EMPTY))
-       .add(SessionCommand(COMMAND_CANCEL_PRELOAD, Bundle.EMPTY))
-+      // PATCHED (Open Citadel): Highlight from the notification, and its state from the app.
-+      .add(SessionCommand(COMMAND_HIGHLIGHT, Bundle.EMPTY))
-+      .add(SessionCommand(COMMAND_SET_HIGHLIGHTED, Bundle.EMPTY))
-       .build()
- 
-   // endregion
-@@ -914,6 +1163,9 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+   private fun syncMediaButtonPreferences(session: MediaSession, config: PlayerConfig) {
+@@ -1509,6 +1599,9 @@ class TrackPlayerPlaybackService: MediaLibraryService(), MediaLibraryService.Med
+     const val BROWSE_ROOT_ID = "trackplayer_root"
+     const val COMMAND_AWAIT_PLAYER_COMMANDS = "com.doublesymmetry.trackplayer.AWAIT_PLAYER_COMMANDS"
      const val COMMAND_UPDATE_COMMANDS = "trackplayer.update_commands"
-     const val COMMAND_UPDATE_BROWSE_TREE = "trackplayer.update_browse_tree"
-     const val COMMAND_PLAY = "trackplayer.play"
 +    // PATCHED (Open Citadel): see `highlightButton`.
 +    const val COMMAND_HIGHLIGHT = "open-citadel.highlight"
 +    const val COMMAND_SET_HIGHLIGHTED = "open-citadel.set-highlighted"
+     const val COMMAND_PLAY = "trackplayer.play"
+     const val COMMAND_SEEK_TO_LIVE_EDGE = "trackplayer.seek_to_live_edge"
      const val COMMAND_PAUSE = "trackplayer.pause"
-     const val COMMAND_STOP = "trackplayer.stop"
-     const val COMMAND_SEEK_TO = "trackplayer.seek_to"
 diff --git a/android/src/main/java/com/doublesymmetry/trackplayer/models/ChapterClock.kt b/android/src/main/java/com/doublesymmetry/trackplayer/models/ChapterClock.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a150624c95f8ff4f2d2cfb8bc2ff070e51b903f
+index 0000000000000000000000000000000000000000..f9929e8c6d3dbe4e4f8600516d67adc76da679b1
 --- /dev/null
 +++ b/android/src/main/java/com/doublesymmetry/trackplayer/models/ChapterClock.kt
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,34 @@
 +/*
 + * PATCHED (Open Citadel): the chapter clock for a book heard a sentence at a time.
 + */
@@ -523,8 +299,11 @@ index 0000000000000000000000000000000000000000..5a150624c95f8ff4f2d2cfb8bc2ff070
 +    fun of(item: MediaItem?): ChapterClock? {
 +      val extras = item?.mediaMetadata?.extras?.getBundle(MediaItemExtras.METADATA_KEY) ?: return null
 +      if (!extras.containsKey("chapterStart") || !extras.containsKey("chapterLength")) return null
-+      val start = extras.getDouble("chapterStart", -1.0)
-+      val length = extras.getDouble("chapterLength", -1.0)
++      // The extras arrive from JS as whole or fractional numbers.
++      @Suppress("DEPRECATION")
++      val start = (extras.get("chapterStart") as? Number)?.toDouble() ?: return null
++      @Suppress("DEPRECATION")
++      val length = (extras.get("chapterLength") as? Number)?.toDouble() ?: return null
 +      if (start < 0 || length <= 0) return null
 +      return ChapterClock((start * 1000).toLong(), (length * 1000).toLong())
 +    }
@@ -534,10 +313,10 @@ index 0000000000000000000000000000000000000000..5a150624c95f8ff4f2d2cfb8bc2ff070
 +  }
 +}
 diff --git a/android/src/main/java/com/doublesymmetry/trackplayer/models/EmitEventType.kt b/android/src/main/java/com/doublesymmetry/trackplayer/models/EmitEventType.kt
-index 8a665af4941a1b5c71d66b4a2b6fb7e361da102d..360f8a82db218515f72111ddb83554e7ea8a151b 100644
+index 05faf1286b7eebe46fef3cfbd3a736ad9e7a1b1d..ff783ac892e31fe87ad2e732f0fd248f74334b56 100644
 --- a/android/src/main/java/com/doublesymmetry/trackplayer/models/EmitEventType.kt
 +++ b/android/src/main/java/com/doublesymmetry/trackplayer/models/EmitEventType.kt
-@@ -21,6 +21,8 @@ enum class EmitEventType(val value: String) {
+@@ -22,6 +22,8 @@ enum class EmitEventType(val value: String) {
    REMOTE_SEEK("event.remote-seek"),
    REMOTE_SKIP_FORWARD("event.remote-skip-forward"),
    REMOTE_SKIP_BACKWARD("event.remote-skip-backward"),
@@ -545,12 +324,12 @@ index 8a665af4941a1b5c71d66b4a2b6fb7e361da102d..360f8a82db218515f72111ddb83554e7
 +  REMOTE_HIGHLIGHT("event.remote-highlight"),
    PLAYBACK_PROGRESS_UPDATED("event.playback-progress-updated"),
    SLEEP_TIMER_TRIGGERED("event.sleep-timer-triggered"),
- }
+   BROWSE_REFRESH_REQUESTED("event.browse-refresh-requested"),
 diff --git a/android/src/main/java/com/doublesymmetry/trackplayer/models/RemoteControlEvent.kt b/android/src/main/java/com/doublesymmetry/trackplayer/models/RemoteControlEvent.kt
-index 32fdcee811021b66de9adaa91f3c09c6a33b24de..17531b913c3f96f2299318c575488ebd08074e33 100644
+index 4c12c359adfcc07312cbb10b1505c06797cec2b1..85cbc7135d9960a04a6edc613797dcaa8d0d3ef3 100644
 --- a/android/src/main/java/com/doublesymmetry/trackplayer/models/RemoteControlEvent.kt
 +++ b/android/src/main/java/com/doublesymmetry/trackplayer/models/RemoteControlEvent.kt
-@@ -56,3 +56,9 @@ data class RemoteSkipBackwardEvent(
+@@ -67,3 +67,9 @@ data class RemoteSkipBackwardEvent(
      "interval" to interval
    )
  }
@@ -561,10 +340,10 @@ index 32fdcee811021b66de9adaa91f3c09c6a33b24de..17531b913c3f96f2299318c575488ebd
 +  override fun pairs(): Array<Pair<String, Any>> = arrayOf()
 +}
 diff --git a/ios/TrackPlayer.swift b/ios/TrackPlayer.swift
-index 966277d08a4d5adc3ae7a3dddfc63426071ed1e8..cc54f134610f65d78a24598cf58383e6417ff90e 100644
+index 61a7d64d4b1ad917633857a6bf0f0dc802f63fcf..3fcc426b3dbfe851cb24455cf0f4b2709a030d78 100644
 --- a/ios/TrackPlayer.swift
 +++ b/ios/TrackPlayer.swift
-@@ -128,6 +128,11 @@ class TrackPlayer: RCTEventEmitter {
+@@ -193,6 +193,11 @@ class TrackPlayer: RCTEventEmitter {
      player.stop()
    }
  
@@ -577,40 +356,40 @@ index 966277d08a4d5adc3ae7a3dddfc63426071ed1e8..cc54f134610f65d78a24598cf58383e6
    func seekTo(position: Double) {
      player.seek(to: position)
 diff --git a/ios/TrackPlayerBridge.mm b/ios/TrackPlayerBridge.mm
-index ed09556eb961649a9304dc61b03107dc76e5f573..931f346ed8f8338d1a1b27f9e0f579d7044b3fe7 100644
+index 36044f1803a90a628a3d0d5c4b609f794d289b3d..1002b29b44d7270e3827ec801de3d7afb02ea816 100644
 --- a/ios/TrackPlayerBridge.mm
 +++ b/ios/TrackPlayerBridge.mm
-@@ -23,6 +23,8 @@ RCT_EXTERN_METHOD(play);
+@@ -23,6 +23,8 @@ RCT_EXTERN_METHOD(completeHeadlessTask:(NSString *)token);
+ RCT_EXTERN_METHOD(play);
  RCT_EXTERN_METHOD(pause);
  RCT_EXTERN_METHOD(stop);
- RCT_EXTERN_METHOD(seekTo:(double)position);
 +// PATCHED (Open Citadel): the notification's Highlight state. Android only; a no-op here.
 +RCT_EXTERN_METHOD(setHighlighted:(BOOL)highlighted);
+ RCT_EXTERN_METHOD(seekTo:(double)position);
+ RCT_EXTERN_METHOD(seekToLiveEdge);
  RCT_EXTERN_METHOD(seekBy:(double)offset);
- RCT_EXTERN_METHOD(skipToNext);
- RCT_EXTERN_METHOD(skipToPrevious);
 diff --git a/ios/player/AudioPlayer.swift b/ios/player/AudioPlayer.swift
-index 61d685c1ea2d6f99c744db75389429bf3dbc7424..6c31ae8395588a95a21c4af45b0a52b9b7f60920 100644
+index 626e4a4a85347d894326965b6081c46ba7b1cd6e..3bc9f705a9b58914c6b300131e17ff89b2e274e8 100644
 --- a/ios/player/AudioPlayer.swift
 +++ b/ios/player/AudioPlayer.swift
-@@ -44,6 +44,55 @@ class AudioPlayer {
+@@ -57,6 +57,55 @@ class AudioPlayer {
      }
    }
  
 +  // PATCHED (Open Citadel): one item following another is not a pause.
 +  //
-+  // There is no gapless queue here: when an item ends, or is skipped, with
-+  // more of the queue to come, the next one is loaded and played, and the
-+  // player drops through paused and loading on the way, so JS was told
-+  // playing, not playing, playing at every boundary. Android's Media3 queue
-+  // carries straight on and says nothing. A book read aloud is one item a
-+  // sentence, so on iOS every sentence blinked the play control, stepped the
-+  // artwork back and in again, stopped the clock, and read to the app as the
-+  // listener pausing. While a continuation is in flight the reported state is
-+  // held at .playing. Everything that is not a continuation still reports
-+  // itself: a failure, the end of the queue, a pause asked for, and a
-+  // continuation that never sounds, which the watchdog gives up on and
-+  // replaces with whatever the engine last said.
++  // There is no gapless queue here: when an item ends, or is skipped while
++  // playing, the next one is loaded and played, and the player drops through
++  // paused and loading on the way, so JS was told playing, not playing,
++  // playing at every boundary. Android's Media3 queue carries straight on and
++  // says nothing. A book read aloud is one item a sentence, so on iOS every
++  // sentence blinked the play control, stepped the artwork back and in again,
++  // stopped the clock, and read to the app as the listener pausing. While a
++  // continuation is in flight the reported state is held at .playing.
++  // Everything that is not a continuation still reports itself: a failure,
++  // the end of the queue, a pause asked for, and a continuation that never
++  // sounds, which the watchdog gives up on and replaces with whatever the
++  // engine last said.
 +  private var continuing = false
 +  private var continuingWatchdog: DispatchWorkItem?
 +  private var lastEngineState: EnginePlaybackState = .paused
@@ -647,21 +426,31 @@ index 61d685c1ea2d6f99c744db75389429bf3dbc7424..6c31ae8395588a95a21c4af45b0a52b9
 +  }
 +
    var repeatMode: RepeatMode = .off
- 
-   var shuffleEnabled: Bool {
-@@ -119,6 +168,8 @@ class AudioPlayer {
+   var liveResumeBehavior: LiveResumeBehavior = .position
+   private var playWhenReady = false
+@@ -123,7 +172,8 @@ class AudioPlayer {
+     setupEngineCallbacks()
+     nowPlaying.playbackSource = { [weak self] in
+       guard let self else { return (0, 0, 0) }
+-      return (self.duration, self.currentTime, self.state == .playing ? Double(self.rate) : 0.0)
++      let clock = self.shownClock
++      return (clock.duration, clock.elapsed, self.state == .playing ? Double(self.rate) : 0.0)
      }
+   }
+ 
+@@ -149,6 +199,8 @@ class AudioPlayer {
      engine.onItemFailed = { [weak self] code, message in
        self?.onPlaybackError?(code, message)
+       self?.playWhenReady = false
 +      // PATCHED (Open Citadel): whatever was continuing has failed instead.
 +      self?.endContinuation()
        self?.state = .failed
      }
      engine.onItemPlayedToEnd = { [weak self] in
-@@ -143,12 +194,20 @@ class AudioPlayer {
-   }
+@@ -194,6 +246,13 @@ class AudioPlayer {
  
    func pause() {
+     playWhenReady = false
 +    // PATCHED (Open Citadel): a pause asked for during a continuation raises
 +    // no change in the engine, which is already paused between the two items,
 +    // so nothing else would ever report it.
@@ -672,47 +461,64 @@ index 61d685c1ea2d6f99c744db75389429bf3dbc7424..6c31ae8395588a95a21c4af45b0a52b9
      engine.pause()
    }
  
-   func stop() {
+@@ -202,6 +261,7 @@ class AudioPlayer {
+     playWhenReady = false
      engine.pause()
      engine.reset()
 +    endContinuation()
      state = .idle
      clearNowPlayingInfo()
      deactivateAudioSession()
-@@ -285,6 +344,7 @@ class AudioPlayer {
-     let hadCurrentItem = queue.current != nil
+@@ -349,6 +409,7 @@ class AudioPlayer {
+         itemGeneration += 1
+         playWhenReady = false
+         engine.reset()
++        endContinuation()
+         state = .idle
+         clearNowPlayingInfo()
+         onCurrentItemChanged?(nil, queue.currentIndex, .playlistChanged)
+@@ -389,6 +450,7 @@ class AudioPlayer {
+     let hadItems = !queue.items.isEmpty
      queue.clear()
      engine.reset()
 +    endContinuation()
      state = .idle
      clearNowPlayingInfo()
      deactivateAudioSession()
-@@ -321,6 +381,7 @@ class AudioPlayer {
-   private func loadCurrentItem() {
+@@ -457,6 +519,7 @@ class AudioPlayer {
      guard let item = queue.current else {
+       playWhenReady = false
        engine.reset()
 +      endContinuation()
        state = .idle
        clearNowPlayingInfo()
        deactivateAudioSession()
-@@ -347,7 +408,15 @@ class AudioPlayer {
+@@ -472,6 +535,7 @@ class AudioPlayer {
+     guard let itemUrl = url else {
+       playWhenReady = false
+       onPlaybackError?("source", "Invalid URL: \(item.sourceUrl)")
++      endContinuation()
+       state = .failed
+       return
+     }
+@@ -486,7 +550,15 @@ class AudioPlayer {
        genre: nil
      )
      engine.load(url: itemUrl, headers: item.headers, isLive: item.isLive)
 -    state = .loading
-+    // PATCHED (Open Citadel): an item loaded while the player is playing is
-+    // the next one of a continuation, and every caller that loads one while
-+    // playing plays it straight away, so the state is held rather than
-+    // dropped to .loading and raised again a moment later.
-+    if state == .playing || continuing {
++    // PATCHED (Open Citadel): an item loaded to be played while the player is
++    // playing is the next one of a continuation, so the state is held rather
++    // than dropped to .loading and raised again a moment later.
++    if autoplay && (state == .playing || continuing) {
 +      beginContinuation()
 +    } else {
++      endContinuation()
 +      state = .loading
 +    }
-     updateNowPlayingMetadata(for: item)
-     onCurrentItemChanged?(item, queue.currentIndex)
+     resetNowPlaying(for: item)
+     onCurrentItemChanged?(item, queue.currentIndex, reason)
      triggerAutoPreloadIfNeeded()
-@@ -388,20 +457,35 @@ class AudioPlayer {
+@@ -528,20 +600,35 @@ class AudioPlayer {
    // MARK: - State Handling
  
    private func handlePlaybackStateChange(_ status: EnginePlaybackState) {
@@ -749,128 +555,140 @@ index 61d685c1ea2d6f99c744db75389429bf3dbc7424..6c31ae8395588a95a21c4af45b0a52b9
        state = .playing
      }
    }
-@@ -482,8 +566,19 @@ class AudioPlayer {
-   private func updateNowPlayingPlaybackInfo() {
-     #if canImport(UIKit)
-     guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
--    info[MPMediaItemPropertyPlaybackDuration] = duration
--    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
-+    // PATCHED (Open Citadel): a book plays a sentence an item, and the lock
-+    // screen shows its chapter's clock instead, from the item's extras
-+    // (`chapterStart`, `chapterLength`, seconds). Anything else keeps its own.
+@@ -634,10 +721,25 @@ class AudioPlayer {
+     #endif
+   }
+ 
++  /// PATCHED (Open Citadel): what the lock screen's clock shows. A book plays
++  /// a sentence an item, and it shows the chapter's clock instead, from the
++  /// item's extras (`chapterStart`, `chapterLength`, seconds). Anything else
++  /// keeps its own.
++  private var shownClock: (duration: Double, elapsed: Double) {
 +    if let media = currentItem as? MediaItem,
 +       let start = (media.extras?["chapterStart"] as? NSNumber)?.doubleValue,
 +       let length = (media.extras?["chapterLength"] as? NSNumber)?.doubleValue,
 +       length > 0 {
-+      info[MPMediaItemPropertyPlaybackDuration] = length
-+      info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = start + currentTime
-+    } else {
-+      info[MPMediaItemPropertyPlaybackDuration] = duration
-+      info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = currentTime
++      return (length, start + currentTime)
 +    }
-     info[MPNowPlayingInfoPropertyPlaybackRate] = state == .playing ? Double(rate) : 0.0
-     MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-     #endif
++    return (duration, currentTime)
++  }
++
+   private func updateNowPlayingPlaybackInfo() {
++    let clock = shownClock
+     nowPlaying.updatePlayback(
+-      duration: duration,
+-      elapsed: currentTime,
++      duration: clock.duration,
++      elapsed: clock.elapsed,
+       rate: state == .playing ? Double(rate) : 0.0
+     )
+   }
 diff --git a/lib/commonjs/audio.js b/lib/commonjs/audio.js
-index d8ef9113d344e246865ddf03025f5dd6bde45547..c869af1ec014ef6991474693425090b82f78bda9 100644
+index 3089485a32858f3a260dcce26a0845aed1dca48f..bc8ab7dda88296446d067f030e34b4e8573f1fdc 100644
 --- a/lib/commonjs/audio.js
 +++ b/lib/commonjs/audio.js
-@@ -35,6 +35,7 @@ exports.replaceMediaItem = replaceMediaItem;
+@@ -43,6 +43,7 @@ exports.replaceMediaItem = replaceMediaItem;
  exports.retry = retry;
  exports.seekBy = seekBy;
  exports.seekTo = seekTo;
 +exports.setHighlighted = setHighlighted;
+ exports.seekToLiveEdge = seekToLiveEdge;
  exports.setBrowseTree = setBrowseTree;
  exports.setCommands = setCommands;
- exports.setMediaItem = setMediaItem;
-@@ -242,6 +243,11 @@ function stop() {
+@@ -397,6 +398,12 @@ function stop() {
+   _trackPlayerModule.TrackPlayer.stop();
  }
  
- /** Seek to a position in seconds. */
 +/** PATCHED (Open Citadel): see src/audio.ts. */
 +function setHighlighted(highlighted) {
 +  if (_reactNative.Platform.OS !== 'android') return;
 +  _trackPlayerModule.TrackPlayer.setHighlighted(highlighted);
 +}
++
+ /** Seek to a position in seconds. */
  function seekTo(position) {
    _trackPlayerModule.TrackPlayer.seekTo(position);
- }
 diff --git a/lib/commonjs/events/index.js b/lib/commonjs/events/index.js
-index 4ea7cfe169d07395a366e7c8ebd2ee51dee1cb4a..b0860f3be8a21d3229e336001289e70ee0b62021 100644
+index 09ed3363aa21a9495b043365d45f0249fe503a41..8c7ebbaffc9833a5ae6561fa403d433a2977b4b4 100644
 --- a/lib/commonjs/events/index.js
 +++ b/lib/commonjs/events/index.js
-@@ -148,6 +148,7 @@ let Event = exports.Event = /*#__PURE__*/function (Event) {
-   Event["RemoteSeek"] = "event.remote-seek";
+@@ -168,6 +168,7 @@ let Event = exports.Event = /*#__PURE__*/function (Event) {
    Event["RemoteSkipForward"] = "event.remote-skip-forward";
+   /** @deprecated Use registerRemoteHandlers. Removed in 6.0. */
    Event["RemoteSkipBackward"] = "event.remote-skip-backward";
 +  Event["RemoteHighlight"] = "event.remote-highlight";
    Event["SleepTimerTriggered"] = "event.sleep-timer-triggered";
-   return Event;
- }({});
+   /**
+    * Emitted when a car browser asks for the library root: the first eligible
 diff --git a/lib/module/audio.js b/lib/module/audio.js
-index cbda655fb1de3d2ff87445adc3f977124350e086..afe20346b304555fc1e676cfbbfaa019dadd69ef 100644
+index 1ab8c9a5da9479963042097df69537d17cf79737..780100535264dbc72e3cc8adecd5443f6a082839 100644
 --- a/lib/module/audio.js
 +++ b/lib/module/audio.js
-@@ -190,6 +190,11 @@ export function stop() {
+@@ -337,6 +337,12 @@ export function stop() {
+   TrackPlayer.stop();
  }
  
- /** Seek to a position in seconds. */
 +/** PATCHED (Open Citadel): see src/audio.ts. */
 +export function setHighlighted(highlighted) {
 +  if (Platform.OS !== 'android') return;
 +  TrackPlayer.setHighlighted(highlighted);
 +}
++
+ /** Seek to a position in seconds. */
  export function seekTo(position) {
    TrackPlayer.seekTo(position);
- }
 diff --git a/lib/module/events/index.js b/lib/module/events/index.js
-index b6867b870f36c689bdd7165048dcffa19e23e76f..0efa1df9022c587f573e6bcd5a45bc20f7b42242 100644
+index 7c8846df5ac2bbcc5f005e73a4f4ae43493aa81f..d1149b300b98650f18e1636492a2a3d62ac3cf66 100644
 --- a/lib/module/events/index.js
 +++ b/lib/module/events/index.js
-@@ -22,6 +22,7 @@ export let Event = /*#__PURE__*/function (Event) {
-   Event["RemoteSeek"] = "event.remote-seek";
+@@ -30,6 +30,7 @@ export let Event = /*#__PURE__*/function (Event) {
    Event["RemoteSkipForward"] = "event.remote-skip-forward";
+   /** @deprecated Use registerRemoteHandlers. Removed in 6.0. */
    Event["RemoteSkipBackward"] = "event.remote-skip-backward";
 +  Event["RemoteHighlight"] = "event.remote-highlight";
    Event["SleepTimerTriggered"] = "event.sleep-timer-triggered";
-   return Event;
- }({});
+   /**
+    * Emitted when a car browser asks for the library root: the first eligible
 diff --git a/lib/typescript/src/NativeTrackPlayer.d.ts b/lib/typescript/src/NativeTrackPlayer.d.ts
-index e0f4a598eb22bb01f9b7d2ad652e100784d522cb..929510c7be24debc00ab5771e092adfa0d363ecb 100644
+index e713da6a3046dc0c7703fe739df0e753b2bc183f..14f9cc3669f0c0b516d0800004ee4fc25522f756 100644
 --- a/lib/typescript/src/NativeTrackPlayer.d.ts
 +++ b/lib/typescript/src/NativeTrackPlayer.d.ts
-@@ -10,6 +10,7 @@ export interface Spec extends TurboModule {
+@@ -14,6 +14,7 @@ export interface Spec extends TurboModule {
+     play(): void;
      pause(): void;
      stop(): void;
-     seekTo(position: number): void;
 +    setHighlighted(highlighted: boolean): void;
+     seekTo(position: number): void;
+     seekToLiveEdge(): void;
      seekBy(offset: number): void;
-     skipToNext(): void;
-     skipToPrevious(): void;
 diff --git a/lib/typescript/src/audio.d.ts b/lib/typescript/src/audio.d.ts
-index 6cb3306b6dd69e98151b47de814804b163ea8295..f2f55279b1859fc0926808eb6d07119cb0c481d8 100644
+index ef35cefaf7f79d53d91530b0f3250195d613641c..01b529c25934b59304d60c281a143624b2a51ca2 100644
 --- a/lib/typescript/src/audio.d.ts
 +++ b/lib/typescript/src/audio.d.ts
-@@ -46,6 +46,7 @@ export declare function pause(): void;
- /** Stop playback and reset position. Queue is preserved. */
+@@ -99,6 +99,8 @@ export declare function pause(): void;
  export declare function stop(): void;
  /** Seek to a position in seconds. */
-+export declare function setHighlighted(highlighted: boolean): void;
  export declare function seekTo(position: number): void;
- /** Seek by a relative offset in seconds (negative = rewind). */
- export declare function seekBy(offset: number): void;
++/** PATCHED (Open Citadel): see src/audio.ts. */
++export declare function setHighlighted(highlighted: boolean): void;
+ /**
+  * Move the current isLive item to now without changing play/pause intention.
+  * @since 5.7.0
 diff --git a/lib/typescript/src/events/RemoteControl.d.ts b/lib/typescript/src/events/RemoteControl.d.ts
-index 1f399a7b1418fa56e9be95d46fd30dcb835a691b..3b254e97a18f64906dd2c63412e1b03245c72794 100644
+index fc1433d387d495745d7bf5930e0b297b6af7742d..f44d401e8281b6fe162e5497fe2735ab5bb190c7 100644
 --- a/lib/typescript/src/events/RemoteControl.d.ts
 +++ b/lib/typescript/src/events/RemoteControl.d.ts
-@@ -22,3 +22,5 @@ export interface RemoteSkipBackwardEvent {
+@@ -29,4 +29,7 @@ export interface RemoteSkipForwardEvent {
+ export interface RemoteSkipBackwardEvent {
      interval: number;
  }
- //# sourceMappingURL=RemoteControl.d.ts.map
 +/** PATCHED (Open Citadel): the notification's Highlight button was pressed. */
-+export interface RemoteHighlightEvent {}
++export interface RemoteHighlightEvent {
++}
+ //# sourceMappingURL=RemoteControl.d.ts.map
+\ No newline at end of file
 diff --git a/lib/typescript/src/events/index.d.ts b/lib/typescript/src/events/index.d.ts
-index ee68a6d03738716de6f4b2648ebd74cf24ebe8df..a696236bd502040cc19d47f1bc201a1893df9ecc 100644
+index 3d903b93d60c702bf026cab15d67a13b9cb80dc9..a006c89b15a56458c149c886f556859d6b7f4884 100644
 --- a/lib/typescript/src/events/index.d.ts
 +++ b/lib/typescript/src/events/index.d.ts
 @@ -7,7 +7,7 @@ import type { IsPlayingChangedEvent } from './IsPlayingChanged';
@@ -882,60 +700,53 @@ index ee68a6d03738716de6f4b2648ebd74cf24ebe8df..a696236bd502040cc19d47f1bc201a18
  import type { PlaybackErrorEvent } from './PlaybackError';
  import type { PlaybackProgressUpdatedEvent } from './PlaybackProgressUpdated';
  import type { QueueChangedEvent } from './QueueChanged';
-@@ -29,6 +29,7 @@ export declare enum Event {
-     RemoteSeek = "event.remote-seek",
+@@ -38,6 +38,7 @@ export declare enum Event {
      RemoteSkipForward = "event.remote-skip-forward",
+     /** @deprecated Use registerRemoteHandlers. Removed in 6.0. */
      RemoteSkipBackward = "event.remote-skip-backward",
 +    RemoteHighlight = "event.remote-highlight",
-     SleepTimerTriggered = "event.sleep-timer-triggered"
- }
- export type EventPayloadByEvent = {
-@@ -48,6 +49,7 @@ export type EventPayloadByEvent = {
+     SleepTimerTriggered = "event.sleep-timer-triggered",
+     /**
+      * Emitted when a car browser asks for the library root: the first eligible
+@@ -82,6 +83,7 @@ export type EventPayloadByEvent = {
      [Event.RemoteSeek]: RemoteSeekEvent;
      [Event.RemoteSkipForward]: RemoteSkipForwardEvent;
      [Event.RemoteSkipBackward]: RemoteSkipBackwardEvent;
 +    [Event.RemoteHighlight]: RemoteHighlightEvent;
      [Event.SleepTimerTriggered]: SleepTimerTriggeredEvent;
+     [Event.BrowseRefreshRequested]: BrowseRefreshRequestedEvent;
  };
- type Simplify<T> = {
 diff --git a/lib/typescript/src/interfaces/MediaItem.d.ts b/lib/typescript/src/interfaces/MediaItem.d.ts
-index 3689842ac4d0b39eaf347e4bace291d33f049379..cf089c2121835d7f5892951e8aaa14a6c7132597 100644
+index 3689842ac4d0b39eaf347e4bace291d33f049379..f3574d3b6bf933ad6e4299cfe6d4ddce9b7e2730 100644
 --- a/lib/typescript/src/interfaces/MediaItem.d.ts
 +++ b/lib/typescript/src/interfaces/MediaItem.d.ts
-@@ -45,6 +45,15 @@ export interface MediaItem {
+@@ -45,6 +45,8 @@ export interface MediaItem {
       * Duration in seconds (optional hint for UI).
       */
      duration?: number;
-+    /**
-+     * PATCHED (Open Citadel): where to start this item, in seconds, when it is
-+     * the start item of `setMediaItems`. Android only. A `seekTo` sent right
-+     * after `setMediaItems` travels as a custom session command, which is not
-+     * ordered with the queue change, and was being applied before it: the load
-+     * then reset the position to 0 and a resumed episode started over. Passing
-+     * the position with the load is media3's own way to start part-way.
-+     */
++    /** PATCHED (Open Citadel): see src/interfaces/MediaItem.ts. */
 +    startPosition?: number;
      /**
       * Whether this is a live stream.
       *
 diff --git a/src/NativeTrackPlayer.ts b/src/NativeTrackPlayer.ts
-index 8f955c47fe05ec10e2edb5c8c7e8b366c41ec648..73527d346069696cd9c16f9761c0e3d409732f86 100644
+index 3411f727f41f62f927508b6ef6c50d67057c4497..d4cfa0cf152bab4f9f87f3bd4cd92fec11adfaa2 100644
 --- a/src/NativeTrackPlayer.ts
 +++ b/src/NativeTrackPlayer.ts
-@@ -16,6 +16,8 @@ export interface Spec extends TurboModule {
+@@ -27,6 +27,8 @@ export interface Spec extends TurboModule {
+   play(): void;
    pause(): void;
    stop(): void;
-   seekTo(position: number): void;
 +  /** PATCHED (Open Citadel): whether the sentence being heard is highlighted, for the notification's Highlight button. */
 +  setHighlighted(highlighted: boolean): void;
+   seekTo(position: number): void;
+   seekToLiveEdge(): void;
    seekBy(offset: number): void;
-   skipToNext(): void;
-   skipToPrevious(): void;
 diff --git a/src/audio.ts b/src/audio.ts
-index 5ca71f79a5c9f3ba0dc0484e3895d63faa2b6cbe..e172ba16750e1a43885cc32f40cf4d9ba6629598 100644
+index 8eec4fc4381e2ee1a03bc8754b3d3494253e7ef6..e4b48f3eae944f7cac53286e0f0dadf107172c28 100644
 --- a/src/audio.ts
 +++ b/src/audio.ts
-@@ -240,6 +240,16 @@ export function stop(): void {
+@@ -430,6 +430,16 @@ export function stop(): void {
    TrackPlayer.stop();
  }
  
@@ -953,10 +764,10 @@ index 5ca71f79a5c9f3ba0dc0484e3895d63faa2b6cbe..e172ba16750e1a43885cc32f40cf4d9b
  export function seekTo(position: number): void {
    TrackPlayer.seekTo(position);
 diff --git a/src/events/RemoteControl.ts b/src/events/RemoteControl.ts
-index 1892ebdfe22fd431c17f15eacb5c1554d6cf12f8..170cc458716aac5af0fe3385a5c681b61b3da53e 100644
+index 4b7b3dd63c924d8f2a0d38a5618789cf92c27085..fa8a8d84fa4fb8d46af73c37a52b08f0031809bb 100644
 --- a/src/events/RemoteControl.ts
 +++ b/src/events/RemoteControl.ts
-@@ -24,3 +24,6 @@ export interface RemoteSkipForwardEvent {
+@@ -32,3 +32,6 @@ export interface RemoteSkipForwardEvent {
  export interface RemoteSkipBackwardEvent {
    interval: number; // seconds
  }
@@ -964,7 +775,7 @@ index 1892ebdfe22fd431c17f15eacb5c1554d6cf12f8..170cc458716aac5af0fe3385a5c681b6
 +/** PATCHED (Open Citadel): the notification's Highlight button was pressed. */
 +export interface RemoteHighlightEvent {}
 diff --git a/src/events/index.ts b/src/events/index.ts
-index 2766dbb596c2bd9ddd79adf507dabb8c1e7d3b3c..409823e109383e9d18cfb14a2f0e5497c7d5b6ff 100644
+index 174c23783c4823de66d3c661197141fc2f625db9..1bb4f17e10ea91342b61f10f362c9e816b60d118 100644
 --- a/src/events/index.ts
 +++ b/src/events/index.ts
 @@ -17,6 +17,7 @@ import type {
@@ -975,23 +786,23 @@ index 2766dbb596c2bd9ddd79adf507dabb8c1e7d3b3c..409823e109383e9d18cfb14a2f0e5497
  } from './RemoteControl';
  import type { PlaybackErrorEvent } from './PlaybackError';
  import type { PlaybackProgressUpdatedEvent } from './PlaybackProgressUpdated';
-@@ -40,6 +41,8 @@ export enum Event {
-   RemoteSeek = 'event.remote-seek',
+@@ -49,6 +50,8 @@ export enum Event {
    RemoteSkipForward = 'event.remote-skip-forward',
+   /** @deprecated Use registerRemoteHandlers. Removed in 6.0. */
    RemoteSkipBackward = 'event.remote-skip-backward',
 +  /** PATCHED (Open Citadel): the notification's Highlight button, for a book. Android only. */
 +  RemoteHighlight = 'event.remote-highlight',
    SleepTimerTriggered = 'event.sleep-timer-triggered',
- }
- 
-@@ -60,6 +63,7 @@ export type EventPayloadByEvent = {
+   /**
+    * Emitted when a car browser asks for the library root: the first eligible
+@@ -94,6 +97,7 @@ export type EventPayloadByEvent = {
    [Event.RemoteSeek]: RemoteSeekEvent;
    [Event.RemoteSkipForward]: RemoteSkipForwardEvent;
    [Event.RemoteSkipBackward]: RemoteSkipBackwardEvent;
 +  [Event.RemoteHighlight]: RemoteHighlightEvent;
    [Event.SleepTimerTriggered]: SleepTimerTriggeredEvent;
+   [Event.BrowseRefreshRequested]: BrowseRefreshRequestedEvent;
  };
- 
 diff --git a/src/interfaces/MediaItem.ts b/src/interfaces/MediaItem.ts
 index 8d912aea555d5b15e864c5b76b245cc2e42083d4..1ab5a94957c234d9fb61cab783f23e5806d8de22 100644
 --- a/src/interfaces/MediaItem.ts

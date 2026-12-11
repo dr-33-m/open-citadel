@@ -56,21 +56,18 @@ index 9a920b1b2fb56477b908913359b47706ceefa9f9..c95566d9068a45f1aed1f4b1e46dc673
      // Pre-parse the voice matrices into memory
      const parsedVoices = {};
 diff --git a/lib/module/fetcher/fetcher.js b/lib/module/fetcher/fetcher.js
-index 8699b4188a6355e2cbc378514217b48c6bd83177..9f5ab60015ead2223a3dda251e3bfa1d0e0c0fbe 100644
+index 569dc0cdc3683d9ec7f7e83744a848ef2ac2c9c4..cee4a5ad8847486b6ea5b486f7fbd61e79f80e21 100644
 --- a/lib/module/fetcher/fetcher.js
 +++ b/lib/module/fetcher/fetcher.js
-@@ -303,7 +303,7 @@ async function downloadUrlViaAndroidDownloadManager(url, dest, cb) {
-   // like a file that is complete at every sample.
-   const absoluteBytes = reassemble32BitCounter();
-   task.progress({
--    count: 100
-+    interval: 250
-   }, (received, total) => {
-     const tot = Number(total);
-     cb.onBytes?.(absoluteBytes(Number(received)), tot > 0 ? tot : 0);
-@@ -543,7 +543,7 @@ async function downloadUrlViaIosStream(url, dest, cb, canResume = true) {
-   // per 250 ms, so this only means a large file advances in ~1% steps instead
-   // of the 5% ones that made a multi-GB download look stalled between jumps.
+@@ -454,11 +454,10 @@ async function downloadUrlViaStream(url, dest, cb, canResume = true) {
+     });
+   }
+ 
+-  // blob-util floors the rate at one event per 250 ms regardless, so this only
+-  // means a large file advances in ~1% steps instead of the 5% ones that made a
+-  // multi-GB download look stalled between jumps.
++  // Open Citadel patch: report by time, not by a count of events. Capped at 100
++  // events, a multi-GB download looked stalled between 1% jumps.
    task.progress({
 -    count: 100
 +    interval: 250
@@ -147,23 +144,19 @@ index a61f1a5691cb86377af009a7d77dae5bf0d9ffa0..3da94992182e6a069c419d24f36ba205
      // Pre-parse the voice matrices into memory
      const parsedVoices = {} as Record<K, Float32Array>;
 diff --git a/src/fetcher/fetcher.ts b/src/fetcher/fetcher.ts
-index 1ae112716dc32674109099bf74959ccca506ed21..5e6a7211d2c2e148f82055e069d48d203eb56dfe 100644
+index dc0985c0a69a8b3b6d29db6a683d27dd37f54f29..e78495d2768d2ee4592473702b68eaeaf9d52dc7 100644
 --- a/src/fetcher/fetcher.ts
 +++ b/src/fetcher/fetcher.ts
-@@ -380,7 +380,7 @@ async function downloadUrlViaAndroidDownloadManager(
-   // as 0 rather than echoing the received count, which would otherwise look
-   // like a file that is complete at every sample.
-   const absoluteBytes = reassemble32BitCounter();
+@@ -547,10 +547,9 @@ async function downloadUrlViaStream(
+     });
+   }
+ 
+-  // blob-util floors the rate at one event per 250 ms regardless, so this only
+-  // means a large file advances in ~1% steps instead of the 5% ones that made a
+-  // multi-GB download look stalled between jumps.
 -  task.progress({ count: 100 }, (received, total) => {
-+  task.progress({ interval: 250 }, (received, total) => {
-     const tot = Number(total);
-     cb.onBytes?.(absoluteBytes(Number(received)), tot > 0 ? tot : 0);
-   });
-@@ -641,7 +641,7 @@ async function downloadUrlViaIosStream(
-   // Same granularity as Android. blob-util still floors the rate at one event
-   // per 250 ms, so this only means a large file advances in ~1% steps instead
-   // of the 5% ones that made a multi-GB download look stalled between jumps.
--  task.progress({ count: 100 }, (received, total) => {
++  // Open Citadel patch: report by time, not by a count of events. Capped at 100
++  // events, a multi-GB download looked stalled between 1% jumps.
 +  task.progress({ interval: 250 }, (received, total) => {
      const recv = Number(received);
      const tot = Number(total);

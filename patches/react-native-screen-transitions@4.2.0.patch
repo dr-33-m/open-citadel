@@ -1,0 +1,112 @@
+diff --git a/src/hooks/reanimated/use-shared-value-ref.ts b/src/hooks/reanimated/use-shared-value-ref.ts
+index 3f7494aa082e202e7bbd5ce72375d3963271a73e..67b8654667cedacd849e0bdbbc8c763e822f2d9d 100644
+--- a/src/hooks/reanimated/use-shared-value-ref.ts
++++ b/src/hooks/reanimated/use-shared-value-ref.ts
+@@ -1,16 +1,37 @@
+ import { useCallback, useRef } from "react";
+ import { type SharedValue, useAnimatedReaction } from "react-native-reanimated";
+-import { runOnUISync, scheduleOnRN } from "react-native-worklets";
+-import { IS_WEB } from "../../constants";
++import { scheduleOnRN } from "react-native-worklets";
+ 
++/**
++ * LOCAL FIX (Open Citadel): seeds from `getSync()` instead of
++ * `runOnUISync(sv => sv.get(), sharedValue)`.
++ *
++ * `ActivityScreen` calls this on the first render of every screen, so every
++ * push and pop went through that blocking round trip while the UI thread was
++ * busiest, mounting the incoming screen. It produced a hard native abort on
++ * `mqt_v_js`, 11 of them on one device in three days:
++ *
++ *   worklets/SharedItems/Serializable.cpp:14 getValueUnpacker:
++ *   assertion failed (valueUnpacker.isObject() && "valueUnpacker not found")
++ *
++ * Plain `sharedValue.get()` is not a replacement: Reanimated's `value` getter
++ * does its own `runOnUISync` whenever the value is dirty, which is exactly
++ * while a transition is animating, and trips the "reading during render"
++ * check too.
++ *
++ * `getSync()` is worklets' own read of the value. It is still synchronous, but
++ * it was the path that stopped the crash. If a future version drops it, this
++ * falls back to `get()` silently, so re-check it on every Reanimated bump.
++ *
++ * The seed only has to be close: `useAnimatedReaction` below runs at once with
++ * `previous = null`, so the UI value arrives on the first tick after mount.
++ */
+ export function readInitialValue<T>(sharedValue: SharedValue<T>): T {
+-	if (IS_WEB) {
+-		return sharedValue.get();
++	const internal = sharedValue as unknown as { getSync?: () => T };
++	if (typeof internal.getSync === "function") {
++		return internal.getSync();
+ 	}
+-	return runOnUISync((sv: SharedValue<T>) => {
+-		"worklet";
+-		return sv.get();
+-	}, sharedValue);
++	return sharedValue.get();
+ }
+ 
+ /**
+diff --git a/src/navigators/blank-stack/components/activity/activity-screen.tsx b/src/navigators/blank-stack/components/activity/activity-screen.tsx
+index 788b448a9cc250b366b453f08c0574f9e0ab16a9..db3cb5986db84cfc9770aaf316954df0ae02c8ca 100644
+--- a/src/navigators/blank-stack/components/activity/activity-screen.tsx
++++ b/src/navigators/blank-stack/components/activity/activity-screen.tsx
+@@ -1,5 +1,5 @@
+ import type * as React from "react";
+-import { memo } from "react";
++import { memo, useRef } from "react";
+ import { StyleSheet, View, type ViewProps } from "react-native";
+ import { useDerivedValue } from "react-native-reanimated";
+ import {
+@@ -32,16 +32,34 @@ export const ActivityScreen = memo(function ActivityScreen({
+ 	children,
+ 	routeKey,
+ }: ActivityScreenProps) {
+-	const scene = useBlankStackStore((store) => store.scenesByKey[routeKey]);
++	// LOCAL FIX (Open Citadel): a row whose scene has left the store no longer
++	// throws. The store provider writes the new snapshot during render and
++	// notifies subscribers in a layout effect afterwards, so a row for a route
++	// that was just removed can render against it before the memoised list
++	// above drops the row. `scene.descriptor` then threw "Cannot read property
++	// 'descriptor' of undefined" and took the whole stack down to the router's
++	// error screen on a Galaxy A33. The row keeps its last scene for that one
++	// frame, and draws nothing if it never had one.
++	const storeScene = useBlankStackStore(
++		(store) => store.scenesByKey[routeKey],
++	);
++	const lastScene = useRef(storeScene);
++	if (storeScene) {
++		lastScene.current = storeScene;
++	}
++	const scene = storeScene ?? lastScene.current;
+ 	const paintDriverRouteKey = useBlankStackStore((store) =>
+ 		store.paintDriverRouteKeyByRouteKey.get(routeKey),
+ 	);
+ 
+ 	const inactiveBehavior =
+-		(scene.descriptor.options as { inactiveBehavior?: InactiveBehavior })
+-			.inactiveBehavior ?? DEFAULT_INACTIVE_BEHAVIOR;
++		(
++			scene?.descriptor.options as
++				| { inactiveBehavior?: InactiveBehavior }
++				| undefined
++		)?.inactiveBehavior ?? DEFAULT_INACTIVE_BEHAVIOR;
+ 
+-	const hasNestedState = "state" in scene.route;
++	const hasNestedState = scene ? "state" in scene.route : false;
+ 
+ 	const paintDriverProgress = useOptionalMotionStore(
+ 		paintDriverRouteKey ?? null,
+@@ -67,6 +85,11 @@ export const ActivityScreen = memo(function ActivityScreen({
+ 
+ 	const isPaintDriverSettledOnJS = useSharedValueState(isPaintDriverSettled);
+ 
++	// LOCAL FIX: after every hook, so the hook order never changes.
++	if (!scene) {
++		return null;
++	}
++
+ 	let activityViewMode: ActivityViewMode =
+ 		scene.activity === "active" ? "normal" : "inert";
+ 	let visible = scene.activity !== "inactive";

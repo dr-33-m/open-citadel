@@ -22,6 +22,9 @@ RUN apk add --no-cache ffmpeg
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY patches ./patches
+# The lockfile points at the Readium tarball here until rc.35 is on npm, and
+# the install fails without it. Delete this line along with vendor/.
+COPY vendor ./vendor
 COPY packages/samwell-shared/package.json packages/samwell-shared/package.json
 COPY server/package.json server/package.json
 
