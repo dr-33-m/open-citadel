@@ -3,10 +3,12 @@
  * parsing, the real `chat()` loop, the real joining of steps, and the real
  * NDJSON wire. For tests that put the app's `ChatClient` against it.
  */
-import { chat, chatParamsFromRequestBody, toHttpResponse, type Tool } from '@tanstack/ai';
+import { chat, chatParamsFromRequestBody, toHttpResponse, type StreamChunk, type Tool } from '@tanstack/ai';
 import { fakeText, type FakeResponseStep } from '@tanstack/ai/testing';
 import { fetchHttpStream } from '@tanstack/ai-client';
+import type { SamwellBrain } from 'samwell-shared';
 
+import { brainChunk } from '../chat/brain.js';
 import { createOneRun } from '../one-run.js';
 import { runIdentity, splitSystemMessages } from '../run-request.js';
 
@@ -24,8 +26,11 @@ export type SentRequest = {
 export function fakeCloud(
   responses: FakeResponseStep[],
   serverTools: Tool[],
-  /** Slows the model's writing, for a test that has to catch it mid-reply. */
-  { tokensPerSecond }: { tokensPerSecond?: number } = {},
+  /**
+   * `tokensPerSecond` slows the model's writing, for a test that has to catch
+   * it mid-reply. `brain` is named ahead of each finish, as the meter does.
+   */
+  { tokensPerSecond, brain }: { tokensPerSecond?: number; brain?: SamwellBrain } = {},
 ) {
   const model = fakeText({ tokensPerSecond });
   model.setResponses(responses);
@@ -50,8 +55,11 @@ export function fakeCloud(
       promptCache: 'none',
       middleware: [oneRun.middleware],
     });
-    async function* observed() {
-      yield* oneRun.join(stream);
+    async function* observed(): AsyncIterable<StreamChunk> {
+      for await (const chunk of oneRun.join(stream)) {
+        if (brain && chunk.type === 'RUN_FINISHED') yield brainChunk(brain, params.threadId, params.runId);
+        yield chunk;
+      }
       askedModel[index] = oneRun.calledModel();
     }
     return toHttpResponse(observed(), { abortController });

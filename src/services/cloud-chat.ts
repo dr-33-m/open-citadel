@@ -4,6 +4,9 @@ import {
   COMPASS_APPROVAL_REQUIRED_TOOLS,
   ONBOARDING_APPROVAL_REQUIRED_TOOLS,
   ONBOARDING_FEEDS_PROP,
+  SAMWELL_BRAIN_EVENT,
+  readSamwellBrain,
+  type SamwellBrain,
   downloadFreeBooksTool,
   explainAppTool,
   findFreeBooksTool,
@@ -426,6 +429,12 @@ export interface CloudChatTurnOptions {
    * something it had already been told.
    */
   onCredits?: (available: number) => void;
+  /**
+   * The brain that answered, which the metered route names just before it
+   * finishes. A turn that went back to him after a tool is named more than
+   * once; the last is the one that wrote the answer.
+   */
+  onBrain?: (brain: SamwellBrain) => void;
   /** Onboarding only: a tool really changed their library. See `onboardingActionNote`. */
   onOnboardingAction?: (note: string) => void;
   /**
@@ -1070,6 +1079,7 @@ export async function sendCloudChatTurn({
   onThinkingDone,
   onToolStatus,
   onCredits,
+  onBrain,
   onOnboardingAction,
   onReplyPart,
   onActivity,
@@ -1426,6 +1436,10 @@ export async function sendCloudChatTurn({
       if (chunk.type === 'CUSTOM' && chunk.name === 'samwell-credits') {
         const value = chunk.value as { available?: unknown } | undefined;
         if (typeof value?.available === 'number') onCredits?.(value.available);
+      }
+      if (chunk.type === 'CUSTOM' && chunk.name === SAMWELL_BRAIN_EVENT) {
+        const brain = readSamwellBrain(chunk.value);
+        if (brain) onBrain?.(brain);
       }
     },
     onMessagesChange: (messages) => {

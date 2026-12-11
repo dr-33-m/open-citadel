@@ -38,7 +38,8 @@ import { transcriptContent } from '@/features/chat/utils/transcript-layout';
 import { useMessageActions } from '@/hooks/use-message-actions';
 import { useHeldSheet } from '@/hooks/use-held-sheet';
 import type { ChatMessage } from '@/services/chat-sessions';
-import type { TurnActivity, TurnStep, TurnThought } from '@/utils/turn-activity';
+import type { ReplyThought } from '@/utils/reply-thought';
+import type { TurnActivity, TurnStep } from '@/utils/turn-activity';
 import type { WebSource } from 'samwell-shared';
 import { unansweredMessageIds } from '@/utils/unanswered';
 import type { PodcastCardKind } from '@/services/listening-tools/card';
@@ -107,7 +108,7 @@ export function Transcript({
   const contentStyle = React.useMemo(() => [transcriptContent, floatingClearance], [floatingClearance]);
 
   const sourcesSheet = useHeldSheet<readonly WebSource[]>(NO_SOURCES);
-  const thoughtSheet = useHeldSheet<TurnThought | null>(null);
+  const thoughtSheet = useHeldSheet<ReplyThought | null>(null);
   const tasksSheet = useHeldSheet<readonly TurnStep[]>(NO_STEPS);
   const [privacyVisible, setPrivacyVisible] = React.useState(false);
   const openPrivacy = React.useCallback(() => setPrivacyVisible(true), []);
@@ -190,7 +191,7 @@ export function Transcript({
       <SourcesSheet visible={sourcesSheet.visible} onClose={sourcesSheet.onClose} sources={sourcesSheet.value} />
       <PrivacySheet visible={privacyVisible} onClose={closePrivacy} />
       <TasksSheet visible={tasksSheet.visible} onClose={tasksSheet.onClose} steps={tasksSheet.value} />
-      <ThoughtSheet visible={thoughtSheet.visible} onClose={thoughtSheet.onClose} thought={thoughtSheet.value} />
+      <ThoughtSheet visible={thoughtSheet.visible} onClose={thoughtSheet.onClose} reply={thoughtSheet.value} />
       <MessageActions {...messageActions.popover} />
     </>
   );

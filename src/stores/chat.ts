@@ -1,5 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
 import { and, eq } from 'drizzle-orm';
+import type { SamwellBrain } from 'samwell-shared';
 import { create } from 'zustand';
 
 import { hasCloudIdentity } from '@/hooks/use-cloud-identity';
@@ -57,7 +58,7 @@ import { afterErrand, errandRunning, runErrand } from '@/services/device-llm/err
 import { markRunFinished, markRunStarted } from '@/services/device-llm/run-marker';
 import { type KnownRef, refsInToolResults, repairRefMarkers } from '@/services/ref-markers';
 import { splitThinking } from '@/utils/think-stream';
-import { settleActivity, withThought, type TurnActivity } from '@/utils/turn-activity';
+import { settleActivity, withBrain, withThought, type TurnActivity } from '@/utils/turn-activity';
 import { deviceToolResultBudget, TOOL_RESULT_TOKEN_BUDGET } from '@/services/tool-limits';
 import { useApprovalStore } from '@/stores/approval';
 import { useModelStore } from '@/stores/model';
@@ -954,6 +955,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     if (samwellMode === 'cloud') {
       let finalContent = '';
+      let brain: SamwellBrain | null = null;
       const metric = startReplyMetric('cloud', cloudModelId);
       cloudAbort = new AbortController();
       try {
@@ -1014,6 +1016,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           onCredits: (available) => {
             useSubscriptionStore.getState().applyCreditsFromTurn(available);
           },
+          onBrain: (served) => {
+            brain = served;
+          },
           onActivity: (activity) => set({ streamingActivity: activity }),
           // Carrying on is the reader's next message, in the chat it paused in.
           onPaused: (reason) =>
@@ -1044,8 +1049,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           content: finalContent,
           createdAt: now(),
           via: 'cloud',
-          // What he did and thought on the way to it, kept with what he said.
-          activity: withThought(settleActivity(get().streamingActivity), get().thinkingContent, get().thinkingSeconds),
+          // What he did and thought on the way to it, and which brain he used,
+          // kept with what he said.
+          activity: withBrain(
+            withThought(settleActivity(get().streamingActivity), get().thinkingContent, get().thinkingSeconds),
+            brain,
+          ),
         };
         db.insert(chatMessages).values(messageRow(assistantMsg)).run();
 

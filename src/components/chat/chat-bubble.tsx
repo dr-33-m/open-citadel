@@ -10,7 +10,8 @@ import { easing, fontFamily, motion } from "@/constants/theme";
 import { asColor } from "@/utils/colors";
 import { haptics } from "@/utils/haptics";
 import type { HeldMessage } from "@/hooks/use-message-actions";
-import type { TurnActivity, TurnStep, TurnThought } from "@/utils/turn-activity";
+import type { ReplyThought } from "@/utils/reply-thought";
+import type { TurnActivity, TurnStep } from "@/utils/turn-activity";
 import type { WebSource } from "samwell-shared";
 import type { PodcastCardKind } from '@/services/listening-tools/card';
 
@@ -38,7 +39,7 @@ interface ChatBubbleProps {
   /** Samwell's turns only: raises the conversation's sources sheet. */
   onOpenSources?: (sources: readonly WebSource[]) => void;
   /** Samwell's turns only: raises the conversation's thought sheet. */
-  onOpenThought?: (thought: TurnThought) => void;
+  onOpenThought?: (reply: ReplyThought) => void;
   /** Samwell's turns only: raises the conversation's tasks sheet. */
   onOpenTasks?: (steps: readonly TurnStep[]) => void;
   /** Samwell's cloud turns only: raises the conversation's privacy sheet. */

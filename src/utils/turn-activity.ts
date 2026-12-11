@@ -9,12 +9,12 @@
  * reader is shown: the steps, in order, and the web pages any search found.
  *
  * Kept with the message once the turn is over (`chat_messages.activity`), so
- * scrolling back shows what he did and where the facts came from, not only
- * what he said.
+ * scrolling back shows what he did, where the facts came from and which brain
+ * answered, not only what he said.
  *
- * Pure: types only from the outside, so it is tested on its own.
+ * Pure: nothing from outside but the shared contract, so it is tested on its own.
  */
-import type { WebSource } from 'samwell-shared';
+import { readSamwellBrain, type SamwellBrain, type WebSource } from 'samwell-shared';
 
 export type StepStatus = 'running' | 'done' | 'failed' | 'declined';
 
@@ -41,6 +41,8 @@ export interface TurnActivity {
   sources: WebSource[];
   /** Kept with the reply it led to, so every reply keeps its own, not only the last. */
   thought?: TurnThought;
+  /** The brain that answered, on a reply from the cloud. */
+  brain?: SamwellBrain;
 }
 
 export const NO_ACTIVITY: TurnActivity = { steps: [], sources: [] };
@@ -336,6 +338,10 @@ export function sameActivity(a: TurnActivity, b: TurnActivity): boolean {
   );
 }
 
+function isEmpty({ steps, sources, thought, brain }: TurnActivity): boolean {
+  return steps.length === 0 && sources.length === 0 && !thought && !brain;
+}
+
 /**
  * A turn's activity as it stands once the turn is over: null when there is
  * nothing to show, and no step left running. A step still running when the
@@ -344,7 +350,7 @@ export function sameActivity(a: TurnActivity, b: TurnActivity): boolean {
  * under a reply that is long done.
  */
 export function settleActivity(activity: TurnActivity | null | undefined): TurnActivity | null {
-  if (!activity || (activity.steps.length === 0 && activity.sources.length === 0 && !activity.thought)) return null;
+  if (!activity || isEmpty(activity)) return null;
   if (!activity.steps.some((step) => step.status === 'running')) return activity;
   return {
     ...activity,
@@ -360,6 +366,11 @@ export function withThought(activity: TurnActivity | null, text: string, seconds
   const thought = text.trim();
   if (!thought) return activity;
   return { ...(activity ?? NO_ACTIVITY), thought: { text: thought, seconds: seconds ?? null } };
+}
+
+/** The turn's activity with the brain that answered, as a reply is kept. */
+export function withBrain(activity: TurnActivity | null, brain: SamwellBrain | null): TurnActivity | null {
+  return brain ? { ...(activity ?? NO_ACTIVITY), brain } : activity;
 }
 
 /** For `chat_messages.activity`: null when there is nothing to keep. */
@@ -379,8 +390,9 @@ export function parseActivity(raw: string | null | undefined): TurnActivity | nu
       parsed.thought && typeof parsed.thought.text === 'string' && parsed.thought.text.trim()
         ? { text: parsed.thought.text, seconds: typeof parsed.thought.seconds === 'number' ? parsed.thought.seconds : null }
         : undefined;
-    if (steps.length === 0 && sources.length === 0 && !thought) return null;
-    return thought ? { steps, sources, thought } : { steps, sources };
+    const brain = readSamwellBrain(parsed.brain);
+    const activity = { steps, sources, ...(thought && { thought }), ...(brain && { brain }) };
+    return isEmpty(activity) ? null : activity;
   } catch {
     return null;
   }
