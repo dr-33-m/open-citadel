@@ -123,13 +123,12 @@ describe('Maester, low or out', () => {
 });
 
 describe('a plan holder who is not low', () => {
-  it('opens on the sizes too, and is told when the extra neurons start', () => {
+  it('opens on the sizes too, with the title and nothing said under it', () => {
     const { view, screen: s } = opening(MAESTER);
     expect(planReader(MAESTER)).toBe('holder');
     expect(view).toBe('sizes');
     expect(s.line).toBeNull();
-    expect(s.note).toBe('The extra neurons start on 10 Jan.');
-    expect(opening({ ...MAESTER, upgradeAddsNow: true }).screen.note).toBeNull();
+    expect(s.note).toBeNull();
   });
 });
 

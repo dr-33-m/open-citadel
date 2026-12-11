@@ -176,11 +176,6 @@ function sizesScreen(facts: PlanOfferFacts, selected: PlanId, price: string | nu
         // Somebody running low is told so; everyone else has the title.
         line: reader === 'low' ? lowLine(facts) : null,
         action: action(selected, 'UPGRADE TO'),
-        // Somebody running low has already been told when, in the line.
-        note:
-          reader === 'holder' && !facts.upgradeAddsNow
-            ? `The extra neurons start ${facts.until ? `on ${facts.until}` : 'at your next renewal'}.`
-            : null,
         terms: terms(price),
         dismiss: 'NOT NOW',
       };
