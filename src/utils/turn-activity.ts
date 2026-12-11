@@ -14,7 +14,7 @@
  *
  * Pure: nothing from outside but the shared contract, so it is tested on its own.
  */
-import { readSamwellBrain, type SamwellBrain, type WebSource } from 'samwell-shared';
+import { findConnectorTool, readSamwellBrain, type SamwellBrain, type WebSource } from 'samwell-shared';
 
 export type StepStatus = 'running' | 'done' | 'failed' | 'declined';
 
@@ -65,6 +65,13 @@ export interface ActivityMessage {
 
 /** How many sources are kept for a turn. Enough to check against; more is a list nobody opens. */
 const MAX_SOURCES = 10;
+
+/**
+ * `@tanstack/ai` asking what a lazy tool takes, before using it. Connector
+ * tools are lazy. It is plumbing, not something he did for the reader, so it
+ * is never a step.
+ */
+const LAZY_DISCOVERY_TOOL = '__lazy__tool__discovery__';
 
 function parseArgs(raw: string | undefined): Record<string, unknown> {
   if (!raw) return {};
@@ -201,6 +208,43 @@ const GOAL_TITLES: Record<string, [string, string]> = {
   resume_trackable: ['Picking it back up', 'Picked it back up'],
 };
 
+/**
+ * The connector tools, as [while running, once done], each naming the service.
+ * A write's first says "preparing": it also shows while he waits for the
+ * reader's yes, when nothing has been sent.
+ */
+const CONNECTOR_TITLES: Record<string, [string, string]> = {
+  buffer_get_account: ['Opening your Buffer account', 'Opened your Buffer account'],
+  buffer_list_channels: ['Looking over your Buffer channels', 'Looked over your Buffer channels'],
+  buffer_list_posts: ['Looking through your Buffer posts', 'Looked through your Buffer posts'],
+  buffer_get_post: ['Reading a Buffer post', 'Read a Buffer post'],
+  buffer_get_aggregated_post_metrics: ['Checking how your Buffer posts did', 'Checked how your Buffer posts did'],
+  buffer_list_ideas: ['Looking through your Buffer ideas', 'Looked through your Buffer ideas'],
+  buffer_create_post: ['Preparing a post for Buffer', 'Sent a post to Buffer'],
+  buffer_create_idea: ['Preparing an idea for Buffer', 'Saved an idea to Buffer'],
+  google_calendar_list_calendars: ['Looking over your Google calendars', 'Looked over your Google calendars'],
+  google_calendar_list_events: ['Checking your Google Calendar', 'Checked your Google Calendar'],
+  google_calendar_search_events: ['Searching your Google Calendar', 'Searched your Google Calendar'],
+  google_calendar_get_event: ['Reading a Google Calendar event', 'Read a Google Calendar event'],
+  google_calendar_suggest_time: ['Looking for free time in Google Calendar', 'Looked for free time in Google Calendar'],
+};
+
+/** What a write that did not happen is called: never "Sent", when nothing was. */
+const UNSENT_TITLES: Record<string, string> = {
+  buffer_create_post: 'A post for Buffer',
+  buffer_create_idea: 'An idea for Buffer',
+};
+
+/** A connector call's titles, or null if it is not one. A tool with no wording yet still names its service. */
+function connectorTitles(tool: string, status: StepStatus): [string, string] | null {
+  const found = findConnectorTool(tool);
+  if (!found) return null;
+  const { label } = found.connector;
+  const [running, done] = CONNECTOR_TITLES[tool] ?? [`Using ${label}`, `Used ${label}`];
+  const unsent = found.tool.writes && (status === 'declined' || status === 'failed');
+  return [running, unsent ? (UNSENT_TITLES[tool] ?? `A change for ${label}`) : done];
+}
+
 /** Whether a step is goal work, so the trail can draw it as such. */
 export function isGoalTool(tool: string): boolean {
   return tool in GOAL_TITLES;
@@ -304,9 +348,9 @@ export function turnActivity(messages: readonly ActivityMessage[]): TurnActivity
   for (const message of messages.slice(start)) {
     if (message.role !== 'assistant') continue;
     for (const part of message.parts) {
-      if (part.type !== 'tool-call' || !part.name) continue;
+      if (part.type !== 'tool-call' || !part.name || part.name === LAZY_DISCOVERY_TOOL) continue;
       const status = statusOf(part);
-      const [running, done] = titles(part.name, parseArgs(part.arguments));
+      const [running, done] = connectorTitles(part.name, status) ?? titles(part.name, parseArgs(part.arguments));
       steps.push({
         id: part.id ?? `${part.name}-${steps.length}`,
         tool: part.name,
