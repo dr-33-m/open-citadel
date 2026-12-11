@@ -17,6 +17,7 @@ import { clientToolDefinitionsFor, offeredClientTools, offersAny } from '../offe
 import { createReadWebPageTool } from '../web-page.js';
 import { pageKey, readablePageUrl } from '../web-page-text.js';
 import { createWebSearchTool } from '../web-search.js';
+import { loadOnDemand } from './lazy-tools.js';
 import type { SamwellMode } from './request.js';
 
 export function assembleTools({
@@ -63,9 +64,14 @@ export function assembleTools({
 
   return {
     tools:
+      // The introduction has a handful of tools and uses them all. Everywhere
+      // else the rarer ones are loaded as he needs them (`lazy-tools.ts`).
       mode === 'onboarding'
         ? onboardingClientToolDefinitions({ feeds: onboardingFeeds })
-        : [...offeredClientTools(clientToolDefinitionsFor(mode), declaredTools), ...webTools, ...connected.tools],
+        : [
+            ...loadOnDemand([...offeredClientTools(clientToolDefinitionsFor(mode), declaredTools), ...webTools]),
+            ...connected.tools,
+          ],
     /*
      * Model calls INSIDE one server-side loop. Every tool but the web ones
      * runs on the device and ends the run at its call; those TanStack runs
@@ -74,10 +80,10 @@ export function assembleTools({
      * and page reads share the count: running out mid-check leaves no answer
      * at all. What bounds a turn across requests is `tool-loop.ts`.
      *
-     * Connectors add two: one to ask what a tool takes (they are lazy), one
-     * to use it.
+     * One more to ask what a tool takes before using it, and connectors add
+     * two: asking about theirs, and using it.
      */
-    maxSteps: (vets ? 8 : 5) + (connectors.length > 0 ? 2 : 0),
+    maxSteps: (vets ? 8 : 5) + 1 + (connectors.length > 0 ? 2 : 0),
     /** The run's stream, closing any connection a connector opened. */
     closing: connected.closing,
     searchesWeb,

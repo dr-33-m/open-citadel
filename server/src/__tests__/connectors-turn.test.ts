@@ -101,13 +101,13 @@ const said = (chunks: StreamChunk[]) =>
 const errored = (chunks: StreamChunk[]) => chunks.some((c) => c.type === 'RUN_ERROR');
 
 describe('a reader without connectors', () => {
-  const connectorNames = (names: string[]) => names.filter((n) => /^(buffer|google_calendar)_|lazy/.test(n));
+  const connectorNames = (names: string[]) => names.filter((n) => /^(buffer|google_calendar)_/.test(n));
 
   it('sees no connector tools and hears nothing of them', async () => {
     const { requests, toolbox } = await turn([{ text: 'Nothing.' }]);
     expect(connectorNames(namesIn(requests[0]!))).toEqual([]);
     expect(requests[0]!.systemPrompts!.join(' ')).not.toContain('Buffer');
-    expect(toolbox.maxSteps).toBe(5);
+    expect(toolbox.maxSteps).toBe(6);
   });
 
   it('is what a switched-off connector, a guest and the introduction are too', async () => {
@@ -137,7 +137,7 @@ describe('a turn with a connector', () => {
     expect(namesIn(requests[0]!)).not.toContain('buffer_list_posts');
     expect(namesIn(requests[1]!)).toContain('buffer_list_posts');
     expect(requests[0]!.systemPrompts!.join(' ')).toContain('The user has connected Buffer');
-    expect(toolbox.maxSteps).toBe(7);
+    expect(toolbox.maxSteps).toBe(8);
 
     expect(buffer.log.calls).toEqual([{ name: 'list_posts', args: { organizationId: 'org-1' } }]);
     expect(toolResult(requests[2]!)).toContain('Two posts are scheduled.');

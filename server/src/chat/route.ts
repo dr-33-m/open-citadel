@@ -27,6 +27,7 @@ import { TOOL_LOOP_CEILING, admitRequest, turnKey } from '../tool-loop.js';
 import { admitTurn } from './admission.js';
 import { chatCompaction, estimatePromptTokens } from './context.js';
 import { disconnectSignal } from './disconnect.js';
+import { LAZY_TOOLS_CONFIG } from './lazy-tools.js';
 import { meterStream, type MeteredBilling } from './metering.js';
 import { modelRequestFor } from './model-request.js';
 import { personaPromptsFor } from './prompts.js';
@@ -148,6 +149,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
     messages: request.conversation as never,
     systemPrompts,
     tools: toolbox.tools,
+    lazyToolsConfig: LAZY_TOOLS_CONFIG,
     ...runIdentity(params),
     // A custom strategy replaces the default, so the stop on a reply cut off
     // at its length limit is named here too.
