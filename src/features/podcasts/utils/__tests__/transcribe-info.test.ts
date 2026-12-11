@@ -13,6 +13,11 @@ describe('the transcript sheet', () => {
     expect(said).toMatch(/nothing is charged/);
   });
 
+  it('names no maker: it is Samwell who makes the transcript', () => {
+    const every = [TRANSCRIBE_INFO.title, TRANSCRIBE_INFO.line ?? '', ...TRANSCRIBE_INFO.points].join(' ');
+    expect(every).not.toMatch(/ElevenLabs|Scribe/i);
+  });
+
   it('has no em dashes', () => {
     for (const text of [TRANSCRIBE_INFO.title, TRANSCRIBE_INFO.line ?? '', ...TRANSCRIBE_INFO.points]) expect(text).not.toContain('—');
   });

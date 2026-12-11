@@ -9,10 +9,10 @@ import type { InfoContent } from '@/components/info-sheet';
 export const TRANSCRIBE_INFO: InfoContent = {
   label: 'TRANSCRIPTS',
   title: 'How transcribing works',
-  line: 'ElevenLabs Scribe writes down every word, and Samwell works out who is speaking.',
+  line: 'Every word is written down, and Samwell works out who is speaking.',
   points: [
     'Every line is marked with its speaker and its time.',
-    "ElevenLabs is given the episode's address and fetches the audio from the show itself.",
+    "The audio is fetched from the show itself, using the episode's address.",
     'Ads that differ between downloads are matched to the copy you hear.',
     'The transcript stays on this phone. The server keeps no copy once it arrives.',
     'You are charged the real cost, and only when the transcript arrives.',
