@@ -15,16 +15,23 @@ export interface CloudUsageProps {
   onMore: (() => void) | null;
 }
 
-/** A subscriber's page: the plan, how much is left, and the way to more. */
+/**
+ * A subscriber's page: the plan, how much is left, and the way to more, which
+ * sits at the bottom of the screen, where the thumb is.
+ */
 export function CloudUsage({ plan, usage, onManage, onMore }: CloudUsageProps) {
   const { enough, ...card } = usage;
 
   return (
-    <View className="gap-4">
+    <View className="grow gap-4">
       <UsagePlanRow {...plan} onManage={onManage} />
       <UsageCard {...card} />
       {enough ? <UsageEnough {...enough} /> : null}
-      {onMore ? <GoldButton label="GET MORE NEURONS" size="compact" onPress={onMore} /> : null}
+      {onMore ? (
+        <View className="mt-auto pt-4">
+          <GoldButton label="GET MORE NEURONS" size="compact" onPress={onMore} />
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -109,7 +109,7 @@ export const SamwellSection = React.memo(function SamwellSection({
   }, [cloudBlocker, cloudAccessReady, previewMode, activateCloud]);
 
   return (
-    <View className="gap-4">
+    <View className="grow gap-4">
       <TextSwitch<EngineMode>
         options={[
           { value: "offline", label: "ON-DEVICE", onInfo: () => setInfoSheet("offline") },
@@ -129,7 +129,7 @@ export const SamwellSection = React.memo(function SamwellSection({
           </ThemedText>
         )}
       </KeptAlive>
-      <KeptAlive active={shownMode === "cloud"} warm={landed} className="gap-4">
+      <KeptAlive active={shownMode === "cloud"} warm={landed} className="grow gap-4">
         <CloudPanel
           onRequestAccount={onRequestAccount}
           onInsiderCode={openInsiderCode}
