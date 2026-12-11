@@ -139,7 +139,8 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
   return (
     // `onDone` is only given in the reader's sheet, whose ground is not the page's.
     <VoiceListSurface.Provider value={onDone ? 'popover' : 'background'}>
-    <View className="gap-4">
+    {/* Takes the page's height, so the paywall under Cloud can sit at the bottom. */}
+    <View className="grow gap-4">
       {onDone ? (
         <View className="flex-row items-baseline justify-between">
           <ThemedText type="labelSm" color={asColor(mutedForeground)}>
