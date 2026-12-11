@@ -4,6 +4,7 @@ import { useCSSVariable } from 'uniwind';
 
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
+import { UsageCardHeader, type UsagePlan } from '@/features/billing/components/usage-card-header';
 import type { UsageSummary } from '@/features/billing/utils/usage-summary';
 import { useThemeTokens } from '@/hooks/use-theme-tokens';
 import { cn } from '@/lib/cn';
@@ -12,28 +13,27 @@ import { asColor } from '@/utils/colors';
 const FIGURE: TextStyle = { fontSize: 48, lineHeight: 56, fontVariant: ['tabular-nums'] };
 const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] };
 
+export type UsageCardProps = Omit<UsageSummary, 'enough'> & { plan: UsagePlan; onManage: () => void };
+
 /**
- * What is left: the figure, a bar that starts full and drains, what the rest
- * went on, and when more arrive.
+ * The plan and what is left of it, in one card: its name, the figure, a bar
+ * that starts full and drains, what the rest went on, and when more arrive.
  */
-export function UsageCard({ left, total, low, leftShare, spent, resets }: Omit<UsageSummary, 'enough'>) {
+export function UsageCard({ plan, onManage, left, total, low, leftShare, spent, resets }: UsageCardProps) {
   const muted = useThemeTokens()['--color-muted-foreground'];
   const warning = asColor(useCSSVariable('--color-warning-foreground'));
 
   return (
     <Card className="gap-4 p-4">
-      <View>
-        <ThemedText type="labelSm" color={muted}>
-          NEURONS LEFT
+      <UsageCardHeader {...plan} onManage={onManage} />
+
+      <View className="flex-row items-baseline gap-2">
+        <ThemedText type="headlineLg" style={FIGURE} color={low ? warning : undefined}>
+          {left}
         </ThemedText>
-        <View className="flex-row items-baseline gap-2">
-          <ThemedText type="headlineLg" style={FIGURE} color={low ? warning : undefined}>
-            {left}
-          </ThemedText>
-          <ThemedText type="bodySm" color={muted} style={TABULAR}>
-            {`of ${total}`}
-          </ThemedText>
-        </View>
+        <ThemedText type="bodySm" color={muted} style={TABULAR}>
+          {`of ${total} neurons left`}
+        </ThemedText>
       </View>
 
       <View className="h-3 bg-muted" accessibilityRole="image" accessibilityLabel={`${left} of ${total} neurons left`}>

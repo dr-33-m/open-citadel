@@ -4,7 +4,6 @@ import type { PurchasesPackage } from 'react-native-purchases';
 import type { PlanId } from 'samwell-shared';
 
 import { showToast } from '@/components/toast/toast-provider';
-import { PLAN_ICON } from '@/features/billing/utils/plan-icon';
 import { tierName } from '@/features/billing/utils/plan-reader';
 import { storePrices } from '@/features/billing/utils/price';
 import { usageSummary } from '@/features/billing/utils/usage-summary';
@@ -31,7 +30,6 @@ export function useCloudUsage(plan: PlanId | null, packages: Partial<Record<Plan
 
   return {
     plan: {
-      icon: PLAN_ICON[plan],
       name: tierName(plan),
       detail: balance.source === 'insider' ? 'Given to you, nothing is charged' : price ? `${price} a month` : null,
     },
