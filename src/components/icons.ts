@@ -103,6 +103,7 @@ export { default as Pause } from 'lucide-react-native/icons/pause';
 export { default as Pencil } from 'lucide-react-native/icons/pencil';
 export { default as PencilSparkles } from 'lucide-react-native/icons/pencil-sparkles';
 export { default as Play } from 'lucide-react-native/icons/play';
+export { default as Plug } from 'lucide-react-native/icons/plug';
 export { default as Plus } from 'lucide-react-native/icons/plus';
 export { default as Pointer } from 'lucide-react-native/icons/pointer';
 export { default as Power } from 'lucide-react-native/icons/power';

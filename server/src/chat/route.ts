@@ -11,6 +11,7 @@ import { chat, combineStrategies, maxIterations, toHttpResponse, untilFinishReas
 import { Hono } from 'hono';
 import { ROUTER_MODEL } from 'samwell-shared';
 
+import { connectorsForTurn } from '../connectors/for-turn.js';
 import {
   claimHouseOnboardingTurn,
   getOnboardingModelId,
@@ -39,7 +40,8 @@ export const chatRoutes = new Hono();
 chatRoutes.post('/http', chatBodyLimit, async (c) => {
   requireOpenRouterKey();
 
-  const { id: accountId } = await readIdentity(c);
+  const identity = await readIdentity(c);
+  const accountId = identity.id;
   const request = await readChatRequest(c);
   const { params, mode, onboardingFeeds, isNewUserTurn } = request;
   const { threadId } = params;
@@ -103,9 +105,10 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
     ...(mode === 'compass' ? { kind: 'compass_chat' } : mode === 'onboarding' ? { kind: 'onboarding_chat' } : {}),
   });
 
-  const toolbox = assembleTools({ mode, onboardingFeeds, declaredTools: params.tools });
+  const connectors = await connectorsForTurn(identity, mode);
+  const toolbox = assembleTools({ mode, onboardingFeeds, declaredTools: params.tools, accountId, connectors });
   const systemPrompts = [
-    ...personaPromptsFor(mode, onboardingFeeds, params.tools),
+    ...personaPromptsFor(mode, onboardingFeeds, params.tools, connectors),
     ...request.sessionSystemPrompts,
   ];
   const oneRun = createOneRun();
@@ -161,7 +164,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
 
   // `oneRun.join` makes the agent loop's steps (a search, then the answer)
   // end in the one finish, with their summed usage, that the meter settles on.
-  return toHttpResponse(meterStream(oneRun.join(stream), run, billing), {
+  return toHttpResponse(meterStream(toolbox.closing(oneRun.join(stream)), run, billing), {
     abortController,
     headers: {
       'Content-Type': 'application/x-ndjson',

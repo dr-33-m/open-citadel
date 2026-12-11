@@ -86,6 +86,7 @@ import { moreNeuronsOffer } from '@/stores/upgrade-offer';
 import { createSmoothReveal } from '@/services/smooth-reveal';
 import { createReplySequence, replySegments } from '@/services/reply-sequence';
 import { createStreamTiming } from '@/services/stream-timing';
+import { connectorToolStatus } from '@/services/approval-copy/connectors';
 import { answerApprovals, waitingApprovals } from '@/services/cloud-turn-approvals';
 import { createRequestResume } from '@/services/cloud-turn-resume';
 import { reportCloudReached, reportCloudUnreached } from '@/lib/network';
@@ -671,6 +672,8 @@ function createThrottle(fn: (value: string) => void, intervalMs: number) {
  * runtimes cannot describe the same tool differently.
  */
 function statusForTool(toolName: string): string {
+  const connector = connectorToolStatus(toolName);
+  if (connector) return connector;
   if (toolName.startsWith('delete_')) return 'Waiting for delete approval…';
   if (toolName.startsWith('tag_')) return 'Waiting for tag approval…';
   if (COMPASS_APPROVAL_REQUIRED_TOOLS.has(toolName)) return 'Waiting for your confirmation…';
@@ -1575,7 +1578,10 @@ export async function sendCloudChatTurn({
          * though it were still waiting on the reader.
          */
         const allowed = waiting.find((approval) => answers.get(approval.id));
-        if (allowed) showToolStatus(toolStatus(allowed.toolName), allowed.toolName);
+        if (allowed) {
+          const sending = connectorToolStatus(allowed.toolName, { allowed: true });
+          showToolStatus(sending ?? toolStatus(allowed.toolName), allowed.toolName);
+        }
         lastProgressAt = Date.now();
       }
 
