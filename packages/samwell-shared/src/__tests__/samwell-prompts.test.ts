@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { SAMWELL_CHARACTER, SAMWELL_CHARACTER_COMPACT } from '../character';
-import { COMPASS_SYSTEM_PROMPT } from '../compass-prompts';
-import { COMPASS_TOOL_NAMES } from '../compass-tools';
+import { GoalProposalModelSchema } from '../compass';
+import { COMPASS_GUIDE, COMPASS_SYSTEM_PROMPT } from '../compass-prompts';
+import { COMPASS_TOOL_NAMES, proposeGoalTool } from '../compass-tools';
 import { DISCOVERY_TOOL_NAMES, SAMWELL_DISCOVERY_TOOL_PROMPT } from '../discovery-tools';
 import { SAMWELL_MOMENTS_PROMPT } from '../moments';
 import {
@@ -45,11 +47,26 @@ describe("Samwell's prompts", () => {
   });
 
   it('name only tools Compass really has', () => {
-    const list = COMPASS_SYSTEM_PROMPT.split('## Your tools')[1].split('## When there is no goal yet')[0];
-    const named = list.match(/^- ([a-z_]+(?:, [a-z_]+)*(?:,? and [a-z_]+)?):/gm) ?? [];
-    const tools = named.flatMap((line) => line.slice(2, -1).split(/, and |, | and /));
-    expect(tools.length).toBeGreaterThan(8);
-    for (const tool of tools) expect(COMPASS_TOOL_NAMES.has(tool), tool).toBe(true);
+    // Every snake_case word in the goal guide is a tool he is told to call.
+    const named = new Set(COMPASS_GUIDE.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []);
+    expect(named.size).toBeGreaterThan(3);
+    for (const tool of named) expect(COMPASS_TOOL_NAMES.has(tool), tool).toBe(true);
+  });
+
+  it('keep the rules that hold while he is only talking', () => {
+    for (const rule of ['NO STREAKS', 'PAUSED IS NOT MISSED', 'AN EXPLAINED MISS IS STILL A MISS', 'You never finalize']) {
+      expect(COMPASS_GUIDE).toContain(rule);
+    }
+  });
+
+  it('send the goal manual with the goal tool, and tell him to load it', () => {
+    expect(COMPASS_GUIDE).toContain('load propose_goal');
+    const fields = JSON.stringify(z.toJSONSchema(GoalProposalModelSchema));
+    for (const piece of ['WEEKLY_TARGET or MONTHLY_TARGET when the COUNT matters', 'The schedule already counts how many', 'ACCUMULATES']) {
+      expect(fields).toContain(piece);
+    }
+    // Some providers refuse a tool description longer than this.
+    expect(proposeGoalTool.description.length).toBeLessThan(1024);
   });
 
   it('tell him to act only with the discovery tools he is given', () => {
