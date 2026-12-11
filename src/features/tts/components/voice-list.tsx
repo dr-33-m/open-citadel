@@ -1,6 +1,6 @@
 import { FlashList, type ListRenderItemInfo } from '@shopify/flash-list';
 import React from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 
 import { ChevronDown, ChevronUp } from '@/components/icons';
@@ -9,16 +9,13 @@ import { VoiceListSkeleton } from '@/components/skeletons/voice-list-skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { Touchable } from '@/components/ui/touchable';
 import { VoiceListItem } from '@/features/tts/components/voice-list-item';
+import { useVoiceListOpen } from '@/features/tts/hooks/use-voice-list-open';
 import { closedRows, voiceCount } from '@/features/tts/utils/voice-rows';
 import { useThemeTokens } from '@/hooks/use-theme-tokens';
 import type { DeviceVoice, DeviceVoiceRow } from '@/utils/device-voices';
 
 /** The ground the list sits on, so its fade blends: a page, or the reader's voice sheet. */
 export const VoiceListSurface = React.createContext<FadeSurface>('background');
-
-/** About one row, and how many show at once when the list is open: a half row says there is more. */
-const ROW = 69;
-const OPEN_ROWS = 5.5;
 
 export interface VoiceListProps {
   rows: DeviceVoiceRow[];
@@ -37,8 +34,8 @@ export interface VoiceListProps {
 
 /**
  * Choosing a voice, for every kind of voice: a few to tap and hear, and ALL
- * VOICES, which opens the rest right there in a box that scrolls, with the
- * same row closing it again.
+ * VOICES, which opens the rest right there, down to the bottom of the screen,
+ * in a box that scrolls. The same row closes it again.
  *
  * The one list. The phone's own voices, the Enhanced ones and each cloud
  * kind's differ only in what they hand it. A fourth kind of voice is a fourth
@@ -58,18 +55,10 @@ export function VoiceList({
   const gold = tokens['--color-primary'];
   const muted = tokens['--color-muted-foreground'];
   const surface = React.useContext(VoiceListSurface);
-  const { fontScale } = useWindowDimensions();
-  const [open, setOpen] = React.useState(false);
+  const { ref, opened, toggle } = useVoiceListOpen(rows, selected);
+  const open = opened !== null;
   const closed = React.useMemo(() => closedRows(rows, selected), [rows, selected]);
   const total = voiceCount(rows);
-
-  // Where the open list starts: at the chosen voice, if it is below the fold.
-  const chosenAt = rows.findIndex((row) => row.kind === 'voice' && row.voice.identifier === selected);
-  const [startAt, setStartAt] = React.useState(0);
-  const toggle = () => {
-    if (!open) setStartAt(chosenAt >= Math.floor(OPEN_ROWS) ? chosenAt - 1 : 0);
-    setOpen(!open);
-  };
 
   const draw = (row: DeviceVoiceRow) =>
     row.kind === 'header' ? (
@@ -96,9 +85,9 @@ export function VoiceList({
   const hasMore = total > closed.length;
 
   return (
-    <View>
-      {open ? (
-        <View style={{ height: Math.round(ROW * OPEN_ROWS * fontScale) }} accessibilityRole="radiogroup">
+    <View ref={ref} collapsable={false}>
+      {opened ? (
+        <View style={{ height: opened.height }} accessibilityRole="radiogroup">
           <PageFade edges="both" surface={surface}>
             <FlashList
               data={rows}
@@ -106,7 +95,7 @@ export function VoiceList({
               getItemType={(row) => row.kind}
               renderItem={({ item }: ListRenderItemInfo<DeviceVoiceRow>) => draw(item)}
               extraData={`${selected}|${previewing}|${preparing}`}
-              initialScrollIndex={startAt}
+              initialScrollIndex={opened.startAt}
               // A list inside the page's own scroll: it takes the drag that starts on it.
               nestedScrollEnabled
               renderScrollComponent={ScrollView}

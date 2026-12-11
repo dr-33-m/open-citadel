@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { closedRows, voiceCount } from '@/features/tts/utils/voice-rows';
+import { closedRows, openListHeight, openStartIndex, voiceCount } from '@/features/tts/utils/voice-rows';
 import type { DeviceVoiceRow } from '@/utils/device-voices';
 
 const voice = (id: string): DeviceVoiceRow => ({
@@ -32,5 +32,27 @@ describe('voiceCount', () => {
     expect(voiceCount(rows)).toBe(7);
     expect(voiceCount([voice(''), voice('a')])).toBe(1);
     expect(voiceCount([])).toBe(0);
+  });
+});
+
+describe('openListHeight', () => {
+  const screen = { windowHeight: 900, bottomInset: 24, fontScale: 1 };
+
+  it('reaches the bottom of the screen, leaving room for the row that closes it', () => {
+    expect(openListHeight({ ...screen, top: 300 })).toBe(900 - 300 - 24 - 48);
+  });
+
+  it('keeps a least height when the list starts low', () => {
+    expect(openListHeight({ ...screen, top: 700 })).toBe(Math.round(69 * 5.5));
+  });
+});
+
+describe('openStartIndex', () => {
+  it('starts at the top when the chosen voice is in sight', () => {
+    expect(openStartIndex(rows, 'c', 380, 1)).toBe(0);
+  });
+
+  it('starts just above a chosen voice that would be out of sight', () => {
+    expect(openStartIndex(rows, 'g', 380, 1)).toBe(6);
   });
 });
