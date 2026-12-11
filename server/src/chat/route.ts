@@ -33,6 +33,7 @@ import { personaPromptsFor } from './prompts.js';
 import { chatBodyLimit, readChatRequest } from './request.js';
 import { assembleTools } from './tools.js';
 import { openTurns } from './turn-state.js';
+import { modelsThatSee } from './vision.js';
 
 export const chatRoutes = new Hono();
 
@@ -120,9 +121,12 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
    * is the first question about any turn that stopped early.
    */
   const turnLabel = `thread=${threadId.slice(0, 8)} step=${loop.continuations}`;
+  const fallbackModel = await getUtilityModelId();
+  const catalogue = await listCloudModels();
   const model = modelRequestFor({
     fixedModel,
-    fallbackModel: await getUtilityModelId(),
+    fallbackModel,
+    seeingModels: request.carriesImages ? modelsThatSee(catalogue, fallbackModel) : null,
     accountId,
     threadId,
     neurons: reader?.neurons ?? 0,
@@ -156,7 +160,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
       (reader ? ` plan=${reader.plan} neurons=${reader.neurons}` : ' billed=house'),
   );
 
-  const run = { usageEventId, threadId, requestedModel, catalogue: await listCloudModels() };
+  const run = { usageEventId, threadId, requestedModel, catalogue };
 
   // `oneRun.join` makes the agent loop's steps (a search, then the answer)
   // end in the one finish, with their summed usage, that the meter settles on.

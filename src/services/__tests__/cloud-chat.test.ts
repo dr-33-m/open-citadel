@@ -50,6 +50,7 @@ vi.mock('@/lib/network', () => ({
 // Retried at once: the waits are `backoff.ts`'s business and tested there.
 vi.mock('@/utils/backoff', () => ({ retryDelayMs: () => 0 }));
 vi.mock('@/services/cloud-identity', () => ({ cloudHeaders: async () => ({}) }));
+vi.mock('@/services/chat-image-files', () => ({ chatImageBase64: async () => null }));
 vi.mock('@/services/chat-tools', () => ({ toolStatus: () => 'Working on it…' }));
 vi.mock('@/services/compass-tools', () => ({}));
 vi.mock('@/services/listening-tools', () => ({}));

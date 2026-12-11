@@ -77,6 +77,14 @@
       "expo-document-picker",
       "expo-file-system",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Open Citadel uses your photos when you pick one to show Samwell, and to save the pictures you export.",
+          "cameraPermission": "Open Citadel uses the camera when you take a photo to show Samwell.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-audio",
         {
           "microphonePermission": false,

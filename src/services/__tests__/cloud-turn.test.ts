@@ -80,6 +80,7 @@ vi.mock('@/lib/network', () => ({
 }));
 vi.mock('@/utils/backoff', () => ({ retryDelayMs: () => 0 }));
 vi.mock('@/services/cloud-identity', () => ({ cloudHeaders: async () => ({}) }));
+vi.mock('@/services/chat-image-files', () => ({ chatImageBase64: async () => '/9j/4AAQ' }));
 
 const { showToast } = await import('@/components/toast/toast-provider');
 const { useApprovalStore } = await import('@/stores/approval');
@@ -163,6 +164,28 @@ describe('a turn with a device tool', () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     // The third ask is the one that is circling, and its result is never sent.
     expect(cloud.requests).toHaveLength(3);
+  });
+});
+
+describe('a turn with a photo', () => {
+  const photo = { id: 'p1', uri: 'file:///p1.jpg', mimeType: 'image/jpeg' as const, width: 10, height: 10 };
+  const sentPhoto = { type: 'image', source: { type: 'data', value: '/9j/4AAQ', mimeType: 'image/jpeg' } };
+  const userContent = (request: number) =>
+    cloud.requests[request]!.messages.filter((message) => message.role === 'user').at(-1)!.content;
+
+  it('sends it with the words, and again with a tool’s result', async () => {
+    script([lookUp, { text: 'That is a library card.' }]);
+    await expect(turn({ content: 'What is this?', images: [photo] })).resolves.toBe('That is a library card.');
+
+    const content = [{ type: 'text', text: 'What is this?' }, sentPhoto];
+    expect(userContent(0)).toEqual(content);
+    expect(userContent(1)).toEqual(content);
+  });
+
+  it('sends a photo with no words', async () => {
+    script([{ text: 'A garden.' }]);
+    await expect(turn({ content: '', images: [photo] })).resolves.toBe('A garden.');
+    expect(userContent(0)).toEqual([sentPhoto]);
   });
 });
 

@@ -21,6 +21,7 @@ const dir = await vi.hoisted(async () => {
 });
 vi.mock('../identity.js', () => ({ readIdentity: async () => ({ id: 'account:reader', kind: 'account' }) }));
 
+const { CLOUD_MODEL_CATALOG } = await import('samwell-shared');
 const { db, initDb } = await import('../db.js');
 const { chatRoutes } = await import('../chat/route.js');
 const { sessionIdFor } = await import('../chat/model-request.js');
@@ -73,7 +74,7 @@ vi.stubGlobal('fetch', async (input: Request) => {
 
 let runs = 0;
 
-async function turn({ mode = 'samwell' } = {}) {
+async function turn({ mode = 'samwell', messages }: { mode?: string; messages?: unknown[] } = {}) {
   const response = await chatRoutes.request('/http', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -84,7 +85,7 @@ async function turn({ mode = 'samwell' } = {}) {
       context: [],
       tools: [],
       forwardedProps: { mode, modelId: 'anthropic/claude-opus-5.5' },
-      messages: [{ id: `m-${runs}`, role: 'user', content: SECRET_WORDS }],
+      messages: messages ?? [{ id: `m-${runs}`, role: 'user', content: SECRET_WORDS }],
     }),
   });
   const text = await response.text();
@@ -205,6 +206,72 @@ describe('the ceiling', () => {
     expect(custom(chunks, 'samwell-brain').label).toBe('GLM 5.3 Flash');
     expect((await event(runId)).model_id).toBe('z-ai/glm-5.3-flash-20260826');
     expect(logs.filter((line) => line.includes('price_retry'))).toHaveLength(1);
+  });
+});
+
+describe('a turn with an image', () => {
+  const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3_000, 7)]).toString('base64');
+  const withPhoto = () => [
+    {
+      id: 'photo',
+      role: 'user',
+      content: [
+        { type: 'text', text: 'What is this?' },
+        { type: 'image', source: { type: 'data', value: photo, mimeType: 'image/jpeg' } },
+      ],
+    },
+  ];
+  /** Each row of the server's catalogue that reads images and calls tools. */
+  const seeing = CLOUD_MODEL_CATALOG.filter((m) => m.capabilities.includes('vision')).map((m) => m.id);
+  const blind = CLOUD_MODEL_CATALOG.filter((m) => !m.capabilities.includes('vision')).map((m) => m.id);
+
+  it('reaches OpenRouter as the picture, inline, after the words', async () => {
+    await turn({ messages: withPhoto() });
+    expect(sent[0].body.messages.at(-1)).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'What is this?' },
+        { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${photo}`, detail: 'auto' } },
+      ],
+    });
+  });
+
+  it('lets the router pick only a model that can see', async () => {
+    await turn({ messages: withPhoto() });
+    expect(sent[0].body.model).toBe('openrouter/auto');
+    expect(sent[0].body.plugins).toHaveLength(1);
+    expect(sent[0].body.plugins[0].id).toBe('auto-router');
+
+    const allowed: string[] = sent[0].body.plugins[0].allowed_models;
+    expect(allowed.sort()).toEqual([...seeing].sort());
+    expect(blind.length).toBeGreaterThan(0);
+    for (const id of blind) expect(allowed).not.toContain(id);
+    // Zero retention and the price ceiling still hold.
+    expect(sent[0].body.provider).toMatchObject({ zdr: true, max_price: expect.anything() });
+  });
+
+  it('holds while an earlier turn still sends its photo', async () => {
+    await turn({
+      messages: [...withPhoto(), { id: 'a', role: 'assistant', content: 'A page.' }, { id: 'u', role: 'user', content: 'And?' }],
+    });
+    expect(sent[0].body.plugins[0].allowed_models).toContain('anthropic/claude-sonnet-5.5');
+  });
+
+  it('is retried on a model that can see, with the picture, when the router refuses', async () => {
+    upstream = (body) => (body.model === 'openrouter/auto' ? refusal() : answer('z-ai/glm-5.3-flash-20260826'));
+    const { chunks } = await turn({ messages: withPhoto() });
+
+    const retry = sent[1].body;
+    expect(retry.model).toBe('z-ai/glm-5.3-flash');
+    expect(seeing).toContain(retry.model);
+    expect(retry).not.toHaveProperty('plugins');
+    expect(retry.messages.at(-1).content[1].image_url.url).toContain(photo);
+    expect(chunks.some((c) => c.type === 'RUN_ERROR')).toBe(false);
+  });
+
+  it('writes none of the picture to the log', async () => {
+    await turn({ messages: withPhoto() });
+    expect(logs.join('\n')).not.toContain(photo.slice(0, 40));
   });
 });
 
