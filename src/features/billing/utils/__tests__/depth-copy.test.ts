@@ -18,6 +18,11 @@ describe('the depth switch', () => {
     for (const choice of DEPTH_CHOICES) expect((choice.detail ?? '').length).toBeLessThanOrEqual(16);
   });
 
+  it('talks of his brains, never of models', () => {
+    const every = Object.values(DEPTH_INFO).flatMap((info) => [info.title, info.line ?? '', ...info.points]);
+    for (const text of every) expect(text).not.toMatch(/\bmodels?\b/i);
+  });
+
   it('has no em dashes', () => {
     const every = [
       DEPTH_LABEL,

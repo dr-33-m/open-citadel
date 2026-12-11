@@ -3,7 +3,7 @@
  * switch and its sheets say the same thing.
  *
  * The switch itself says only the name and what it costs. What each is for
- * is behind its "i".
+ * is behind its "i". In the app he has brains, never models, and he uses them.
  *
  * Pure, so it can be tested on its own.
  */
@@ -25,14 +25,14 @@ export const DEPTH_INFO: Record<Depth, InfoContent> = {
     label: DEPTH_LABEL,
     title: 'Everyday',
     line: 'Quick, capable answers for most things.',
-    points: ['Your neurons go the furthest.', 'The right choice for chatting, your reading and your goals.'],
+    points: ['Your neurons last longer.', 'The right choice for chatting, discussing your reading and planning goals.'],
   },
   deep: {
     label: DEPTH_LABEL,
     title: 'Deep',
     line: 'More effort on hard problems, numbers and big questions.',
     points: [
-      'Asks for more careful models when a question is hard.',
+      'He uses more careful brains when a question is hard.',
       `Uses about ${DEEP_COST_FACTOR} times the neurons, and more on the hard ones.`,
       'You can switch back at any time.',
     ],
