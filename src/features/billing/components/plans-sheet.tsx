@@ -1,14 +1,14 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { PageFade } from '@/components/scroll-fades';
-import { Sheet } from '@/components/ui/sheet';
+import { FitSheet } from '@/components/fit-sheet';
 import { InsiderCodeSheet } from '@/features/billing/components/insider-code-sheet';
 import { PitchBody } from '@/features/billing/components/pitch-body';
 import { PlanOfferFooter } from '@/features/billing/components/plan-offer-footer';
 import { PlanOfferHeader } from '@/features/billing/components/plan-offer-header';
 import { PlanSizesSheet } from '@/features/billing/components/plan-sizes-sheet';
 import { useOpeningView } from '@/features/billing/hooks/use-plan-facts';
+import { useOpenings } from '@/features/billing/hooks/use-openings';
 import { usePlansSheet } from '@/features/billing/hooks/use-plans-sheet';
 import type { Pitch } from '@/features/billing/utils/plan-pitch';
 
@@ -43,18 +43,7 @@ export function PlansSheet({ visible, onClose, nested = false, onActivated, ...b
     return <PlanSizesSheet visible={visible} onClose={onClose} onActivated={onActivated} nested={nested} />;
   }
 
-  return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      fixedHeightRatio={0.9}
-      scrollable
-      contentPanning={false}
-      stackBehavior={nested ? 'push' : undefined}
-    >
-      <PlansSheetBody onClose={onClose} onActivated={onActivated} {...body} />
-    </Sheet>
-  );
+  return <OfferSheet visible={visible} onClose={onClose} onActivated={onActivated} nested={nested} {...body} />;
 }
 
 export type PlansSheetHandle = { open: () => void };
@@ -77,27 +66,52 @@ export function PlansSheetHost({
   return <PlansSheet visible={visible} onClose={close} {...sheet} />;
 }
 
-/** Inside the sheet, so it mounts with it. A header, what scrolls, and the pinned commit. */
-function PlansSheetBody(props: Omit<PlansSheetProps, 'visible' | 'nested'>) {
+/** Around the offer, inside the pinned header and footer. */
+const OFFER = { paddingHorizontal: 24, paddingVertical: 16 } as const;
+
+/**
+ * Built the first time it is asked for, then fresh at every opening, so the
+ * sale (and what it has already reported) is not carried from the last one.
+ */
+function OfferSheet(props: PlansSheetProps) {
+  const openings = useOpenings(props.visible);
+  if (openings === 0) return null;
+  return <OfferSheetBody key={openings} {...props} />;
+}
+
+/**
+ * A header, the offer, and the pinned commit, in a sheet as tall as they are:
+ * three voices or four benefits need no more room than they take, and the
+ * price and button sit right under them, not at the bottom of a screen.
+ */
+function OfferSheetBody({ visible, onClose, nested = false, ...body }: PlansSheetProps) {
   // All plans: its own sheet over this one, so the offer never turns into a list.
   const [sizesOpen, setSizesOpen] = React.useState(false);
   const showSizes = React.useCallback(() => setSizesOpen(true), []);
   const closeSizes = React.useCallback(() => setSizesOpen(false), []);
-  const { flow, waysIn, insiderSheet } = usePlansSheet({ ...props, onShowSizes: showSizes });
+  const { flow, waysIn, insiderSheet } = usePlansSheet({ ...body, onClose, open: visible, onShowSizes: showSizes });
 
   return (
     <>
-      <View className="px-6">
-        <PlanOfferHeader {...flow.header} />
-      </View>
-      <PageFade edges="both" surface="popover">
-        <Sheet.ScrollView className="flex-1" contentContainerClassName="grow justify-center px-6 py-4">
-          <PitchBody {...flow.offer} />
-        </Sheet.ScrollView>
-      </PageFade>
-      <View className="px-6 pt-3">
-        <PlanOfferFooter {...flow.offer} {...flow.commit} price={flow.price} onMore={flow.onMore} waysIn={waysIn} />
-      </View>
+      <FitSheet
+        visible={visible}
+        onClose={onClose}
+        heightRatio={0.9}
+        header={
+          <View className="px-6">
+            <PlanOfferHeader {...flow.header} />
+          </View>
+        }
+        contentStyle={OFFER}
+        footer={
+          <View className="px-6 pt-3">
+            <PlanOfferFooter {...flow.offer} {...flow.commit} price={flow.price} onMore={flow.onMore} waysIn={waysIn} />
+          </View>
+        }
+        stackBehavior={nested ? 'push' : undefined}
+      >
+        <PitchBody {...flow.offer} />
+      </FitSheet>
       <InsiderCodeSheet {...insiderSheet} nested />
       <PlanSizesSheet visible={sizesOpen} onClose={closeSizes} nested />
     </>

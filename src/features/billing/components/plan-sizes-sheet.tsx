@@ -5,6 +5,7 @@ import { FitSheet } from '@/components/fit-sheet';
 import { PlanCommit } from '@/features/billing/components/plan-commit';
 import { PlanSheetHeader } from '@/features/billing/components/plan-sheet-header';
 import { PlanSizes } from '@/features/billing/components/plan-sizes';
+import { useOpenings } from '@/features/billing/hooks/use-openings';
 import { usePlanSizesSheet } from '@/features/billing/hooks/use-plans-sheet';
 
 export interface PlanSizesSheetProps {
@@ -27,16 +28,13 @@ const SIZES = { paddingHorizontal: 24, paddingVertical: 16 } as const;
  * more. One sheet for both, so the sizes cannot be drawn two ways.
  */
 export function PlanSizesSheet({ visible, onClose, onActivated, nested = false }: PlanSizesSheetProps) {
-  // Built the first time it is asked for, then fresh at every opening: the
-  // choice made last time, and a purchase already reported, are not carried.
-  const [asks, setAsks] = React.useState({ count: visible ? 1 : 0, wasVisible: visible });
-  if (visible !== asks.wasVisible) setAsks({ count: visible ? asks.count + 1 : asks.count, wasVisible: visible });
-  if (asks.count === 0) return null;
-  return <SizesSheetBody key={asks.count} visible={visible} onClose={onClose} onActivated={onActivated} nested={nested} />;
+  const openings = useOpenings(visible);
+  if (openings === 0) return null;
+  return <SizesSheetBody key={openings} visible={visible} onClose={onClose} onActivated={onActivated} nested={nested} />;
 }
 
 function SizesSheetBody({ visible, onClose, onActivated, nested }: Required<Omit<PlanSizesSheetProps, 'onActivated'>> & Pick<PlanSizesSheetProps, 'onActivated'>) {
-  const flow = usePlanSizesSheet({ onClose, onActivated });
+  const flow = usePlanSizesSheet({ onClose, onActivated, open: visible });
 
   return (
     <FitSheet

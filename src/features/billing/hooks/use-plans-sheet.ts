@@ -19,7 +19,16 @@ async function signIn(): Promise<void> {
  * What every plans sheet needs: the sale, and closing itself once a plan has
  * arrived, by whichever way it does.
  */
-export function usePlanSheetSale({ onClose, onActivated }: { onClose: () => void; onActivated?: () => void }) {
+export function usePlanSheetSale({
+  onClose,
+  onActivated,
+  open,
+}: {
+  onClose: () => void;
+  onActivated?: () => void;
+  /** The sheet is on screen: a plan arriving while it is closed is none of its business. */
+  open: boolean;
+}) {
   const identity = useCloudIdentity();
   const status = useSubscriptionStore((s) => s.status);
   const refresh = useSubscriptionStore((s) => s.refresh);
@@ -41,8 +50,8 @@ export function usePlanSheetSale({ onClose, onActivated }: { onClose: () => void
   // A code being redeemed has a last screen of its own, over this sheet.
   const redeemingRef = React.useRef(false);
   React.useEffect(() => {
-    if (status === 'active' && !openedActive && !redeemingRef.current) activated();
-  }, [status, openedActive, activated]);
+    if (open && status === 'active' && !openedActive && !redeemingRef.current) activated();
+  }, [open, status, openedActive, activated]);
 
   // A plan holder is shown what is left, so ask again as the sheet opens.
   React.useEffect(() => {
@@ -63,14 +72,16 @@ export function usePlansSheet({
   pitch,
   onActivated,
   onShowSizes,
+  open,
 }: {
   onClose: () => void;
+  open: boolean;
   line?: string;
   pitch?: Pitch;
   onActivated?: () => void;
   onShowSizes?: () => void;
 }) {
-  const { picker, identity, openedActive, redeemingRef, activated } = usePlanSheetSale({ onClose, onActivated });
+  const { picker, identity, openedActive, redeemingRef, activated } = usePlanSheetSale({ onClose, onActivated, open });
   const flow = usePlanFlow({ sale: picker, pitch, wallLine: line, onShowSizes, onDismiss: onClose });
 
   const code = useInsiderCode();
@@ -101,7 +112,15 @@ export function usePlansSheet({
 }
 
 /** The sizes sheet: the same sale, and the flow opened on the three sizes. */
-export function usePlanSizesSheet({ onClose, onActivated }: { onClose: () => void; onActivated?: () => void }) {
-  const { picker } = usePlanSheetSale({ onClose, onActivated });
+export function usePlanSizesSheet({
+  onClose,
+  onActivated,
+  open,
+}: {
+  onClose: () => void;
+  onActivated?: () => void;
+  open: boolean;
+}) {
+  const { picker } = usePlanSheetSale({ onClose, onActivated, open });
   return usePlanFlow({ sale: picker, initialView: 'sizes', onDismiss: onClose });
 }
