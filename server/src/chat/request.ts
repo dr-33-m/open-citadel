@@ -3,7 +3,7 @@
  * anything is decided about who pays or what answers.
  */
 import type { Context } from 'hono';
-import { MAX_IMAGE_BASE64_LENGTH, MAX_IMAGES_PER_REQUEST, readOnboardingFeeds } from 'samwell-shared';
+import { MAX_IMAGE_BASE64_LENGTH, MAX_IMAGES_PER_REQUEST, readDepth, readOnboardingFeeds } from 'samwell-shared';
 
 import {
   MAX_CONVERSATION_TEXT_BYTES,
@@ -76,6 +76,8 @@ export async function readChatRequest(c: Context) {
     // Onboarding's podcasts and blogs, for a build that can follow them. See
     // `ONBOARDING_FEEDS_PROP`.
     onboardingFeeds: readOnboardingFeeds(params.forwardedProps),
+    /** How hard the reader asked him to think. */
+    depth: readDepth(params.forwardedProps),
     isNewUserTurn: isCountableUserTurn(params),
     /** The session's grounding, which the app sends as system messages. */
     sessionSystemPrompts: systemPrompts,

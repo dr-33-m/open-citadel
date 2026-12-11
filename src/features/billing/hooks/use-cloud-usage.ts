@@ -9,6 +9,7 @@ import { storePrices } from '@/features/billing/utils/price';
 import { usageSummary } from '@/features/billing/utils/usage-summary';
 import { hoursOn } from '@/features/tts/utils/cloud-voice-cards';
 import { createCloudVoicesQueryOptions } from '@/query-manager/cloud-voices';
+import { useSettingsStore } from '@/stores/settings';
 import { useSubscriptionStore } from '@/stores/subscription';
 
 /** What the usage page shows for the plan held. */
@@ -17,6 +18,8 @@ export function useCloudUsage(plan: PlanId | null, packages: Partial<Record<Plan
   const spend = useSubscriptionStore((s) => s.spend);
   const lifecycle = useSubscriptionStore((s) => s.lifecycle);
   const error = useSubscriptionStore((s) => s.error);
+  const depth = useSettingsStore((s) => s.depth);
+  const setDepth = useSettingsStore((s) => s.setDepth);
   const voices = useQuery(createCloudVoicesQueryOptions()).data ?? null;
 
   useEffect(() => {
@@ -33,6 +36,7 @@ export function useCloudUsage(plan: PlanId | null, packages: Partial<Record<Plan
       name: tierName(plan),
       detail: balance.source === 'insider' ? 'Given to you, nothing is charged' : price ? `${price} a month` : null,
     },
-    usage: usageSummary({ balance, spend, lifecycle, listeningHours: hours.length ? Math.max(...hours) : null }),
+    depth: { value: depth, onChange: setDepth },
+    usage: usageSummary({ balance, spend, lifecycle, depth, listeningHours: hours.length ? Math.max(...hours) : null }),
   };
 }

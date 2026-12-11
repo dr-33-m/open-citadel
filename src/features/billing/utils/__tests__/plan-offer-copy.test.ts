@@ -73,7 +73,7 @@ describe('a first-time buyer', () => {
 
   it('sees all three sizes one tap deeper, with Maester chosen and a way back', () => {
     expect(sizeRows(NEW).map((row) => [row.name, row.neurons, row.detail, row.held])).toEqual([
-      ['Maester', '2,500', 'About 50 to 200 messages', false],
+      ['Maester', '2,500', 'About 50 to 310 messages', false],
       ['Grand Maester', '10,000', '4× Maester', false],
       ['Archmaester', '30,000', '12× Maester', false],
     ]);

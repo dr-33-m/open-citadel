@@ -46,8 +46,13 @@ describe('usageSummary', () => {
 
   it('puts what is left into messages and hours', () => {
     const { enough } = read();
-    expect(enough?.messages).toBe('140');
+    expect(enough?.messages).toBe('210');
     expect(enough?.listening).toMatchObject({ value: '32' });
+  });
+
+  it('fits fewer messages in the same neurons when he thinks deeply', () => {
+    expect(read({ depth: 'deep' }).enough?.messages).toBe('71');
+    expect(read({ depth: 'everyday' }).enough?.messages).toBe(read().enough?.messages);
   });
 
   it('offers no figures with nothing left, and says it is low', () => {

@@ -8,10 +8,13 @@
  * times that. So the answer is a range, never one number.
  *
  * Measured on the 1.7.0 preview (11 December 2026), after his tools were
- * loaded on demand and his instructions trimmed: a follow-up was 12 Neurons,
- * a chat's first message 34, and a job that needed a tool fetched 60 or more.
- * Measure again if what goes with a message changes much. The charge is
- * always the real cost of the turn.
+ * loaded on demand and his instructions trimmed: on the router's default a
+ * follow-up was 12 Neurons, a chat's first message 34, and a job that needed a
+ * tool fetched 60 or more. Everyday asks the router to spend less, and came to
+ * about two thirds of that over the same questions. These are Everyday's;
+ * Deep is about three times them (`DEEP_COST_FACTOR`). Measure again if what
+ * goes with a message, or what answers, changes much. The charge is always
+ * the real cost of the turn.
  *
  * Pure, so it can be tested on its own.
  */
@@ -19,8 +22,8 @@ import { CREDIT_PLANS, type PlanId } from 'samwell-shared';
 
 /** What a message costs in Neurons, by how hard the questions are. Cheapest first. */
 export const MESSAGE_MIXES = [
-  { key: 'quick', label: 'Mostly quick questions', neurons: 12 },
-  { key: 'mixed', label: 'A bit of both', neurons: 15 },
+  { key: 'quick', label: 'Mostly quick questions', neurons: 8 },
+  { key: 'mixed', label: 'A bit of both', neurons: 10 },
   { key: 'hard', label: 'Mostly hard ones', neurons: 50 },
 ] as const;
 
@@ -41,7 +44,7 @@ export function messagesFor(plan: PlanId, neuronsEach: number): number {
   return roundDownToTwoFigures(CREDIT_PLANS[plan].monthlyCredits / neuronsEach);
 }
 
-/** The month at its shortest and its longest, written: "50 to 200". */
+/** The month at its shortest and its longest, written: "50 to 310". */
 export function messageRange(plan: PlanId): { fewest: string; most: string } {
   const costs = MESSAGE_MIXES.map((mix) => mix.neurons);
   return {

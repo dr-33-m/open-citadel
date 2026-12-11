@@ -15,7 +15,7 @@ import { createHash } from 'node:crypto';
 
 import type { AnyTextAdapter } from '@tanstack/ai';
 import { openRouterText } from '@tanstack/ai-openrouter';
-import { ROUTER_MODEL } from 'samwell-shared';
+import { DEPTH_COST_TIER, ROUTER_MODEL, type Depth } from 'samwell-shared';
 
 import { PROVIDER_PREFERENCES } from '../openrouter.js';
 import { maxPriceFor, type MaxPrice } from './price-ceiling.js';
@@ -90,11 +90,11 @@ function modelOptionsFor({
   };
 }
 
-function adapterFor(model: string, label: string): AnyTextAdapter {
+function adapterFor(model: string, label: string, costTier: string | null = null): AnyTextAdapter {
   return openRouterText(model as never, {
     httpReferer: process.env.OPENROUTER_HTTP_REFERER,
     appTitle: process.env.OPENROUTER_APP_TITLE ?? 'Open Citadel',
-    httpClient: routerHttpClient(label),
+    httpClient: routerHttpClient(label, costTier),
   } as never) as unknown as AnyTextAdapter;
 }
 
@@ -114,6 +114,8 @@ export interface TurnModelInput {
   promptTokens: number;
   /** Which turn and step this is, for the log. */
   label: string;
+  /** How hard the reader asked him to think. See `depth.ts` in samwell-shared. */
+  depth: Depth;
 }
 
 /** The adapter and `chat()` options for one turn. */
@@ -134,7 +136,7 @@ export function modelRequestFor(input: TurnModelInput) {
 
   const maxPrice = maxPriceFor(input);
   const adapter = withPriceFallback(
-    adapterFor(ROUTER_MODEL, label),
+    adapterFor(ROUTER_MODEL, label, DEPTH_COST_TIER[input.depth]),
     {
       adapter: adapterFor(input.fallbackModel, label),
       modelOptions: modelOptionsFor({ sessionId, routed: null }),

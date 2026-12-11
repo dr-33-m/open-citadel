@@ -925,7 +925,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     // AI title is worth generating.
     const isFirstRealMessage = !activeSession.bookId && realMessageCount(get().messages) === 0;
 
-    const { samwellMode, cloudBaseUrl } = useSettingsStore.getState();
+    const { samwellMode, cloudBaseUrl, depth } = useSettingsStore.getState();
     if (sendBlocked()) return;
     dropProposal();
 
@@ -978,6 +978,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           baseUrl: cloudBaseUrl,
           sessionId: activeSession.id,
           bookId: activeSession.bookId,
+          depth,
           // Reading and goals in one conversation. A server from before the
           // merge reads this as reading chat, which is what this was.
           mode: 'samwell',

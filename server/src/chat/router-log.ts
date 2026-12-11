@@ -8,6 +8,8 @@
  * as it goes by. Nothing here ever logs what was said.
  */
 
+import { withCostTier } from './cost-tier.js';
+
 type RouterStage = {
   resolved_models?: unknown;
   candidates?: { model?: unknown; effort?: unknown }[];
@@ -65,10 +67,14 @@ function tap(label: string, log: (line: string) => void): TransformStream<Uint8A
   });
 }
 
-/** The adapter's HTTP client: asks for router metadata, and logs it. */
-export function routerHttpClient(label: string, log: (line: string) => void = console.log) {
+/**
+ * The adapter's HTTP client: asks for router metadata, and logs it. With a
+ * `costTier`, tells the router how much to spend (`cost-tier.ts`).
+ */
+export function routerHttpClient(label: string, costTier: string | null = null, log: (line: string) => void = console.log) {
   return {
-    async request(request: Request): Promise<Response> {
+    async request(original: Request): Promise<Response> {
+      const request = await withCostTier(original, costTier);
       request.headers.set('X-OpenRouter-Metadata', 'enabled');
       const response = await fetch(request);
       if (!response.ok || !response.body) return response;

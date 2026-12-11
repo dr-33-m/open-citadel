@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { create } from 'zustand';
 
+import type { Depth } from 'samwell-shared';
+
 import { SAMWELL_CLOUD_BASE_URL } from '@/constants/samwell-cloud';
 import { db } from '@/db/client';
 import { appSettings } from '@/db/schema';
@@ -33,6 +35,8 @@ type SettingsState = {
    */
   onboarding: OnboardingState;
   samwellMode: SamwellMode;
+  /** How hard he thinks in the cloud: sent with every message. See `depth.ts` in samwell-shared. */
+  depth: Depth;
   cloudBaseUrl: string;
   ttsVoice: string | null;
   ttsVoiceLanguage: string | null;
@@ -69,6 +73,7 @@ type SettingsState = {
   finishOnboarding: () => Promise<void>;
   setTheme: (theme: AppTheme) => Promise<void>;
   setSamwellMode: (mode: SamwellMode) => Promise<void>;
+  setDepth: (depth: Depth) => Promise<void>;
   setTtsVoice: (voice: string | null, language?: string | null) => Promise<void>;
   /**
    * The cloud voice, chosen for a book heard in the player: remembered as the
@@ -116,6 +121,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   // strands nobody on a welcome screen they have already been through.
   onboarding: 'done',
   samwellMode: 'offline',
+  depth: 'everyday',
   cloudBaseUrl: defaultCloudBaseUrl(),
   ttsVoice: null,
   ttsVoiceLanguage: null,
@@ -147,6 +153,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       theme: (map['theme'] as AppTheme | undefined) ?? 'dark',
       onboarding: gate.state,
       samwellMode: (map['samwell.mode'] as SamwellMode | undefined) ?? 'offline',
+      depth: map['samwell.depth'] === 'deep' ? 'deep' : 'everyday',
       cloudBaseUrl: defaultCloudBaseUrl(),
       ttsVoice: map['ttsVoice'] ?? null,
       ttsVoiceLanguage: map['ttsVoiceLanguage'] ?? null,
@@ -197,6 +204,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setSamwellMode: async (mode: SamwellMode) => {
     await saveSetting('samwell.mode', mode);
     set({ samwellMode: mode });
+  },
+
+  setDepth: async (depth: Depth) => {
+    // State first, like the theme: it answers a tap, and a lost write only
+    // costs the choice a restart.
+    set({ depth });
+    void saveSetting('samwell.depth', depth);
   },
 
 

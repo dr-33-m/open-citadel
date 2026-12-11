@@ -74,7 +74,7 @@ vi.stubGlobal('fetch', async (input: Request) => {
 
 let runs = 0;
 
-async function turn({ mode = 'samwell', messages }: { mode?: string; messages?: unknown[] } = {}) {
+async function turn({ mode = 'samwell', messages, depth }: { mode?: string; messages?: unknown[]; depth?: string } = {}) {
   const response = await chatRoutes.request('/http', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -84,7 +84,7 @@ async function turn({ mode = 'samwell', messages }: { mode?: string; messages?: 
       state: {},
       context: [],
       tools: [],
-      forwardedProps: { mode, modelId: 'anthropic/claude-opus-5.5' },
+      forwardedProps: { mode, modelId: 'anthropic/claude-opus-5.5', ...(depth ? { depth } : {}) },
       messages: messages ?? [{ id: `m-${runs}`, role: 'user', content: SECRET_WORDS }],
     }),
   });
@@ -136,8 +136,16 @@ describe('what a routed turn sends', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].body.model).toBe('openrouter/auto');
     expect(sent[0].body).not.toHaveProperty('models');
-    expect(sent[0].body).not.toHaveProperty('plugins');
     expect(sent[0].body).not.toHaveProperty('reasoning');
+  });
+
+  it('asks the router to spend little, unless they asked him to think deeply', async () => {
+    await turn();
+    expect(sent[0].body.plugins).toEqual([{ id: 'auto-router', cost_tier: 'low' }]);
+    await turn({ depth: 'deep' });
+    expect(sent[1].body.plugins).toEqual([{ id: 'auto-router', cost_tier: 'high' }]);
+    await turn({ depth: 'something else' });
+    expect(sent[2].body.plugins).toEqual([{ id: 'auto-router', cost_tier: 'low' }]);
   });
 
   it('asks for zero data retention, and caps the price by the balance', async () => {
@@ -240,7 +248,7 @@ describe('a turn with an image', () => {
     await turn({ messages: withPhoto() });
     expect(sent[0].body.model).toBe('openrouter/auto');
     expect(sent[0].body.plugins).toHaveLength(1);
-    expect(sent[0].body.plugins[0].id).toBe('auto-router');
+    expect(sent[0].body.plugins[0]).toMatchObject({ id: 'auto-router', cost_tier: 'low' });
 
     const allowed: string[] = sent[0].body.plugins[0].allowed_models;
     expect(allowed.sort()).toEqual([...seeing].sort());

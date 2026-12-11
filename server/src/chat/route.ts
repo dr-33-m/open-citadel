@@ -44,7 +44,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
   const identity = await readIdentity(c);
   const accountId = identity.id;
   const request = await readChatRequest(c);
-  const { params, mode, onboardingFeeds, isNewUserTurn } = request;
+  const { params, mode, onboardingFeeds, depth, isNewUserTurn } = request;
   const { threadId } = params;
   const key = turnKey(accountId, threadId);
 
@@ -134,6 +134,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
     creditValue: reader?.creditValue ?? 0,
     promptTokens: estimatePromptTokens(request.conversation, systemPrompts),
     label: turnLabel,
+    depth,
   });
   const billing: MeteredBilling | null = reader && {
     accountId,

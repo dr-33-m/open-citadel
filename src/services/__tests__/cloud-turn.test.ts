@@ -433,3 +433,15 @@ describe('which brain answered', () => {
     });
   });
 });
+
+describe('how hard he was asked to think', () => {
+  it('goes to the server with every message, Everyday unless they chose Deep', async () => {
+    script([{ text: 'Hello.' }]);
+    await turn();
+    expect(cloud.requests[0]!.forwardedProps).toMatchObject({ depth: 'everyday' });
+
+    script([{ text: 'Hello.' }]);
+    await turn({ depth: 'deep' });
+    expect(cloud.requests[0]!.forwardedProps).toMatchObject({ depth: 'deep' });
+  });
+});

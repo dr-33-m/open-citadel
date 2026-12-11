@@ -3,9 +3,11 @@ import type { StreamChunk } from '@tanstack/ai/client';
 import {
   COMPASS_APPROVAL_REQUIRED_TOOLS,
   ONBOARDING_APPROVAL_REQUIRED_TOOLS,
+  DEPTH_PROP,
   ONBOARDING_FEEDS_PROP,
   SAMWELL_BRAIN_EVENT,
   readSamwellBrain,
+  type Depth,
   type SamwellBrain,
   downloadFreeBooksTool,
   explainAppTool,
@@ -352,6 +354,8 @@ export interface CloudChatTurnOptions {
   baseUrl: string;
   sessionId: string;
   bookId: string | null;
+  /** How hard the reader asked him to think. Everyday unless said. See `depth.ts` in samwell-shared. */
+  depth?: Depth;
   /**
    * Which Samwell is answering.
    *
@@ -1054,6 +1058,7 @@ export async function sendCloudChatTurn({
   baseUrl,
   sessionId,
   bookId,
+  depth = 'everyday',
   mode = 'samwell',
   metered = false,
   inactivityMs,
@@ -1293,6 +1298,8 @@ export async function sendCloudChatTurn({
       // The free route does not read it. Nothing says which model: that is the
       // server's business on every route.
       ...(mode === 'onboarding' && !metered ? {} : { mode }),
+      // How hard he was asked to think, as it stood when the turn began.
+      [DEPTH_PROP]: depth,
       // This build can follow podcasts and blogs, so the server offers them.
       // On both onboarding routes; see `ONBOARDING_FEEDS_PROP`.
       ...(mode === 'onboarding' ? { [ONBOARDING_FEEDS_PROP]: true } : {}),

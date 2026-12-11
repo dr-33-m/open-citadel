@@ -5,7 +5,7 @@
  *
  * Pure, so it can be tested on its own.
  */
-import type { CreditBalance, PeriodSpend } from 'samwell-shared';
+import { DEEP_COST_FACTOR, type CreditBalance, type Depth, type PeriodSpend } from 'samwell-shared';
 
 import { insiderMeterDetail } from '@/features/billing/utils/insider';
 import { MESSAGE_MIXES, roundDownToTwoFigures } from '@/features/billing/utils/plan-facts';
@@ -22,7 +22,7 @@ const LABELS: Record<keyof PeriodSpend, string> = {
 const ORDER: readonly (keyof PeriodSpend)[] = ['chats', 'listening', 'transcripts'];
 
 /** A message of the usual mix, in Neurons. */
-const TYPICAL_MESSAGE = MESSAGE_MIXES.find((mix) => mix.key === 'mixed')?.neurons ?? 15;
+const TYPICAL_MESSAGE = MESSAGE_MIXES.find((mix) => mix.key === 'mixed')?.neurons ?? 10;
 
 export interface UsageSpendLine {
   key: keyof PeriodSpend;
@@ -61,12 +61,15 @@ export function usageSummary({
   balance,
   spend,
   lifecycle,
+  depth = 'everyday',
   listeningHours,
 }: {
   balance: CreditBalance;
   /** Null from a server that does not say what was spent. */
   spend: PeriodSpend | null;
   lifecycle: SubscriptionLifecycle | null;
+  /** How hard he thinks: Deep makes a message cost more, so the same neurons make fewer. */
+  depth?: Depth;
   /** Hours the plan's whole month buys on the longest-lasting voice. */
   listeningHours: number | null;
 }): UsageSummary {
@@ -83,7 +86,7 @@ export function usageSummary({
         amount: spend[key].toLocaleString('en-US'),
       }))
     : [];
-  const messages = roundDownToTwoFigures(available / TYPICAL_MESSAGE);
+  const messages = roundDownToTwoFigures(available / (TYPICAL_MESSAGE * (depth === 'deep' ? DEEP_COST_FACTOR : 1)));
   const hours = listeningHours != null && grant > 0 ? (available / grant) * listeningHours : null;
 
   return {

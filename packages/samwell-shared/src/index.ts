@@ -9,6 +9,7 @@ export * from './compass-prompts';
 export * from './compass-tools';
 export * from './connectors';
 export * from './discovery-tools';
+export * from './depth';
 export * from './free-books';
 export * from './insider';
 export * from './journal';
