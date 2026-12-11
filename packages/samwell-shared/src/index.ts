@@ -7,6 +7,7 @@ export * from './chat-title';
 export * from './compass';
 export * from './compass-prompts';
 export * from './compass-tools';
+export * from './connectors';
 export * from './discovery-tools';
 export * from './free-books';
 export * from './insider';
