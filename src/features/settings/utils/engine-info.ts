@@ -31,7 +31,7 @@ export const ENGINE_INFO: Record<EngineMode, InfoContent> = {
       'Every plan has the same brains. A bigger plan just gives you more neurons.',
       'Deeper thinking and sharper insight than any phone can manage.',
       'Compass, for your goals, is only here.',
-      'Only what he needs for each answer leaves your phone.',
+      'Your chats and books stay on your phone. Only what each answer needs is sent, and none of it is kept.',
       'Needs an internet connection.',
     ],
   },
