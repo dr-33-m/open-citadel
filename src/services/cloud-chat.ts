@@ -91,6 +91,7 @@ import { answerApprovals, waitingApprovals } from '@/services/cloud-turn-approva
 import { createRequestResume } from '@/services/cloud-turn-resume';
 import { reportCloudReached, reportCloudUnreached } from '@/lib/network';
 import { createCircleWatch } from '@/utils/tool-circling';
+import { createThinkingClock } from '@/utils/thinking-clock';
 import {
   runDownloadFreeBooks,
   runFindFreeBooks,
@@ -1094,16 +1095,17 @@ export async function sendCloudChatTurn({
    */
   let reasoningMessageId: string | null = null;
   /*
-   * Thinking-time measurement. `thinkingStartedAt` is set on the first
-   * reasoning delta; `reportThinkingDone` fires `onThinkingDone` once, at the
-   * first answer token or when the turn ends, whichever comes first.
+   * Thinking-time measurement. The clock starts on the first reasoning delta;
+   * `reportThinkingDone` fires `onThinkingDone` once, at the first answer
+   * token or when the turn ends, whichever comes first.
    */
-  let thinkingStartedAt: number | null = null;
+  const thinkingClock = createThinkingClock();
   let thinkingReported = false;
   const reportThinkingDone = () => {
-    if (thinkingReported || thinkingStartedAt === null) return;
+    const seconds = thinkingClock.seconds();
+    if (thinkingReported || seconds === null) return;
     thinkingReported = true;
-    onThinkingDone?.(Math.max(1, Math.round((Date.now() - thinkingStartedAt) / 1000)));
+    onThinkingDone?.(seconds);
   };
 
   // Set from the RUN_FINISHED event so a turn that ended only because it ran
@@ -1349,7 +1351,7 @@ export async function sendCloudChatTurn({
            * "Working through that…" until new words arrive or the run ends.
            */
           if (!saidWhenToolCalled) endToolPhase();
-          thinkingStartedAt ??= Date.now();
+          thinkingClock.start();
           const messageId = (chunk as { messageId?: unknown }).messageId;
           if (typeof messageId === 'string' && messageId !== reasoningMessageId) {
             if (reasoningMessageId !== null && thinking && !thinking.endsWith('\n\n')) {
@@ -1567,9 +1569,11 @@ export async function sendCloudChatTurn({
           // Stop may have landed while the words were arriving; its clear ran
           // before this card existed, so nothing would ever answer it.
           if (aborted) break;
-          const approved = await useApprovalStore
-            .getState()
-            .requestApproval({ sessionId, toolName: approval.toolName, input: approval.input });
+          const approved = await thinkingClock.whileWaiting(() =>
+            useApprovalStore
+              .getState()
+              .requestApproval({ sessionId, toolName: approval.toolName, input: approval.input }),
+          );
           answers.set(approval.id, approved);
         }
         // Stopping answers the card with a no that nobody is to hear.

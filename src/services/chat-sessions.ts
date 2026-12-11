@@ -6,6 +6,7 @@ import { readChatImages, removeChatImages } from '@/services/chat-images';
 import { books, chatMessages, chatSessions, chatSuggestions, highlights, journeyNotes, thoughts, type BookKind } from '@/db/schema';
 import { isToolCallMessage } from '@/services/chat-transcript';
 import type { ChatImage } from '@/utils/chat-image';
+import { replyPreview } from '@/utils/reply-markers';
 import { parseActivity, serializeActivity, type TurnActivity } from '@/utils/turn-activity';
 
 /**
@@ -150,8 +151,10 @@ function lastMessages(): Map<string, string> {
     // A tool-call row is an assistant row carrying JSON, not something anybody
     // said. Rare as a last message, and unreadable when it happens.
     if (isToolCallMessage(row.content)) continue;
+    // His replies carry card markers and markdown that one line cannot draw.
     // The reader's message with no words was photos alone.
-    const text = row.content.trim() || (row.role === 'user' ? 'Photo' : '');
+    const text =
+      row.role === 'assistant' ? replyPreview(row.content) : row.content.trim() || 'Photo';
     if (text) previews.set(row.session_id, text.slice(0, PREVIEW_CHARS));
   }
   return previews;
