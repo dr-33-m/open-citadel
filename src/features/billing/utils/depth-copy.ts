@@ -1,21 +1,40 @@
 /**
  * What the two depths are called, and what each is for. One place, so the
- * switch and anything that mentions them say the same thing.
+ * switch and its sheets say the same thing.
+ *
+ * The switch itself says only the name and what it costs. What each is for
+ * is behind its "i".
  *
  * Pure, so it can be tested on its own.
  */
-import type { Choice } from '@/components/choice-chips';
 import { DEEP_COST_FACTOR, type Depth } from 'samwell-shared';
 
-export const DEPTH_LABEL = 'HOW HE THINKS';
+import type { Choice } from '@/components/choice-chips';
+import type { InfoContent } from '@/components/info-sheet';
+
+export const DEPTH_LABEL = 'THINKING EFFORT';
 
 export const DEPTH_CHOICES: Choice<Depth>[] = [
   { value: 'everyday', label: 'EVERYDAY', detail: 'LASTS LONGEST' },
-  { value: 'deep', label: 'DEEP', detail: `ABOUT ${DEEP_COST_FACTOR}× THE NEURONS` },
+  { value: 'deep', label: 'DEEP', detail: `${DEEP_COST_FACTOR}× THE NEURONS` },
 ];
 
-/** One line under the switch, for the one chosen. */
-export const DEPTH_ABOUT: Record<Depth, string> = {
-  everyday: 'Quick, capable answers. Your neurons go the furthest.',
-  deep: `More careful with hard problems, numbers and big questions. Uses about ${DEEP_COST_FACTOR} times the neurons, more on the hard ones.`,
+/** What each one's "i" opens. */
+export const DEPTH_INFO: Record<Depth, InfoContent> = {
+  everyday: {
+    label: DEPTH_LABEL,
+    title: 'Everyday',
+    line: 'Quick, capable answers for most things.',
+    points: ['Your neurons go the furthest.', 'The right choice for chatting, your reading and your goals.'],
+  },
+  deep: {
+    label: DEPTH_LABEL,
+    title: 'Deep',
+    line: 'More effort on hard problems, numbers and big questions.',
+    points: [
+      'Asks for more careful models when a question is hard.',
+      `Uses about ${DEEP_COST_FACTOR} times the neurons, and more on the hard ones.`,
+      'You can switch back at any time.',
+    ],
+  },
 };

@@ -1,10 +1,8 @@
 import React from 'react';
-import { View } from 'react-native';
 
 import { ChoiceChips } from '@/components/choice-chips';
-import { ThemedText } from '@/components/themed-text';
-import { DEPTH_ABOUT, DEPTH_CHOICES, DEPTH_LABEL } from '@/features/billing/utils/depth-copy';
-import { useThemeTokens } from '@/hooks/use-theme-tokens';
+import { InfoSheet } from '@/components/info-sheet';
+import { DEPTH_CHOICES, DEPTH_INFO, DEPTH_LABEL } from '@/features/billing/utils/depth-copy';
 import type { Depth } from 'samwell-shared';
 
 export interface DepthChoiceProps {
@@ -13,22 +11,20 @@ export interface DepthChoiceProps {
 }
 
 /**
- * How hard he thinks: Everyday or Deep, with what each is for under it. The
- * same chips as the reading voice's kinds, so choosing between a cheaper and
- * a dearer thing looks the same wherever it is.
+ * How hard he thinks: Everyday or Deep. The same chips as the reading voice's
+ * versions, with the same circled "i" for what each is for, so the page shows
+ * the choice and its cost and nothing more until somebody asks.
  */
 export function DepthChoice({ value, onChange }: DepthChoiceProps) {
-  const muted = useThemeTokens()['--color-muted-foreground'];
+  // Which one's sheet, kept while it slides away so its words do not vanish.
+  const [sheet, setSheet] = React.useState<{ depth: Depth; open: boolean } | null>(null);
+  const openInfo = React.useCallback((depth: Depth) => setSheet({ depth, open: true }), []);
+  const closeInfo = React.useCallback(() => setSheet((shown) => (shown ? { ...shown, open: false } : shown)), []);
 
   return (
-    <View className="gap-2">
-      <ThemedText type="labelSm" color={muted}>
-        {DEPTH_LABEL}
-      </ThemedText>
-      <ChoiceChips choices={DEPTH_CHOICES} value={value} onChange={onChange} gutter="none" fill />
-      <ThemedText type="bodySm" color={muted}>
-        {DEPTH_ABOUT[value]}
-      </ThemedText>
-    </View>
+    <>
+      <ChoiceChips label={DEPTH_LABEL} choices={DEPTH_CHOICES} value={value} onChange={onChange} onInfo={openInfo} gutter="none" fill />
+      <InfoSheet visible={sheet?.open ?? false} onClose={closeInfo} info={sheet ? DEPTH_INFO[sheet.depth] : null} />
+    </>
   );
 }
