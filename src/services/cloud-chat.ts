@@ -1393,6 +1393,15 @@ export async function sendCloudChatTurn({
           for (const part of lastAssistantToolCalls(client.getMessages())) {
             if (circles.record(part.id, part.name, part.arguments)) circling = true;
           }
+          /*
+           * A turn to be paused is stopped here, not when the loop below next
+           * looks: by then the client has sent the tool's result, and the
+           * model is writing another answer nobody will read. In a microtask,
+           * because the client has not taken this chunk in yet.
+           */
+          if (circling || continuationsThisTurn >= TOOL_LOOP_CEILING) {
+            queueMicrotask(() => client.stop());
+          }
         }
         resume.markFinished();
       }
