@@ -1,0 +1,66 @@
+import React from 'react';
+import { View } from 'react-native';
+import type { ConnectorId } from 'samwell-shared';
+
+import { ActionButton, ActionButtonRow } from '@/components/action-button';
+import { CalendarDays, Plug, RefreshCw, Send, X, type LucideIcon } from '@/components/icons';
+import { ThemedText } from '@/components/themed-text';
+import { Card } from '@/components/ui/card';
+import { PrefixIcon } from '@/components/ui/prefix-icon';
+import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
+import type { ConnectorCardData } from '@/features/connectors/utils/connector-view';
+import { useThemeTokens } from '@/hooks/use-theme-tokens';
+
+const ICONS: Record<ConnectorId, LucideIcon> = { buffer: Send, google_calendar: CalendarDays };
+
+type ConnectorCardProps = ConnectorCardData & {
+  /** A sign-in is under way, here or on another card, so no second one starts. */
+  busy: boolean;
+  onConnect: (id: ConnectorId) => void;
+  onToggle: (id: ConnectorId, enabled: boolean) => void;
+  onDisconnect: (id: ConnectorId) => void;
+};
+
+/**
+ * One connector: what it is, how it stands, and what can be done about it.
+ * Once connected, the switch says whether Samwell may use it.
+ */
+export function ConnectorCard({ id, label, state, line, busy, onConnect, onToggle, onDisconnect }: ConnectorCardProps) {
+  const tokens = useThemeTokens();
+  const gold = tokens['--color-primary'];
+  const muted = tokens['--color-muted-foreground'];
+  const switchable = state === 'on' || state === 'off';
+  const connected = switchable || state === 'reconnect';
+
+  return (
+    <Card className="gap-4 p-4">
+      <View className="flex-row items-center gap-3">
+        <PrefixIcon icon={ICONS[id]} size={40} color={gold} />
+        <View className="flex-1 gap-0.5">
+          <ThemedText type="bodyMd">{label}</ThemedText>
+          <ThemedText type="bodySm" color={muted}>
+            {line}
+          </ThemedText>
+        </View>
+        {switchable ? (
+          <Switch
+            value={state === 'on'}
+            onValueChange={(enabled) => onToggle(id, enabled)}
+            accessibilityLabel={`Let Samwell use ${label}`}
+          />
+        ) : null}
+      </View>
+      <ActionButtonRow>
+        {state === 'available' ? (
+          <ActionButton icon={Plug} tint={gold} label="CONNECT" disabled={busy} onPress={() => onConnect(id)} />
+        ) : null}
+        {state === 'connecting' ? <ActionButton leading={<Spinner size="sm" />} label="CONNECTING" disabled /> : null}
+        {state === 'reconnect' ? (
+          <ActionButton icon={RefreshCw} tint={gold} label="CONNECT AGAIN" disabled={busy} onPress={() => onConnect(id)} />
+        ) : null}
+        {connected ? <ActionButton icon={X} tint={muted} label="DISCONNECT" onPress={() => onDisconnect(id)} /> : null}
+      </ActionButtonRow>
+    </Card>
+  );
+}

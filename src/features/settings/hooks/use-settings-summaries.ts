@@ -57,6 +57,7 @@ export function useSettingsSummaries(): Record<SettingsPane, string> {
       voice: voiceSummary({ mode, name: voice }),
       podcasts: podcastSummary({ skipBackSec, skipForwardSec }),
       memory: 'Your story, as Samwell tells it',
+      connectors: 'Apps Samwell can use for you',
     };
   }, [samwellMode, ttsVoice, brain, cloudBrain, plan, signedIn, email, isGuest, skipBackSec, skipForwardSec]);
 }
