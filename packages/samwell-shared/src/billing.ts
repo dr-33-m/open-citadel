@@ -306,6 +306,23 @@ export interface CreditBalance {
   termEndsAt: string | null;
 }
 
+/** Neurons spent since this period began, by what they went on. For the usage page. */
+export interface PeriodSpend {
+  /** Samwell's replies, and the small work around them (titles, tags, notes). */
+  chats: number;
+  /** Cloud voices reading aloud. */
+  listening: number;
+  /** Podcast transcripts. */
+  transcripts: number;
+}
+
+/** Which of those a usage record's `kind` counts toward. */
+export function spendBucket(kind: string | null): keyof PeriodSpend {
+  if (kind === 'tts') return 'listening';
+  if (kind === 'transcribe' || kind === 'transcribe_names') return 'transcripts';
+  return 'chats';
+}
+
 export const NO_PLAN_BALANCE: CreditBalance = {
   plan: null,
   source: null,

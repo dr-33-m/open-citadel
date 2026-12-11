@@ -1086,3 +1086,47 @@ describe('usage_events migration', () => {
     }
   });
 });
+
+describe('readPeriodSpend', () => {
+  async function spent(id: string, kind: string, credits: number, atMs = nowMs): Promise<void> {
+    await client.execute({
+      sql: `INSERT INTO usage_events (id, account_id, model_id, status, counts_toward_limit, kind, created_at_ms)
+            VALUES (?, ?, 'm', 'completed', 1, ?, ?)`,
+      args: [id, ACCOUNT, kind, atMs],
+    });
+    await client.execute({
+      sql: `INSERT INTO credit_ledger (id, account_id, type, credits, balance_after, request_id, created_at_ms)
+            VALUES (?, ?, 'AI_USAGE', ?, 0, ?, ?)`,
+      args: [`usage:${id}`, ACCOUNT, -credits, id, atMs],
+    });
+  }
+
+  it('says what this period went on', async () => {
+    await seedPlan({ balance: 500 });
+    await spent('a', 'chat', 30);
+    await spent('b', 'compass_chat', 10);
+    await spent('c', 'chat_title', 1);
+    await spent('d', 'tts', 25);
+    await spent('e', 'transcribe', 12);
+    await spent('f', 'transcribe_names', 2);
+
+    expect(await billing.readPeriodSpend(ACCOUNT)).toEqual({ chats: 41, listening: 25, transcripts: 14 });
+  });
+
+  it('leaves out what was spent before the period began', async () => {
+    await seedPlan({ balance: 500 });
+    await client.execute({
+      sql: 'UPDATE account_credits SET period_start_ms = ? WHERE account_id = ?',
+      args: [NOW - DAY_MS, ACCOUNT],
+    });
+    await spent('old', 'chat', 90, NOW - 2 * DAY_MS);
+    await spent('new', 'chat', 5);
+
+    expect(await billing.readPeriodSpend(ACCOUNT)).toEqual({ chats: 5, listening: 0, transcripts: 0 });
+  });
+
+  it('is all noughts before anything is spent', async () => {
+    await seedPlan();
+    expect(await billing.readPeriodSpend(ACCOUNT)).toEqual({ chats: 0, listening: 0, transcripts: 0 });
+  });
+});

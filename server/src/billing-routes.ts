@@ -46,6 +46,8 @@ billingRoutes.get('/me', async (c) => {
 
   return c.json({
     balance,
+    // What the Neurons already spent this period went on.
+    spend: balance.plan ? await billing.readPeriodSpend(accountId) : null,
     // The cloud reading voices: what this plan reaches and how long it lasts,
     // as Neurons and hours. Every voice is listed with the plan that opens
     // it, so a locked maker can be drawn with its plan's name.

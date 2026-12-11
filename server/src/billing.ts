@@ -55,9 +55,11 @@ import {
     applyMonthlyGrant,
     planForEntitlement,
     planRank,
+    spendBucket,
     type CreditBalance,
     type CreditSource,
     type InsiderDuration,
+    type PeriodSpend,
     type PlanId,
 } from 'samwell-shared';
 
@@ -157,6 +159,8 @@ export interface BillingService {
    * something; see `GET /billing/me`.
    */
   readEntitlement(accountId: string, options?: { fresh?: boolean }): Promise<CreditBalance>;
+  /** What this period's Neurons have gone on so far. */
+  readPeriodSpend(accountId: string): Promise<PeriodSpend>;
   /** Bypasses the cache and replaces the effective plan from RevenueCat's complete customer state. */
   syncEntitlement(
     accountId: string,
@@ -1517,6 +1521,26 @@ export function createBillingService(options: BillingOptions): BillingService {
     return { balance: total, adjusted };
   }
 
+  async function readPeriodSpend(accountId: string): Promise<PeriodSpend> {
+    // The ledger says what each spend cost, its usage record what it was for.
+    const result = await client.execute({
+      sql: `SELECT e.kind AS kind, SUM(-l.credits) AS spent
+            FROM credit_ledger l
+            LEFT JOIN usage_events e ON e.id = l.request_id
+            WHERE l.account_id = ?
+              AND l.type = 'AI_USAGE'
+              AND l.created_at_ms >= COALESCE(
+                (SELECT period_start_ms FROM account_credits WHERE account_id = ?), 0)
+            GROUP BY e.kind`,
+      args: [accountId, accountId],
+    });
+    const spend: PeriodSpend = { chats: 0, listening: 0, transcripts: 0 };
+    for (const row of result.rows) {
+      spend[spendBucket(row.kind == null ? null : String(row.kind))] += Math.max(0, Number(row.spent));
+    }
+    return spend;
+  }
+
   async function readLedger(
     accountId: string,
     limit: number,
@@ -1554,6 +1578,7 @@ export function createBillingService(options: BillingOptions): BillingService {
 
   return {
     readEntitlement,
+    readPeriodSpend,
     syncEntitlement,
     grantMonthly,
     ledgerKeyFor,
