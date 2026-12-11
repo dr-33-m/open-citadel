@@ -1,4 +1,4 @@
-import { IMAGE_TOKEN_ESTIMATE } from 'samwell-shared';
+import { IMAGE_TOKEN_ESTIMATE, imageStandIn, textWithStandIn } from 'samwell-shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -75,22 +75,24 @@ describe('an attached image', () => {
   it('counts as a flat figure, not as the text of its bytes', () => {
     const tokens = estimateMessageTokens(photo() as never);
     expect(tokens).toBeGreaterThanOrEqual(words + IMAGE_TOKEN_ESTIMATE);
-    expect(tokens).toBeLessThan(words + IMAGE_TOKEN_ESTIMATE + 10);
+    expect(tokens).toBeLessThan(words + IMAGE_TOKEN_ESTIMATE + 30);
   });
 
   it('counts each one', () => {
     const two = { role: 'user', content: [...photo().content, photo().content[1]] };
     const difference = estimateMessageTokens(two as never) - estimateMessageTokens(photo() as never);
     expect(difference).toBeGreaterThanOrEqual(IMAGE_TOKEN_ESTIMATE);
-    expect(difference).toBeLessThan(IMAGE_TOKEN_ESTIMATE + 10);
+    expect(difference).toBeLessThan(IMAGE_TOKEN_ESTIMATE + 30);
   });
 
-  it('reads as a placeholder, so its bytes never reach a summary', () => {
-    expect(contentText(photo() as never)).toBe('What is this page about?\n[image]');
+  it('reads as a line saying it was there, so its bytes never reach a summary', () => {
+    expect(contentText(photo() as never)).toBe(`${imageStandIn(1)}\nWhat is this page about?`);
   });
 
-  it('still tells one conversation from another that differs only in the picture', () => {
-    expect(fingerprintMessages([photo()] as never)).not.toBe(fingerprintMessages([photo('B'.repeat(40))] as never));
+  // The phone sends the stand-in once newer photos push this one out of the window.
+  it('is the same message to a checkpoint once its bytes are no longer sent', () => {
+    const aged = user(textWithStandIn('What is this page about?', 1));
+    expect(fingerprintMessages([aged] as never)).toBe(fingerprintMessages([photo()] as never));
   });
 });
 

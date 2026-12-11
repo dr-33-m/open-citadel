@@ -1,11 +1,14 @@
 import React from 'react';
 import { create } from 'zustand';
 
+import type { ChatImage } from '@/utils/chat-image';
+
 /** Every sheet the Samwell page can raise. One open at a time. */
 export type SamwellSheet =
   | 'book'
   | 'post'
   | 'episode'
+  | 'photo'
   | 'history'
   | 'deck'
   | 'planner'
@@ -34,7 +37,7 @@ type SamwellUiStore = {
    * The reader's message, drawn before the store has it (an on-device first
    * turn is a real wait), under the id it will be committed with.
    */
-  pendingUserMessage: { id: string; content: string } | null;
+  pendingUserMessage: { id: string; content: string; images?: ChatImage[] } | null;
   /**
    * The composer card's height, without the toolbox under it: what a
    * transcript keeps clear of. It changes when the field grows a line, not

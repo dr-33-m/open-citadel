@@ -8,6 +8,7 @@
  *
  * Nothing here is logged.
  */
+import { imageStandIn } from 'samwell-shared';
 
 /** About 3,000 tokens: a screenful of posts or a busy week. */
 export const CONNECTOR_RESULT_MAX_CHARACTERS = 12_000;
@@ -27,13 +28,16 @@ type Block = { type?: string; text?: string; uri?: string; resource?: { text?: s
 
 export type RawResult = { content?: unknown; structuredContent?: unknown; isError?: boolean };
 
-/** One content block as words. An image or a sound becomes a line saying it was there. */
+/**
+ * One content block as words. An image or a sound becomes a line saying it was
+ * there; for an image, the same line the rest of the app uses.
+ */
 function blockText(label: string, block: Block): string {
   switch (block.type) {
     case 'text':
       return block.text ?? '';
     case 'image':
-      return `[An image from ${label} was left out. Only its text can be read here.]`;
+      return imageStandIn(1);
     case 'audio':
       return `[A recording from ${label} was left out. Only its text can be read here.]`;
     case 'resource':

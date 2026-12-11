@@ -100,7 +100,8 @@ import {
   runListBlogs,
 } from '@/services/onboarding-tools';
 import { createOnboardingClientTools } from '@/services/onboarding-tools/client-tools';
-import { isToolCallMessage } from '@/services/chat-transcript';
+import { cloudMessages } from '@/services/cloud-chat-images';
+import type { ChatImage } from '@/utils/chat-image';
 import { buildJourneySnapshot } from '@/services/journey';
 import { buildMemoryBlock } from '@/services/samwell-memory';
 import {
@@ -342,6 +343,8 @@ type StoredChatMessage = {
   createdAt: string;
   /** What he did before this reply, said back to him by `earlierToolUseMessages`. */
   activity?: TurnActivity | null;
+  /** The photos the reader sent with it. */
+  images?: readonly ChatImage[];
 };
 
 export interface CloudChatTurnOptions {
@@ -393,6 +396,8 @@ export interface CloudChatTurnOptions {
   inactivityMs?: number;
   history: StoredChatMessage[];
   content: string;
+  /** Photos sent with this message. `content` may then be empty. */
+  images?: readonly ChatImage[];
   onStreamingContent: (content: string) => void;
   /**
    * The model's reasoning so far, as one growing string.
@@ -518,7 +523,7 @@ function journeyMessages(mode: SamwellTurnMode): UIMessage[] {
 }
 
 /**
- * The lookups behind his earlier replies, which `toUIMessage` leaves out.
+ * The lookups behind his earlier replies, which the history leaves out.
  *
  * A system message, as the journey is, so the server lifts it into the system
  * prompts and it never sits in the conversation as words he said. Without it
@@ -531,19 +536,6 @@ function earlierToolUseMessages(mode: SamwellTurnMode, history: StoredChatMessag
   const note = earlierToolUseNote(history);
   if (!note) return [];
   return [{ id: 'samwell-earlier-tools', role: 'system', createdAt: new Date(), parts: [{ type: 'text', content: note }] }];
-}
-
-function toUIMessage(message: StoredChatMessage): UIMessage | null {
-  if (message.role === 'tool' || isToolCallMessage(message.content)) {
-    return null;
-  }
-
-  return {
-    id: message.id,
-    role: message.role,
-    createdAt: new Date(message.createdAt),
-    parts: [{ type: 'text', content: message.content }],
-  };
 }
 
 function textFromMessage(message: UIMessage | undefined): string {
@@ -1066,6 +1058,7 @@ export async function sendCloudChatTurn({
   inactivityMs,
   history,
   content,
+  images,
   onStreamingContent,
   onThinkingContent,
   onThinkingDone,
@@ -1223,11 +1216,9 @@ export async function sendCloudChatTurn({
 
   await preflightCloudServer(baseUrl);
 
-  const initialMessages = [
-    ...journeyMessages(mode),
-    ...earlierToolUseMessages(mode, history),
-    ...history.map(toUIMessage).filter((message): message is UIMessage => message !== null),
-  ];
+  // Photos are read off the phone here, so only the turns that send them hold them.
+  const sent = await cloudMessages(history, content, images);
+  const initialMessages = [...journeyMessages(mode), ...earlierToolUseMessages(mode, history), ...sent.history];
 
   /*
    * Progress is what the settle deadline measures, not wall clock. A reasoning
@@ -1485,7 +1476,7 @@ export async function sendCloudChatTurn({
      * approvals, which end a request without continuing it.
      */
     let sendFailure = null as Error | null;
-    client.sendMessage(content).catch((err: unknown) => {
+    client.sendMessage(sent.outgoing).catch((err: unknown) => {
       sendFailure = err instanceof Error ? err : new Error(String(err));
     });
 
