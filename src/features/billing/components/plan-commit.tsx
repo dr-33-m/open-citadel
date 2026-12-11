@@ -1,8 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { ActionButton } from '@/components/action-button';
-import { Headphones } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { GoldButton, type ButtonMark } from '@/components/ui/gold-button';
 import { Touchable } from '@/components/ui/touchable';
@@ -23,21 +21,18 @@ export interface PlanCommitProps {
   /** What is charged and how often. */
   terms: string | null;
   dismiss: { label: string; onPress: () => void } | null;
-  /** Hear the voices first, beside the button as its equal. */
-  sample?: { onPress: () => void; disabled: boolean } | null;
 }
 
 /**
- * The foot of the paywall: the button, what it charges and how it renews, the
- * way out, and the legal links.
+ * The foot of the plan sizes: the button, what it charges and how it renews,
+ * the way out, and the legal links.
  *
  * One block, pinned under whatever scrolls, so the price, the renewal terms
  * and the links are always on screen with the button that buys (App Review
  * 3.1.2, and Play's disclosure rule).
  */
-export function PlanCommit({ action, note, terms, dismiss, sample = null }: PlanCommitProps) {
-  const tokens = useThemeTokens();
-  const muted = tokens['--color-muted-foreground'];
+export function PlanCommit({ action, note, terms, dismiss }: PlanCommitProps) {
+  const muted = useThemeTokens()['--color-muted-foreground'];
 
   return (
     <View className="gap-2">
@@ -46,24 +41,7 @@ export function PlanCommit({ action, note, terms, dismiss, sample = null }: Plan
           {note}
         </ThemedText>
       ) : null}
-      {action ? (
-        <View className="flex-row gap-3">
-          {sample ? (
-            <ActionButton
-              icon={Headphones}
-              label="HEAR SAMPLES"
-              tint={tokens['--color-primary']}
-              centered
-              className="h-10 flex-1"
-              disabled={sample.disabled}
-              onPress={sample.onPress}
-            />
-          ) : null}
-          <View className="flex-1">
-            <GoldButton {...action} size="compact" />
-          </View>
-        </View>
-      ) : null}
+      {action ? <GoldButton {...action} size="compact" /> : null}
       {terms ? (
         <ThemedText type="bodySm" color={muted} className="text-center">
           {terms}

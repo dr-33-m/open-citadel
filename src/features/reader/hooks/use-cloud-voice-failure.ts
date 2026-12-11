@@ -112,7 +112,7 @@ export function useCloudVoiceFailure(readerRef: React.RefObject<ReadiumViewRef |
       visible: plansVisible,
       onClose: closePlans,
       line: lapsed ? 'Every plan has every cloud voice. Pick one and the book carries on.' : 'Get more Neurons and the book carries on.',
-      infoOpensOn: 'voices' as const,
+      pitch: 'voices' as const,
       onActivated,
     },
   };

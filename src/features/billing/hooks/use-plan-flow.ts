@@ -5,6 +5,7 @@ import { usePlanOfferFacts } from '@/features/billing/hooks/use-plan-facts';
 import type { PlanSalePicker } from '@/features/billing/hooks/use-plan-sale';
 import { PLAN_ICON } from '@/features/billing/utils/plan-icon';
 import { planScreen, sizeRows } from '@/features/billing/utils/plan-offer-copy';
+import type { Pitch } from '@/features/billing/utils/plan-pitch';
 import { defaultSize, openingView, planReader, type PlanView } from '@/features/billing/utils/plan-reader';
 import { storePrices } from '@/features/billing/utils/price';
 
@@ -18,13 +19,16 @@ import { storePrices } from '@/features/billing/utils/price';
  */
 export function usePlanFlow({
   sale,
+  pitch = 'mentor',
   wallLine,
   initialView,
   onDismiss,
 }: {
   sale: PlanSalePicker;
-  /** Why the paywall is up: the line under the title for somebody without a plan. */
-  wallLine: string;
+  /** Which half of the plan leads. */
+  pitch?: Pitch;
+  /** Why the paywall rose, said under the title in place of the pitch's own line. */
+  wallLine?: string;
   initialView?: PlanView;
   /** NOT NOW, where the paywall can be put away. */
   onDismiss?: () => void;
@@ -38,7 +42,7 @@ export function usePlanFlow({
   const selected = picked && rows.some((row) => !row.held && row.plan === picked) ? picked : defaultSize(facts);
   const buying: PlanId = view === 'offer' ? 'maester' : selected;
   const prices = storePrices(sale.packages);
-  const screen = planScreen(facts, { view, selected, price: prices[buying] ?? null, wallLine });
+  const screen = planScreen(facts, { view, selected, price: prices[buying] ?? null, pitch, wallLine });
   const failed = sale.failed && !sale.ready;
   const back = React.useCallback(() => setView('offer'), []);
   const buy = screen.action;
@@ -46,20 +50,22 @@ export function usePlanFlow({
 
   return {
     view,
-    /** The plan the button, or HEAR SAMPLES, is about. */
+    /** The plan the button is about. */
     buying,
     canGoBack: view === 'sizes' && screen.back !== null,
     back,
     header: { title: screen.title, line: screen.line, back: screen.back, onBack: back },
-    offer: {
-      plan: facts.insider && facts.plan ? facts.plan : ('maester' as const),
+    /** What the paywall's main view shows. */
+    offer: { pitch, voices: sale.voices?.models ?? [] },
+    /** Over its button: the price, or the way to ask the store again. */
+    price: {
       price: prices.maester ?? null,
       showPrice: !facts.insider,
-      voices: sale.voices,
       failed,
       onRetry: sale.onRetry,
-      onMore: screen.more ? () => setView('sizes') : null,
     },
+    /** To the three sizes, or null where there is nothing bigger. */
+    onMore: screen.more ? () => setView('sizes') : null,
     sizes: { rows, prices, selected, onSelect: setPicked, failed, onRetry: sale.onRetry },
     commit: {
       action: buy

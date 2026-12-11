@@ -3,11 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   LITE_SPEED_FIXED,
   CLOUD_PLANS_ELSEWHERE,
-  CLOUD_PLANS_LINE,
   CLOUD_INFO,
   CLOUD_SPEED_FIXED,
-  CLOUD_VOICES_SOON,
-  CLOUD_WITH_A_PLAN,
   ENHANCED_UNSUPPORTED,
   ON_DEVICE_KINDS,
   onDeviceHint,
@@ -42,9 +39,6 @@ describe('the copy', () => {
   it('never uses an em dash', () => {
     const lines = [
       LITE_SPEED_FIXED,
-      CLOUD_VOICES_SOON,
-      CLOUD_WITH_A_PLAN,
-      CLOUD_PLANS_LINE,
       CLOUD_PLANS_ELSEWHERE,
       CLOUD_INFO.title,
       ...CLOUD_INFO.points,

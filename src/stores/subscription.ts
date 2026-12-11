@@ -5,6 +5,7 @@ import type {
 import {
     CREDIT_PLANS,
     NO_PLAN_BALANCE,
+    type PeriodSpend,
     planRank,
     type CreditBalance,
     type InsiderRedemption,
@@ -64,6 +65,8 @@ type SubscriptionState = {
   status: SubscriptionStatus;
   plan: PlanId | null;
   balance: CreditBalance;
+  /** What this period's Neurons went on. Null until read, or from an older server. */
+  spend: PeriodSpend | null;
   /** Store renewal state. Access itself remains authoritative on the server. */
   lifecycle: SubscriptionLifecycle | null;
   /** A purchase or a restore is in flight; which plan, so one card spins. */
@@ -196,6 +199,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   status: 'unknown',
   plan: null,
   balance: NO_PLAN_BALANCE,
+  spend: null,
   lifecycle: null,
   busy: null,
   loading: false,
@@ -209,6 +213,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       status: 'unknown',
       plan: null,
       balance: NO_PLAN_BALANCE,
+      spend: null,
       lifecycle: null,
       busy: null,
       loading: false,
@@ -252,12 +257,13 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
           { headers: await cloudHeaders() },
         );
         if (!response.ok) throw new Error(`Samwell Cloud answered ${response.status}.`);
-        const body = (await response.json()) as { balance: CreditBalance };
+        const body = (await response.json()) as { balance: CreditBalance; spend?: PeriodSpend | null };
         if (generation !== accountGeneration) return;
         set({
           status: body.balance.plan ? 'active' : 'none',
           plan: body.balance.plan,
           balance: body.balance,
+          spend: body.spend ?? null,
           error: null,
         });
       } catch (error) {

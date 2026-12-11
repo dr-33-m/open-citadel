@@ -16,7 +16,7 @@ export type DeviceVoiceRow =
  * size (`VoiceListRows`): a heading, a voice on one line, and a voice with
  * a second line under its name. Measured on a Galaxy A33.
  */
-const ROW_HEIGHT = { header: 32, voice: 57, voiceWithDetail: 77 } as const;
+const ROW_HEIGHT = { header: 32, voice: 69, voiceWithDetail: 69 } as const;
 
 /**
  * About how tall these rows will be once they are all drawn.

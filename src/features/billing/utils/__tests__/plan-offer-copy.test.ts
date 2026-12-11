@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { NO_PLAN_BALANCE, PLAN_ORDER, type PlanId } from 'samwell-shared';
 
 import {
-  ROUTER_LINE,
-  ROUTER_PITCH,
-  TRUST_LINE,
   downgradeRows,
   downgradeScreen,
   planScreen,
@@ -58,9 +55,20 @@ describe('a first-time buyer', () => {
     const { view, screen: s } = opening(NEW, '$6');
     expect(planReader(NEW)).toBe('new');
     expect(view).toBe('offer');
-    expect(s).toMatchObject({ title: 'Samwell Cloud', line: WALL, more: true, back: null, dismiss: null });
-    expect(s.action).toMatchObject({ plan: 'maester', label: 'START FOR $6 A MONTH' });
+    expect(s).toMatchObject({ title: 'Personal mentor.', line: WALL, more: true, back: null, dismiss: null });
+    expect(s.action).toMatchObject({ plan: 'maester', label: 'GET SAMWELL CLOUD' });
+    expect(s.action?.accessibilityLabel).toContain('$6 a month');
     expect(s.terms).toBe('Renews monthly. Cancel any time.');
+  });
+
+  it('is pitched on the voices where a voice was the wall, each half with its own line', () => {
+    expect(planScreen(NEW, { view: 'offer', selected: 'maester', price: '$6', pitch: 'voices' })).toMatchObject({
+      title: 'Instant audiobooks.',
+      line: 'Your books and blogs read lively.',
+    });
+    expect(planScreen(NEW, { view: 'offer', selected: 'maester', price: '$6' }).line).toBe(
+      'Samwell guides you with the best AI brains.',
+    );
   });
 
   it('sees all three sizes one tap deeper, with Maester chosen and a way back', () => {
@@ -182,8 +190,9 @@ describe('an insider', () => {
 describe('a slow or failed offering', () => {
   it('draws the whole screen at once, and never a price the store has not quoted', () => {
     const s = opening(NEW, null).screen;
-    expect(s).toMatchObject({ title: 'Samwell Cloud', line: WALL, more: true });
-    expect(s.action?.label).toBe('START');
+    expect(s).toMatchObject({ title: 'Personal mentor.', line: WALL, more: true });
+    expect(s.action?.label).toBe('GET SAMWELL CLOUD');
+    expect(s.action?.accessibilityLabel).not.toContain('a month');
     expect(screen(NEW, 'sizes', 'maester', null).terms).toBe('Renews monthly. Cancel any time.');
   });
 });
@@ -235,7 +244,7 @@ describe('the words', () => {
   );
 
   it('never uses an em dash, and never promises all the brains in the world', () => {
-    for (const text of [...every, ROUTER_LINE, TRUST_LINE, ROUTER_PITCH]) {
+    for (const text of every) {
       expect(text ?? '').not.toContain('—');
       expect(text ?? '').not.toMatch(/all the brains/i);
     }

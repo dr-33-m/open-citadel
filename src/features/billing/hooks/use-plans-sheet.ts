@@ -4,6 +4,7 @@ import { showToast } from '@/components/toast/toast-provider';
 import { useInsiderCode } from '@/features/billing/hooks/use-insider-code';
 import { usePlanFlow } from '@/features/billing/hooks/use-plan-flow';
 import { usePlanSale } from '@/features/billing/hooks/use-plan-sale';
+import type { Pitch } from '@/features/billing/utils/plan-pitch';
 import type { PlanView } from '@/features/billing/utils/plan-reader';
 import { useBackHandler } from '@/hooks/use-back-handler';
 import { useCloudIdentity } from '@/hooks/use-cloud-identity';
@@ -23,11 +24,13 @@ async function signIn(): Promise<void> {
 export function usePlansSheet({
   onClose,
   line,
+  pitch,
   onActivated,
   initialView,
 }: {
   onClose: () => void;
-  line: string;
+  line?: string;
+  pitch?: Pitch;
   onActivated?: () => void;
   initialView?: PlanView;
 }) {
@@ -61,7 +64,7 @@ export function usePlansSheet({
   }, [openedActive, refresh]);
 
   const { picker } = usePlanSale({ enabled: identity.kind !== 'unknown', onActivated: activated });
-  const flow = usePlanFlow({ sale: picker, wallLine: line, initialView, onDismiss: onClose });
+  const flow = usePlanFlow({ sale: picker, pitch, wallLine: line, initialView, onDismiss: onClose });
   useBackHandler(flow.canGoBack, flow.back);
 
   const code = useInsiderCode();

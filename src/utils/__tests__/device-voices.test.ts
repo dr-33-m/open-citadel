@@ -89,8 +89,8 @@ describe('estimatedRowsHeight', () => {
     const rows = deviceVoiceRows([voice('en-au-x-a', 'en-AU')]);
     // DEFAULT, System default (one line), ENGLISH, one voice with its language under it.
     expect(kinds(rows)).toHaveLength(4);
-    expect(estimatedRowsHeight(rows)).toBe(32 + 57 + 32 + 77);
-    expect(estimatedRowsHeight(rows, 1.5)).toBe(297);
+    expect(estimatedRowsHeight(rows)).toBe(32 + 69 + 32 + 69);
+    expect(estimatedRowsHeight(rows, 1.5)).toBe(303);
     expect(estimatedRowsHeight([])).toBe(0);
   });
 });

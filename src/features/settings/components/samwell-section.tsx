@@ -1,14 +1,13 @@
-import { Cloud, Smartphone } from "@/components/icons";
 import React from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
 import { KeptAlive } from "@/components/kept-alive";
-import { ModeCard } from "@/components/mode-card";
 import {
     EngineInfoSheet,
     type EngineMode,
 } from "@/components/settings/engine-info-sheet";
+import { TextSwitch } from "@/components/text-switch";
 import { ThemedText } from "@/components/themed-text";
 import { ACCOUNT_ENABLED } from "@/constants/logto";
 import { getCloudBlocker } from "@/features/chat/utils/cloud-access";
@@ -32,7 +31,7 @@ import { asColor } from "@/utils/colors";
  *
  * Both panels are kept once drawn (`KeptAlive`) and the one not showing is
  * built ahead, once nothing is moving. So choosing the other engine reveals a
- * panel that already exists: the card answers on the press, and the plans are
+ * panel that already exists: the switch answers on the press, and the plans are
  * simply there rather than arriving behind a placeholder each time.
  */
 export const SamwellSection = React.memo(function SamwellSection({
@@ -57,7 +56,7 @@ export const SamwellSection = React.memo(function SamwellSection({
   );
   const nativeAvailable = React.useMemo(() => isExecuTorchAvailable(), []);
   const displayedMode = previewMode ?? samwellMode;
-  // The cards answer the press; the panel under them follows a beat behind
+  // The switch answers the press; the panel under it follows a beat behind
   // when it has to be built first, so building it never holds the press up.
   const shownMode = React.useDeferredValue(displayedMode);
   const landed = useSettledOnce();
@@ -111,24 +110,14 @@ export const SamwellSection = React.memo(function SamwellSection({
 
   return (
     <View className="gap-4">
-      <View className="flex-row gap-3" accessibilityRole="radiogroup">
-        <ModeCard
-          active={displayedMode === "offline"}
-          icon={Smartphone}
-          label="On-device"
-          description="Samwell on your device."
-          onSelect={selectOffline}
-          onInfo={() => setInfoSheet("offline")}
-        />
-        <ModeCard
-          active={displayedMode === "cloud"}
-          icon={Cloud}
-          label="Cloud"
-          description="Samwell in the cloud."
-          onSelect={selectCloud}
-          onInfo={() => setInfoSheet("cloud")}
-        />
-      </View>
+      <TextSwitch<EngineMode>
+        options={[
+          { value: "offline", label: "ON-DEVICE", onInfo: () => setInfoSheet("offline") },
+          { value: "cloud", label: "CLOUD", onInfo: () => setInfoSheet("cloud") },
+        ]}
+        value={displayedMode}
+        onChange={(mode) => (mode === "offline" ? selectOffline() : selectCloud())}
+      />
 
       <KeptAlive active={shownMode === "offline"} warm={landed} className="gap-4">
         {nativeAvailable ? (

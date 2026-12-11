@@ -54,9 +54,8 @@ export function VoiceListSheet({
   const total = loading ? null : voiceTotalLabel(rows);
   return (
     // Fixed height, one detent, and a plain `Sheet.ScrollView` rather than
-    // `Sheet.FlatList` — the same shape `PlanInfoSheet` uses, which is the
-    // one other sheet in the app genuinely nested inside another open sheet
-    // (via `stackBehavior="push"`, same as here). FlashList's gesture
+    // `Sheet.FlatList`, because this sheet can be nested inside another open
+    // sheet (via `stackBehavior="push"`). FlashList's gesture
     // registration (`Sheet.FlatList`'s `useBottomSheetScrollableCreator`) is
     // what every *other* nested-in-a-sheet picker in this codebase avoids —
     // `Select`'s own sheet presentation isn't used inside a sheet either, in

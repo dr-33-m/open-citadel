@@ -11,7 +11,7 @@ import { useAiVoiceEngine } from '@/features/tts/hooks/use-ai-voice-engine';
 import { useEnhancedFit } from '@/features/tts/hooks/use-enhanced-fit';
 import { useVoiceKind } from '@/features/tts/hooks/use-voice-kind';
 import { OnDeviceVoiceSwitch } from '@/features/tts/components/on-device-voice-switch';
-import { VoiceSourceCards } from '@/features/tts/components/voice-source-cards';
+import { VoiceSourceSwitch } from '@/features/tts/components/voice-source-switch';
 import { EnhancedFitMark } from '@/features/tts/components/enhanced-fit-mark';
 import { EnhancedFitSheet } from '@/features/tts/components/enhanced-fit-sheet';
 import { CloudSourcePane } from '@/features/tts/components/cloud-source-pane';
@@ -31,7 +31,7 @@ import { asColor } from '@/utils/colors';
 /** The kinds, left to right as the switch draws them. */
 const KIND_ORDER = ON_DEVICE_KINDS.map((kind) => kind.mode);
 
-/** The sources, left to right as their cards sit. */
+/** The sources, left to right as the switch draws them. */
 const SOURCE_ORDER: readonly VoiceSource[] = ['device', 'cloud'];
 
 export interface TtsSettingsPanelProps {
@@ -47,7 +47,7 @@ export interface TtsSettingsPanelProps {
    */
   warm?: boolean;
   /**
-   * Only the cloud's voices, with no source cards: opened from a book
+   * Only the cloud's voices, with no source switch: opened from a book
    * being heard, which only a cloud voice can read. Choosing one is still
    * the reader's cloud voice; the phone's voices stay as they were.
    */
@@ -58,10 +58,10 @@ export interface TtsSettingsPanelProps {
  * The reading voice's settings. The first choice is where the voice runs:
  * on-device, or in the cloud. Cloud without a plan can still be chosen, and
  * shows the plans where its voices would be (`useVoiceSource`,
- * `CloudVoicePlans`); with one, its pane offers the voice box, its version,
- * the voice and its speed (`CloudVoicePane`). The "i" on the Cloud card
- * says where the page goes and what is paid for. The two sources'
- * controls trade places under the cards, as the kinds do under their switch.
+ * `CloudVoicePlans`); with one, its pane offers the kind of voice, the voice,
+ * its quality and speed (`CloudVoicePane`). The "i" on Cloud says where the
+ * page goes and what is paid for. The two sources' controls trade places
+ * under the switch, as the kinds do under theirs.
  * On-device then has two kinds, on one switch, and each shows its own controls:
  *
  * - Enhanced (`ai`): which voice box reads (Paradee, Supertonic or Kokoro), then that
@@ -93,7 +93,7 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
   const { source, mode, liteVoiceId, selectKind, selectDevice: backToDevice, selectPhoneVoice } = useVoiceKind();
   const ai = useAiVoiceEngine();
   const voiceSource = useVoiceSource({ source, selectDevice: backToDevice });
-  const cloud = useCloudVoicePane({ sample: voiceSource.sample, cloudOnly });
+  const cloud = useCloudVoicePane({ cloudOnly });
 
   React.useEffect(() => {
     // The phone's first answer is the slow one, so it is asked for now,
@@ -154,10 +154,9 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
       ) : null}
 
       {cloudOnly ? null : (
-        <VoiceSourceCards
+        <VoiceSourceSwitch
           source={voiceSource.shown}
           cloudLocked={voiceSource.cloudLocked}
-          cloudStatus={voiceSource.cloudStatus}
           onSelectDevice={voiceSource.selectDevice}
           onSelectCloud={voiceSource.selectCloud}
           onCloudInfo={openCloudInfo}
@@ -183,7 +182,7 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
                 </ThemedText>
               ) : null}
               {/* The switch and what it shows are one group, closer to each
-                  other than to the cards above: each kind's line sits right under it. */}
+                  other than to the switch above: each kind's line sits right under it. */}
               <View className="gap-2">
                 {canSwitchKind ? <OnDeviceVoiceSwitch mode={mode} onChange={selectKind} /> : null}
                 <SwitchPanes order={KIND_ORDER} value={mode} warm={warm} panes={panes} />
@@ -193,23 +192,15 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
           cloud: (
             <CloudSourcePane
               view={voiceSource.pane}
-              selling={voiceSource.selling}
               warm={warm}
-              sampling={voiceSource.sample ? { plan: voiceSource.sample.plan, onBack: voiceSource.stopSampling } : null}
               voices={{
-                selection: cloud.selection,
-                boxes: cloud.boxes,
-                contents: cloud.contents,
+                tiers: cloud.tiers,
+                content: cloud.content,
                 info: cloud.info,
-                timeNote: cloud.timeNote,
-                figuresLabel: cloud.figuresLabel,
-                sampleLabel: cloud.sampleLabel,
-                warm,
                 onMaker: cloud.chooseMaker,
                 onModel: cloud.chooseModel,
                 onVoice: cloud.chooseVoice,
               }}
-              plans={{ onSample: voiceSource.startSampling }}
               onRetry={voiceSource.retry}
             />
           ),

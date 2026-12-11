@@ -1,62 +1,68 @@
 import React from 'react';
 import { View } from 'react-native';
 
+import { PitchBody } from '@/features/billing/components/pitch-body';
 import { PlanCommit } from '@/features/billing/components/plan-commit';
-import { PlanOffer } from '@/features/billing/components/plan-offer';
+import { PlanOfferFooter } from '@/features/billing/components/plan-offer-footer';
+import { PlanOfferHeader } from '@/features/billing/components/plan-offer-header';
 import { PlanSheetHeader } from '@/features/billing/components/plan-sheet-header';
 import { PlanSizes } from '@/features/billing/components/plan-sizes';
-import { PlanWaysIn } from '@/features/billing/components/plan-ways-in';
 import { usePlanFlow } from '@/features/billing/hooks/use-plan-flow';
 import type { PlanSalePicker } from '@/features/billing/hooks/use-plan-sale';
-import type { PlanSpend } from '@/features/billing/utils/plan-spend';
-import type { PlanId } from 'samwell-shared';
+import type { Pitch } from '@/features/billing/utils/plan-pitch';
 
 /**
  * The paywall drawn on a page rather than in a sheet: Samwell's cloud panel
  * in Settings, and the Cloud reading voice, for a reader without a plan.
  *
- * The same pieces as `PlansSheet`, with the button, its terms and the legal
- * links straight under what they buy, since the page scrolls as one.
+ * The same pieces as `PlansSheet`, with the price and the button straight
+ * under what they buy, since the page scrolls as one.
  *
  * A container: the state is `usePlanFlow`'s.
  */
 export function PlanPicker({
-  line,
+  pitch = 'mentor',
   sale,
-  infoOpensOn,
-  onSample,
   onAccount,
   onInsiderCode,
 }: {
-  /** The line under the title. The reason it is on screen. */
-  line: string;
+  /** Which half of the plan leads. */
+  pitch?: Pitch;
   sale: PlanSalePicker;
-  infoOpensOn?: PlanSpend;
-  /** Hear the voices before buying: puts HEAR SAMPLES beside the button. */
-  onSample?: (plan: PlanId) => void;
   /** Sign in instead: for somebody whose account already holds a plan. */
   onAccount?: () => void;
   /** Redeem an insider code instead. */
   onInsiderCode?: () => void;
 }) {
-  const flow = usePlanFlow({ sale, wallLine: line });
-  const offering = flow.view === 'offer';
-  const sample = onSample ? { onPress: () => onSample(flow.buying), disabled: sale.busy !== null } : null;
+  const flow = usePlanFlow({ sale, pitch });
+
+  if (flow.view !== 'offer') {
+    return (
+      <View className="gap-4">
+        <PlanSheetHeader {...flow.header} />
+        <PlanSizes {...flow.sizes} />
+        <PlanCommit {...flow.commit} />
+      </View>
+    );
+  }
 
   return (
-    <View className="gap-4">
-      <PlanSheetHeader {...flow.header} />
-      {offering ? <PlanOffer {...flow.offer} infoOpensOn={infoOpensOn} /> : <PlanSizes {...flow.sizes} />}
-      <PlanCommit {...flow.commit} sample={sample} />
-      {offering ? (
-        <PlanWaysIn
-          onRestore={sale.onRestore}
-          restoring={sale.busy === 'restore'}
-          disabled={sale.busy !== null}
-          onAccount={onAccount}
-          onInsiderCode={onInsiderCode}
-        />
-      ) : null}
+    <View className="gap-8 pt-4">
+      <PlanOfferHeader {...flow.header} />
+      <PitchBody {...flow.offer} />
+      <PlanOfferFooter
+        {...flow.offer}
+        {...flow.commit}
+        price={flow.price}
+        onMore={flow.onMore}
+        waysIn={{
+          onRestore: sale.onRestore,
+          restoring: sale.busy === 'restore',
+          disabled: sale.busy !== null,
+          onAccount,
+          onInsiderCode,
+        }}
+      />
     </View>
   );
 }

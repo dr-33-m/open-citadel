@@ -84,10 +84,6 @@ export type CloudPaneView = 'voices' | 'plans' | 'checking' | 'unreachable';
  * already paying is never shown a price list; a server that never answered
  * offers to ask again.
  *
- * A reader without a plan who asked to hear a plan's samples is shown its
- * voices in place of the plans, and only then: sampling never stands in for
- * the wait, since somebody who may be paying is not sampling.
- *
  * A build that cannot sell has no plans to show, so it falls to the voices,
  * which draw nothing without a plan (its Cloud card is shut anyway).
  */
@@ -95,21 +91,18 @@ export function cloudPaneView({
   status,
   identity,
   canSell,
-  sampling = false,
 }: {
   /** The subscription store's status. */
   status: 'unknown' | 'unavailable' | 'none' | 'active' | 'unreachable';
   /** Who the phone is to the server: an account or a guest is `held`. */
   identity: 'unknown' | 'none' | 'held';
   canSell: boolean;
-  /** A plan's samples are being heard, from the plans. */
-  sampling?: boolean;
 }): CloudPaneView {
   if (status === 'active') return 'voices';
   if (identity === 'unknown') return 'checking';
   if (identity === 'held' && status === 'unknown') return 'checking';
   if (identity === 'held' && status === 'unreachable') return 'unreachable';
-  return canSell && !sampling ? 'plans' : 'voices';
+  return canSell ? 'plans' : 'voices';
 }
 
 /** How many past choices are kept: one a version is plenty, and the catalogue is small. */

@@ -112,13 +112,6 @@ describe('where a choice lands', () => {
     expect(cloudPaneView({ status: 'unreachable', identity: 'held', canSell: true })).toBe('unreachable');
   });
 
-  it('shows the voices of a plan being sampled, and never over the wait', () => {
-    expect(cloudPaneView({ status: 'none', identity: 'held', canSell: true, sampling: true })).toBe('voices');
-    expect(cloudPaneView({ status: 'unknown', identity: 'none', canSell: true, sampling: true })).toBe('voices');
-    expect(cloudPaneView({ status: 'unknown', identity: 'held', canSell: true, sampling: true })).toBe('checking');
-    expect(cloudPaneView({ status: 'unreachable', identity: 'held', canSell: true, sampling: true })).toBe('unreachable');
-  });
-
   it('has no plans to show in a build that cannot sell them', () => {
     expect(cloudPaneView({ status: 'none', identity: 'held', canSell: false })).toBe('voices');
   });

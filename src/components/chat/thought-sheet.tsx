@@ -6,7 +6,6 @@ import { FitSheet } from '@/components/fit-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { thoughtForLabel } from '@/components/ui/reasoning';
 import { spacing } from '@/constants/theme';
-import { ROUTER_LINE } from '@/features/billing/utils/plan-offer-copy';
 import { useThemeTokens } from '@/hooks/use-theme-tokens';
 import { replyThoughtTitle, type ReplyThought } from '@/utils/reply-thought';
 
@@ -35,9 +34,11 @@ export function ThoughtSheet({ visible, onClose, reply }: ThoughtSheetProps) {
   const header = (
     <View className="gap-1 px-6 pb-3">
       <ThemedText type="headlineSm">{title}</ThemedText>
-      <ThemedText type="bodySm" color={muted}>
-        {thought ? 'What Samwell worked through before he answered.' : ROUTER_LINE}
-      </ThemedText>
+      {thought ? (
+        <ThemedText type="bodySm" color={muted}>
+          What Samwell worked through before he answered.
+        </ThemedText>
+      ) : null}
     </View>
   );
 

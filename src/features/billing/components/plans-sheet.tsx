@@ -5,25 +5,26 @@ import { PageFade } from '@/components/scroll-fades';
 import { Sheet } from '@/components/ui/sheet';
 import { InsiderCodeSheet } from '@/features/billing/components/insider-code-sheet';
 import { PlanCommit } from '@/features/billing/components/plan-commit';
-import { PlanOffer } from '@/features/billing/components/plan-offer';
+import { PitchBody } from '@/features/billing/components/pitch-body';
+import { PlanOfferFooter } from '@/features/billing/components/plan-offer-footer';
+import { PlanOfferHeader } from '@/features/billing/components/plan-offer-header';
 import { PlanSheetHeader } from '@/features/billing/components/plan-sheet-header';
 import { PlanSizes } from '@/features/billing/components/plan-sizes';
-import { PlanWaysIn } from '@/features/billing/components/plan-ways-in';
 import { usePlansSheet } from '@/features/billing/hooks/use-plans-sheet';
 import type { PlanView } from '@/features/billing/utils/plan-reader';
-import type { PlanSpend } from '@/features/billing/utils/plan-spend';
+import type { Pitch } from '@/features/billing/utils/plan-pitch';
 
 export interface PlansSheetProps {
   visible: boolean;
   onClose: () => void;
-  /** Why the plans are on screen: the one line under the title, for somebody without one. */
-  line: string;
+  /** Why the plans are on screen: said under the headline, in place of the pitch's own line. */
+  line?: string;
   /** A plan is active: the sheet has closed itself, and the wall behind it can go. */
   onActivated?: () => void;
   /** The view it opens on. Left out, it follows who is looking. */
   initialView?: PlanView;
-  /** The side the card's info sheet opens on: the voices, where a voice is what the wall was. */
-  infoOpensOn?: PlanSpend;
+  /** Which half of the plan leads: the voices, where a voice is what the wall was. */
+  pitch?: Pitch;
   /**
    * Opened from inside another sheet (the reader's voice sheet). It then
    * rises over that sheet instead of replacing it, which would unmount this.
@@ -75,23 +76,26 @@ export function PlansSheetHost({
 }
 
 /** Inside the sheet, so it mounts with it. A header, what scrolls, and the pinned commit. */
-function PlansSheetBody({ infoOpensOn, ...props }: Omit<PlansSheetProps, 'visible' | 'nested'>) {
+function PlansSheetBody(props: Omit<PlansSheetProps, 'visible' | 'nested'>) {
   const { flow, waysIn, insiderSheet } = usePlansSheet(props);
   const offering = flow.view === 'offer';
 
   return (
     <>
       <View className="px-6">
-        <PlanSheetHeader {...flow.header} />
+        {offering ? <PlanOfferHeader {...flow.header} /> : <PlanSheetHeader {...flow.header} />}
       </View>
       <PageFade edges="both" surface="popover">
-        <Sheet.ScrollView className="flex-1" contentContainerClassName="gap-6 px-6 py-4">
-          {offering ? <PlanOffer {...flow.offer} infoOpensOn={infoOpensOn} /> : <PlanSizes {...flow.sizes} />}
-          {offering && waysIn ? <PlanWaysIn {...waysIn} /> : null}
+        <Sheet.ScrollView className="flex-1" contentContainerClassName="grow justify-center px-6 py-4">
+          {offering ? <PitchBody {...flow.offer} /> : <PlanSizes {...flow.sizes} />}
         </Sheet.ScrollView>
       </PageFade>
       <View className="px-6 pt-3">
-        <PlanCommit {...flow.commit} />
+        {offering ? (
+          <PlanOfferFooter {...flow.offer} {...flow.commit} price={flow.price} onMore={flow.onMore} waysIn={waysIn} />
+        ) : (
+          <PlanCommit {...flow.commit} />
+        )}
       </View>
       <InsiderCodeSheet {...insiderSheet} nested />
     </>

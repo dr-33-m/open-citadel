@@ -13,6 +13,7 @@
 import { CREDIT_PLANS, PLAN_ORDER, planRank, type PlanId } from 'samwell-shared';
 
 import { messageRange } from '@/features/billing/utils/plan-facts';
+import { PITCH_COPY, type Pitch } from '@/features/billing/utils/plan-pitch';
 import {
   biggerPlan,
   isLow,
@@ -22,13 +23,6 @@ import {
   type PlanView,
 } from '@/features/billing/utils/plan-reader';
 
-/** Samwell's pitch, in the one line the card has room for. */
-export const ROUTER_LINE = 'He picks the best brain for each message.';
-/** Under the card, beside the padlock. */
-export const TRUST_LINE = 'None of his brains keep what you send.';
-/** The longer form, behind the card's "i". */
-export const ROUTER_PITCH =
-  "Samwell has the world's best brains at his disposal. For each message he picks the one that fits: a fast one for a quick question, the strongest for a hard one.";
 /** Under the three sizes. */
 export const SIZES_FOOTNOTE = 'Harder questions use more neurons. Plans differ only in how many.';
 
@@ -119,7 +113,7 @@ function terms(price: string | null): string {
   return price ? `${price} a month. ${RENEWS}` : RENEWS;
 }
 
-function offerScreen(facts: PlanOfferFacts, price: string | null, wallLine: string): PlanScreen {
+function offerScreen(facts: PlanOfferFacts, price: string | null, pitch: Pitch, wallLine?: string): PlanScreen {
   if (facts.insider && facts.plan) {
     const bigger = biggerPlan(facts.plan) !== null;
     return {
@@ -132,14 +126,16 @@ function offerScreen(facts: PlanOfferFacts, price: string | null, wallLine: stri
   }
   return {
     ...NOTHING,
-    title: 'Samwell Cloud',
-    line: wallLine,
+    title: PITCH_COPY[pitch].title,
+    // A wall says why the paywall rose; otherwise the pitch speaks.
+    line: wallLine ?? PITCH_COPY[pitch].line,
     more: true,
     action: {
       plan: 'maester',
+      // The price stands over the button, the largest figure on the screen.
+      label: 'GET SAMWELL CLOUD',
       // Never a price the store has not quoted.
-      label: price ? `START FOR ${price} A MONTH` : 'START',
-      accessibilityLabel: `Start ${CREDIT_PLANS.maester.label}${price ? `, ${price} a month` : ''}`,
+      accessibilityLabel: `Get ${CREDIT_PLANS.maester.label}${price ? `, ${price} a month` : ''}`,
     },
     terms: RENEWS,
   };
@@ -200,9 +196,15 @@ function sizesScreen(facts: PlanOfferFacts, selected: PlanId, price: string | nu
 /** The paywall for this reader, on this view. `price` is the store's for whatever the button buys. */
 export function planScreen(
   facts: PlanOfferFacts,
-  { view, selected, price, wallLine }: { view: PlanView; selected: PlanId; price: string | null; wallLine: string },
+  {
+    view,
+    selected,
+    price,
+    pitch = 'mentor',
+    wallLine,
+  }: { view: PlanView; selected: PlanId; price: string | null; pitch?: Pitch; wallLine?: string },
 ): PlanScreen {
-  return view === 'offer' ? offerScreen(facts, price, wallLine) : sizesScreen(facts, selected, price);
+  return view === 'offer' ? offerScreen(facts, price, pitch, wallLine) : sizesScreen(facts, selected, price);
 }
 
 /** The manage sheet's way down: a smaller plan, from the next renewal. */

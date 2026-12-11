@@ -43,25 +43,6 @@ export function listeningSpan(models: readonly VoiceModelView[], plan: PlanId | 
   return `${sameUnit ? least.value : least.short}\u2013${most.short}`;
 }
 
-/** One voice box: who makes the voices, and how long the reader's month lasts on them. */
-export interface VoiceBox {
-  maker: string;
-  /** As its tab reads: "ELEVENLABS". */
-  label: string;
-  /** "54 MIN-1.9 H", under the name. */
-  time: string | null;
-}
-
-/** The voice boxes in catalogue order. */
-export function voiceBoxes(models: readonly VoiceModelView[], plan: PlanId | null): VoiceBox[] {
-  const makers = [...new Set(models.map((model) => model.maker))];
-  return makers.map((maker) => ({
-    maker,
-    label: maker.toUpperCase(),
-    time: listeningSpan(models.filter((model) => model.maker === maker), plan),
-  }));
-}
-
 /** One version of a voice box, as its chip reads: its name, and how long a month lasts on it. */
 export interface VoiceVersion {
   value: string;

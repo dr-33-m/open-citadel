@@ -3,27 +3,24 @@ import React from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
-import { ActionButton } from "@/components/action-button";
 import { useOnScreen } from "@/components/kept-alive";
-import { LogIn, Settings } from "@/components/icons";
+import { LogIn } from "@/components/icons";
 import { ThemedText } from "@/components/themed-text";
 import { showToast } from "@/components/toast/toast-provider";
 import { Card } from "@/components/ui/card";
 import { GoldButton } from "@/components/ui/gold-button";
-import { PrefixIcon } from "@/components/ui/prefix-icon";
 import { ACCOUNT_ENABLED } from "@/constants/logto";
 import {
     PURCHASES_ENABLED,
     REVENUECAT_TEST_STORE,
 } from "@/constants/revenuecat";
-import { CreditMeter } from "@/features/billing/components/credit-meter";
+import { CloudUsage } from "@/features/billing/components/cloud-usage";
 import { PlanCheckCard } from "@/features/billing/components/plan-check-card";
 import { PlanPicker } from "@/features/billing/components/plan-picker";
 import { SubscriptionManagementSheet } from "@/features/billing/components/subscription-management-sheet";
 import { useBillingLifecycle } from "@/features/billing/hooks/use-billing-lifecycle";
 import { CAN_SELL_PLANS } from "@/features/billing/utils/can-sell";
-import { PLAN_ICON } from "@/features/billing/utils/plan-icon";
-import { ROUTER_LINE } from "@/features/billing/utils/plan-offer-copy";
+import { useCloudUsage } from "@/features/billing/hooks/use-cloud-usage";
 import { biggerPlan } from "@/features/billing/utils/plan-reader";
 import { usePlanSale } from "@/features/billing/hooks/use-plan-sale";
 import { useCloudIdentity } from "@/hooks/use-cloud-identity";
@@ -31,7 +28,6 @@ import { useSettingsStore } from "@/stores/settings";
 import { useSubscriptionStore } from "@/stores/subscription";
 import { useUpgradeOffer } from "@/stores/upgrade-offer";
 import { asColor } from "@/utils/colors";
-import { CREDIT_PLANS } from "samwell-shared";
 
 /**
  * The cloud engine's panel.
@@ -66,8 +62,6 @@ export function CloudPanel({
   const balance = useSubscriptionStore((s) => s.balance);
   const lifecycle = useSubscriptionStore((s) => s.lifecycle);
   const busy = useSubscriptionStore((s) => s.busy);
-  const loading = useSubscriptionStore((s) => s.loading);
-  const error = useSubscriptionStore((s) => s.error);
   const refresh = useSubscriptionStore((s) => s.refresh);
   const manage = useSubscriptionStore((s) => s.manage);
   const openUpgrade = useUpgradeOffer((s) => s.open);
@@ -93,6 +87,7 @@ export function CloudPanel({
   });
   const { offer, onChoose, onRestore } = sale;
   useBillingLifecycle(focused ? identity.id : null);
+  const usage = useCloudUsage(plan, offer.packages);
   const [manageVisible, setManageVisible] = React.useState(false);
 
   /*
@@ -211,7 +206,6 @@ export function CloudPanel({
             reader had chosen springs back to the default. */}
         <PlanPicker
           key="plans"
-          line="One plan, and he is ready to answer. No account needed."
           sale={sale.picker}
           /* The other ways in, listed with the restore under the plans. The
              account one goes to the account card rather than opening the
@@ -255,7 +249,6 @@ export function CloudPanel({
       <>
         <PlanPicker
           key="plans"
-          line="One plan, and he is ready to answer."
           sale={sale.picker}
           /* Signed in, or a phone whose own plan has lapsed: the account
              has nothing more to offer, a code still does. */
@@ -279,45 +272,13 @@ export function CloudPanel({
 
   return (
     <>
-      <Card className="gap-3 p-4">
-        <View className="gap-1">
-          <ThemedText type="labelSm" color={asColor(mutedForeground)}>
-            BRAIN
-          </ThemedText>
-          <ThemedText type="bodyMd">{ROUTER_LINE}</ThemedText>
-        </View>
-
-        <CreditMeter
-          balance={balance}
-          lifecycle={lifecycle}
-          loading={loading}
-          error={error}
-          onRefresh={() => void refresh({ fresh: true })}
-          onMore={CAN_SELL_PLANS && plan && biggerPlan(plan) ? openUpgrade : undefined}
+      {usage ? (
+        <CloudUsage
+          {...usage}
+          onManage={() => setManageVisible(true)}
+          onMore={CAN_SELL_PLANS && plan && biggerPlan(plan) ? openUpgrade : null}
         />
-
-        {plan ? (
-          <View className="flex-row flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-            <View className="min-w-0 flex-1 gap-0.5">
-              <ThemedText type="labelSm" color={asColor(mutedForeground)}>
-                CURRENT PLAN
-              </ThemedText>
-              <View className="flex-row items-center gap-3 pt-1">
-                <PrefixIcon icon={PLAN_ICON[plan]} size={36} />
-                <ThemedText type="bodyMd" numberOfLines={2} className="shrink">
-                  {CREDIT_PLANS[plan].label}
-                </ThemedText>
-              </View>
-            </View>
-            <ActionButton
-              icon={Settings}
-              label="MANAGE PLAN"
-              tint={asColor(mutedForeground)}
-              onPress={() => setManageVisible(true)}
-            />
-          </View>
-        ) : null}
-      </Card>
+      ) : null}
 
       {plan ? (
         <SubscriptionManagementSheet

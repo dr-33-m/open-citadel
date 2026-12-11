@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CLOUD_VOICE_CATALOG, listedVoices, type VoiceModelView } from 'samwell-shared';
 
-import { boxContents, cloudFigures, listeningSpan, versionInfo, voiceBoxes, voiceVersions } from '@/features/tts/utils/cloud-voice-cards';
+import { boxContents, cloudFigures, listeningSpan, versionInfo, voiceVersions } from '@/features/tts/utils/cloud-voice-cards';
 
 const VIEWS: VoiceModelView[] = CLOUD_VOICE_CATALOG.map((model, at) => ({
   id: model.id,
@@ -18,16 +18,6 @@ const VIEWS: VoiceModelView[] = CLOUD_VOICE_CATALOG.map((model, at) => ({
   hoursByPlan: { archmaester: 90 / (at + 1) },
 }));
 const of = (maker: string) => VIEWS.filter((model) => model.maker === maker);
-
-describe('voiceBoxes', () => {
-  it('lists each box once, with how long the plan’s month lasts on it, and locks none', () => {
-    expect(voiceBoxes(VIEWS, 'archmaester')).toEqual([
-      { maker: 'Kokoro', label: 'KOKORO', time: '90 H' },
-      { maker: 'Google', label: 'GOOGLE', time: '30\u201345 H' },
-      { maker: 'ElevenLabs', label: 'ELEVENLABS', time: '18\u201323 H' },
-    ]);
-  });
-});
 
 describe('listeningSpan', () => {
   const lasting = (hours: number) => ({ ...VIEWS[0], hours, hoursByPlan: {} });
