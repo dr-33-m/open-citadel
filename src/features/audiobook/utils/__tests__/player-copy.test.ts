@@ -24,6 +24,10 @@ describe('the listening sheet', () => {
     }
   });
 
+  it('keeps the line under the title short', () => {
+    expect(listenInfo('android').line?.split(/\s+/).length).toBeLessThanOrEqual(10);
+  });
+
   it('says where Highlight is only on an iPhone', () => {
     expect(listenInfo('ios').points.join(' ')).toMatch(/Highlight/);
     expect(listenInfo('android').points.join(' ')).not.toMatch(/Highlight/);
