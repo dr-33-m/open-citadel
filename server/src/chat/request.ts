@@ -52,26 +52,6 @@ export function readMode(props: RunParams['forwardedProps']): SamwellMode {
   return 'reading';
 }
 
-/*
- * The one knob the app's cloud tune sheet dials, read from the same forwarded
- * props as the model id. A hint, not contract: a stale client that sends
- * nothing gets `medium`, and one that still sends the old four-way
- * `reasoningEffort` is understood too.
- */
-const THINKING_BUDGETS = ['low', 'medium', 'high'] as const;
-export type ThinkingBudget = (typeof THINKING_BUDGETS)[number];
-
-export function readThinkingBudget(props: RunParams['forwardedProps']): ThinkingBudget {
-  const raw =
-    props.thinkingBudget ??
-    // Older builds sent a four-way reasoning effort; `off` had no reasoning at
-    // all, which the floor now does a little of.
-    props.reasoningEffort;
-  if ((THINKING_BUDGETS as readonly unknown[]).includes(raw)) return raw as ThinkingBudget;
-  if (raw === 'off') return 'low';
-  return 'medium';
-}
-
 /**
  * Whether the reader just spoke. A request that answers an interrupt (an
  * approval, a device tool's result) carries `resume` and is the same turn.
@@ -92,7 +72,6 @@ export async function readChatRequest(c: Context) {
     // Onboarding's podcasts and blogs, for a build that can follow them. See
     // `ONBOARDING_FEEDS_PROP`.
     onboardingFeeds: readOnboardingFeeds(params.forwardedProps),
-    thinkingBudget: readThinkingBudget(params.forwardedProps),
     isNewUserTurn: isCountableUserTurn(params),
     /** The session's grounding, which the app sends as system messages. */
     sessionSystemPrompts: systemPrompts,

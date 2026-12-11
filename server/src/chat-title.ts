@@ -9,7 +9,7 @@ import {
 } from 'samwell-shared';
 
 import { runStructuredAnalysis } from './structured-analysis.js';
-import { listCloudModels, recordUsageEvent, resolveModelId } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
 
@@ -24,11 +24,7 @@ chatTitleRoutes.post('/title', async (c) => {
     throw new HTTPException(400, { message: parsed.error.message });
   }
 
-  const knownModels = await listCloudModels();
-  const modelId = resolveModelId(
-    parsed.data.modelId,
-    knownModels.map((model) => model.id),
-  );
+  const modelId = await getUtilityModelId();
   const usageEventId = `chat-title-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   await recordUsageEvent({
@@ -39,12 +35,11 @@ chatTitleRoutes.post('/title', async (c) => {
     kind: 'chat_title',
   });
 
-  const { modelId: _requestedModel, ...payload } = parsed.data;
   // Validated loosely, then trimmed to fit — see SuggestChatTitleModelSchema.
   const result = await runStructuredAnalysis({
     modelId,
     systemPrompts: [SUGGEST_CHAT_TITLE_PROMPT],
-    messages: [{ role: 'user', content: JSON.stringify(payload) }],
+    messages: [{ role: 'user', content: JSON.stringify(parsed.data) }],
     schema: SuggestChatTitleModelSchema,
     usageEventId,
     failureCode: 'chat_title_failed',

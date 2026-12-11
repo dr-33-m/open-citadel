@@ -23,7 +23,7 @@ import {
 } from '@/features/samwell/hooks/use-chat-sheets';
 import { useCompassGoalSheets, usePlannerSheet } from '@/features/samwell/hooks/use-compass-sheets';
 import { useCompassWarm } from '@/features/samwell/hooks/use-compass-warm';
-import { useBrainSheetCloud, useStartInCloud } from '@/features/samwell/hooks/use-samwell-brains';
+import { useStartInCloud } from '@/features/samwell/hooks/use-samwell-brains';
 import { useSamwellSheet, useSheetAsked, type SamwellSheet } from '@/stores/samwell-ui';
 
 /**
@@ -72,12 +72,11 @@ function GoalSheets() {
 }
 
 function Hosts() {
-  const cloud = useBrainSheetCloud();
   const startInCloud = useStartInCloud();
   return (
     <>
       <PlansSheetHost ref={plansSheet} line="Samwell Cloud needs a plan to answer." onActivated={startInCloud} />
-      <BrainSheetHost ref={brainSheet} cloud={cloud} />
+      <BrainSheetHost ref={brainSheet} />
     </>
   );
 }

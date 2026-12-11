@@ -12,7 +12,7 @@ function chunk<T>(items: T[], size: number): T[][] {
  *
  * The showing tab's own tools take the first row, its lead first (the book in
  * Reading, Log today in Compass). What belongs to the whole conversation, the
- * brain and the history, comes after them, so it opens the second row unless
+ * history and on-device the brain, comes after them, so it opens the second row unless
  * the tab has more than a row of its own (Compass with Past goals), whose
  * overflow then goes first. Every row is shared out evenly by its tiles, so a
  * row of two is two wide tiles and never three with a hole.

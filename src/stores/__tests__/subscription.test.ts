@@ -31,11 +31,6 @@ vi.mock('@/services/purchases', () => {
 vi.mock('@/services/purchase-lifecycle', () => ({
   subscriptionLifecycle: vi.fn(() => null),
 }));
-vi.mock('@/stores/settings', () => ({
-  useSettingsStore: {
-    getState: () => ({ cloudModelId: null, setCloudModelId: vi.fn() }),
-  },
-}));
 
 const ACTIVE_RESPONSE = {
   balance: {
@@ -48,7 +43,6 @@ const ACTIVE_RESPONSE = {
     periodEndsAt: '2026-10-11T00:00:00.000Z',
     termEndsAt: null,
   },
-  models: [],
 };
 
 function deferredResponse(): {
@@ -258,7 +252,7 @@ describe('redeeming an insider code', () => {
     const earlyRead = useSubscriptionStore.getState().refresh();
     const redeeming = useSubscriptionStore.getState().redeemInsider('A1B2C-3D4E5-F6A7B-8C9D0');
     early.resolve(
-      Response.json({ balance: { ...ACTIVE_RESPONSE.balance, plan: null, source: null }, models: [] }),
+      Response.json({ balance: { ...ACTIVE_RESPONSE.balance, plan: null, source: null } }),
     );
     await earlyRead;
     await redeeming;

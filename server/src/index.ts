@@ -5,7 +5,7 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import { logger } from 'hono/logger';
-import { PLAN_ORDER, modelsForPlan, type CloudModelOption, type PlanId } from 'samwell-shared';
+import { PLAN_ORDER, ROUTER_MODEL, type CloudModelOption } from 'samwell-shared';
 import { z } from 'zod';
 
 import { accountRoutes } from './account-routes.js';
@@ -28,12 +28,11 @@ import { tagsRoutes } from './tags.js';
 import { takeawayRoutes } from './takeaway.js';
 import {
   deleteCloudModel,
-  getDefaultModelId,
   getOnboardingModelId,
+  getUtilityModelId,
   initDb,
   insertCloudModel,
   listCloudModels,
-  setDefaultModelToFront,
   updateCloudModel,
 } from './db.js';
 import { sweepInsiderRegrants, sweepStaleReservations } from './billing.js';
@@ -165,6 +164,9 @@ app.get('/health', async (c) => {
     // says what a phone below them is being told.
     appGate: gateConfigFromEnv(),
     models: models.map((model) => model.id),
+    // Who answers a chat turn, and the model the server runs its own jobs on.
+    routerModel: ROUTER_MODEL,
+    utilityModel: await getUtilityModelId(),
     // Which model the house is paying for on the onboarding route.
     //
     // Reported for the same reason as the two flags above: it is set by an
@@ -173,22 +175,6 @@ app.get('/health', async (c) => {
     // first conversation is served by the wrong model and quietly billed to
     // nobody. Not sensitive — the catalogue is already in this response.
     onboardingModel: await getOnboardingModelId(),
-    /*
-     * How many models each plan can actually reach, and whether any of them
-     * have prices yet.
-     *
-     * Both are silent failures otherwise. `min_plan` defaults to the dearest
-     * tier, deliberately, so a catalogue carried across from before plans
-     * existed leaves every cheaper plan with nothing to talk to — a paying
-     * reader would open the picker and find it empty, and nothing in a log
-     * would say why. A model with no price is the other half: it cannot be
-     * charged for, so it has to refuse the turn.
-     *
-     * One curl says whether the catalogue has been set up for plans.
-     */
-    modelsByPlan: Object.fromEntries(
-      PLAN_ORDER.map((plan) => [plan, modelsForPlan(models, plan).length]),
-    ),
     modelsMissingPrices: models
       .filter((model) => model.inputPricePerMillion === null || model.outputPricePerMillion === null)
       .map((model) => model.id),
@@ -204,49 +190,28 @@ app.get('/health', async (c) => {
   });
 });
 
-app.get('/models', async (c) => {
-  const models = await listCloudModels();
-  return c.json({
-    models,
-    defaultModelId: await getDefaultModelId(),
-  });
-});
+app.get('/models', async (c) => c.json({ models: await listCloudModels() }));
 
 /** The single response shape every admin mutation returns, so one curl always
  * ends with the new full state in hand. */
 async function adminModelState(c: Context) {
-  return c.json({
-    models: await listCloudModels(),
-    defaultModelId: await getDefaultModelId(),
-  });
+  return c.json({ models: await listCloudModels() });
 }
 
 /*
- * Model management at runtime.
+ * The models the server keeps a row for, managed at runtime.
  *
- * The admin sends an identifier and a tier; label, provider, context window,
- * capabilities and prices are pulled from OpenRouter's model metadata (the
- * same source the background refresh reads), so there is no second place where
- * a model's facts are written down and no deploy needed to swap one. A model ID
- * OpenRouter does not know is rejected before it can enter the fallback chain,
- * and OpenRouter being unreachable fails the mutation rather than storing a
- * half-known row.
- *
- * The tier is the one thing that cannot be derived. It is a pricing decision
- * rather than a fact about the model, and it is required rather than defaulted
- * so nobody adds a frontier model to the cheapest plan by omission.
+ * Nobody chooses a model from these: the router picks each answer's. A row is
+ * where a price comes from before OpenRouter's list has been read, and sets
+ * the dearest rate an unpriced answer is charged at. The admin sends an
+ * identifier; label, provider, context window, capabilities and prices are
+ * pulled from OpenRouter's model metadata, so there is no second place where a
+ * model's facts are written down.
  */
-const AddModelSchema = z.object({
-  id: z.string().min(1),
-  minPlan: z.enum(PLAN_ORDER as unknown as [PlanId, ...PlanId[]]),
-  makeDefault: z.boolean().optional(),
-});
+const AddModelSchema = z.object({ id: z.string().min(1) });
 
-async function requireFetchedModel(
-  id: string,
-  minPlan: PlanId,
-): Promise<{ model: CloudModelOption; canonicalId: string }> {
-  const result = await fetchOpenRouterModel(id, minPlan);
+async function requireFetchedModel(id: string): Promise<{ model: CloudModelOption; canonicalId: string }> {
+  const result = await fetchOpenRouterModel(id);
   if (result.kind === 'unknown_id') {
     throw new HTTPException(400, { message: `OpenRouter has no model with id '${id}'.` });
   }
@@ -265,7 +230,7 @@ app.post('/admin/models', async (c) => {
     throw new HTTPException(400, { message: parsed.error.message });
   }
 
-  const { model, canonicalId } = await requireFetchedModel(parsed.data.id, parsed.data.minPlan);
+  const { model, canonicalId } = await requireFetchedModel(parsed.data.id);
   const existing = await listCloudModels();
   if (existing.some((m) => m.id === canonicalId)) {
     // Idempotent: adding an existing ID refreshes its metadata in place,
@@ -273,9 +238,6 @@ app.post('/admin/models', async (c) => {
     await updateCloudModel(model);
   } else {
     await insertCloudModel(model);
-  }
-  if (parsed.data.makeDefault) {
-    await setDefaultModelToFront(canonicalId);
   }
   return adminModelState(c);
 });
@@ -286,34 +248,17 @@ app.post('/admin/models', async (c) => {
  * and every lookup would 404.
  */
 
-/**
- * Re-pull a stored model's metadata from OpenRouter, and optionally move it
- * between tiers.
- *
- * The tier is kept unless the body names a new one. A refresh is about the
- * facts OpenRouter publishes, and silently resetting a model's tier because
- * somebody asked for fresh prices would be a pricing change disguised as
- * maintenance.
- */
+/** Re-pull a stored model's metadata from OpenRouter. */
 app.patch('/admin/models/:id{.+}', async (c) => {
   requireAdminKey(c);
 
   const id = c.req.param('id');
   const known = await listCloudModels();
-  const existing = known.find((m) => m.id === id);
-  if (!existing) {
+  if (!known.some((m) => m.id === id)) {
     throw new HTTPException(404, { message: `Model '${id}' is not in the catalog.` });
   }
 
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = z
-    .object({ minPlan: z.enum(PLAN_ORDER as unknown as [PlanId, ...PlanId[]]).optional() })
-    .safeParse(body);
-  if (!parsed.success) {
-    throw new HTTPException(400, { message: parsed.error.message });
-  }
-
-  const { model } = await requireFetchedModel(id, parsed.data.minPlan ?? existing.minPlan);
+  const { model } = await requireFetchedModel(id);
   await updateCloudModel(model);
   return adminModelState(c);
 });
@@ -328,24 +273,6 @@ app.delete('/admin/models/:id{.+}', async (c) => {
   }
 
   await deleteCloudModel(id);
-  return adminModelState(c);
-});
-
-app.put('/admin/models/default', async (c) => {
-  requireAdminKey(c);
-
-  const body = await c.req.json();
-  const parsed = z.object({ id: z.string().min(1) }).safeParse(body);
-  if (!parsed.success) {
-    throw new HTTPException(400, { message: parsed.error.message });
-  }
-
-  const known = await listCloudModels();
-  if (!known.some((m) => m.id === parsed.data.id)) {
-    throw new HTTPException(404, { message: `Model '${parsed.data.id}' is not in the catalog.` });
-  }
-
-  await setDefaultModelToFront(parsed.data.id);
   return adminModelState(c);
 });
 

@@ -19,10 +19,8 @@ const NO_VOICES: never[] = [];
 /** What each row of the Settings list says is set. Every value is already in memory. */
 export function useSettingsSummaries(): Record<SettingsPane, string> {
   const samwellMode = useSettingsStore((s) => s.samwellMode);
-  const cloudModelId = useSettingsStore((s) => s.cloudModelId);
   const ttsVoice = useSettingsStore((s) => s.ttsVoice);
   const brain = useModelStore((s) => s.models.find((model) => model.id === s.activeModelId)?.name ?? null);
-  const cloudBrain = useSubscriptionStore((s) => s.models.find((model) => model.id === cloudModelId)?.label ?? null);
   const plan = useSubscriptionStore((s) => (s.status === 'active' ? s.plan : null));
   const signedIn = useAccountStore((s) => s.status === 'signedIn');
   const email = useAccountStore((s) => s.email);
@@ -53,11 +51,11 @@ export function useSettingsSummaries(): Record<SettingsPane, string> {
         email,
         guestPlan: isGuest ? planName : null,
       }),
-      samwell: samwellSummary({ mode: samwellMode, brain, cloudBrain, plan: planName }),
+      samwell: samwellSummary({ mode: samwellMode, brain, plan: planName }),
       voice: voiceSummary({ mode, name: voice }),
       podcasts: podcastSummary({ skipBackSec, skipForwardSec }),
       memory: 'Your story, as Samwell tells it',
       connectors: 'Apps Samwell can use for you',
     };
-  }, [samwellMode, ttsVoice, brain, cloudBrain, plan, signedIn, email, isGuest, skipBackSec, skipForwardSec]);
+  }, [samwellMode, ttsVoice, brain, plan, signedIn, email, isGuest, skipBackSec, skipForwardSec]);
 }

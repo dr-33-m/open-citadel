@@ -266,6 +266,26 @@ describe('settleCredits', () => {
     expect(result).toEqual({ settled: true, balance: 750 });
   });
 
+  it('stops the balance at zero when a turn cost more than was left', async () => {
+    await seedPlan({ balance: 30 });
+    await seedEvent('a');
+
+    expect(await billing.settleCredits({ usageEventId: 'a', actualCredits: 250 })).toEqual({ settled: true, balance: 0 });
+    expect(Number((await accountRow())?.balance)).toBe(0);
+    // The ledger says what really moved, so it still sums to the balance.
+    expect(Number((await eventRow('a'))?.credits_charged)).toBe(30);
+    const ledger = await client.execute({ sql: 'SELECT credits, balance_after FROM credit_ledger', args: [] });
+    expect(ledger.rows.map((row) => [Number(row.credits), Number(row.balance_after)])).toEqual([[-30, 0]]);
+  });
+
+  it('writes down the model that served the turn', async () => {
+    await seedPlan({ balance: 1_000 });
+    await seedEvent('a');
+    await billing.settleCredits({ usageEventId: 'a', actualCredits: 5, modelId: 'anthropic/claude-haiku-5.5-20261007' });
+    const row = await client.execute({ sql: "SELECT model_id FROM usage_events WHERE id = 'a'", args: [] });
+    expect(String(row.rows[0]?.model_id)).toBe('anthropic/claude-haiku-5.5-20261007');
+  });
+
   it('marks the event and writes no ledger row when the account row has vanished', async () => {
     // A wiring bug, not a reader condition - settling a turn for an account
     // that never held a cache row. The gate has already fired, so the event
