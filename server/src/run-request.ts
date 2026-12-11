@@ -43,22 +43,27 @@ export async function readRunParams(c: Context): Promise<RunParams> {
 }
 
 /**
- * Refuses a request whose attachments break the shared limits, naming which.
- * `images: false` is for a conversation that takes none at all.
+ * Refuses a request whose attachments break the shared limits, naming which,
+ * and says whether it carries any image. `images: false` is for a conversation
+ * that takes none at all.
  *
  * Read from the messages as the model would be sent them, so an image cannot
  * come in by a side door: `chat()` restores a tool result's parts from its
  * metadata.
  */
-export function requireAllowedAttachments(c: Context, messages: RunParams['messages'], { images = true } = {}): void {
+export function requireAllowedAttachments(
+  c: Context,
+  messages: RunParams['messages'],
+  { images = true } = {},
+): { carriesImages: boolean } {
   const sent = convertMessagesToModelMessages(messages as never);
+  const carriesImages = sent.some((message) => imagesIn(message.content).length > 0);
   const refusal: AttachmentRefusal | null =
-    !images && sent.some((message) => imagesIn(message.content).length > 0)
-      ? 'unsupported_attachment'
-      : checkAttachments(sent);
+    !images && carriesImages ? 'unsupported_attachment' : checkAttachments(sent);
   if (refusal) {
     throw new HTTPException(400, { res: c.json({ error: 'attachment_refused', reason: refusal }, 400) });
   }
+  return { carriesImages };
 }
 
 /**

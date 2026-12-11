@@ -3,13 +3,13 @@
  *
  * `modelRequestFor` is the one place these options are built. The router is
  * given no list of ours to choose from and no `models` array: it fails over
- * within its own pool.
+ * within its own pool. The one exception is a request with an image in it,
+ * which may only go to a model that can see (`vision.ts`).
  *
  * **A constraint on who may answer goes in `modelOptionsFor`**, which builds
  * both the router's request and the retry on the server's own model, so it
- * holds for both. For attached images: say so on `TurnModelInput`, pass it
- * down to `modelOptionsFor`, and note that the retry model can already see
- * (`pickUtilityModel` accepts no model that cannot).
+ * holds for both. The image one needs nothing on the retry: that model can
+ * already see (`pickUtilityModel` accepts no model that cannot).
  */
 import { createHash } from 'node:crypto';
 
@@ -31,6 +31,8 @@ export function sessionIdFor(accountId: string, threadId: string): string {
   return createHash('sha256').update(`samwell:${accountId}:${threadId}`).digest('hex').slice(0, 32);
 }
 
+type Routed = { maxPrice: MaxPrice; onlyModels: string[] | null };
+
 /*
  * No `max_completion_tokens`. A response ends when the model emits its stop
  * token, and every hosted model enforces its own output ceiling; adding ours on
@@ -47,10 +49,14 @@ function modelOptionsFor({
 }: {
   sessionId: string;
   /** What only the router takes. Null for a model named outright. */
-  routed: { maxPrice: MaxPrice } | null;
+  routed: Routed | null;
 }) {
   return {
     provider: { ...PROVIDER_PREFERENCES, ...(routed && { maxPrice: routed.maxPrice }) },
+    // A hard restriction on the router's pool, for a request with an image.
+    ...(routed?.onlyModels && {
+      plugins: [{ id: 'auto-router' as const, allowedModels: routed.onlyModels }],
+    }),
     sessionId,
     // Claude caches only when asked; the others cache on their own and ignore this.
     ...(routed && { cacheControl: { type: 'ephemeral' as const } }),
@@ -97,6 +103,8 @@ export interface TurnModelInput {
   fixedModel: string | null;
   /** Answers when nothing the router offers is within the reader's means. */
   fallbackModel: string;
+  /** The only models the router may pick, when the request carries an image. Null otherwise. */
+  seeingModels: string[] | null;
   accountId: string;
   threadId: string;
   /** What the reader has left, and what one neuron is worth in dollars. */
@@ -112,7 +120,7 @@ export interface TurnModelInput {
 export function modelRequestFor(input: TurnModelInput) {
   const sessionId = sessionIdFor(input.accountId, input.threadId);
   const label = `${input.label} session=${sessionId.slice(0, 8)}`;
-  const options = (adapter: AnyTextAdapter, routed: { maxPrice: MaxPrice } | null) => ({
+  const options = (adapter: AnyTextAdapter, routed: Routed | null) => ({
     adapter,
     /*
      * Off, because `@tanstack/ai` turns it on by default and would send the raw
@@ -137,5 +145,5 @@ export function modelRequestFor(input: TurnModelInput) {
           `max_price=${maxPrice.prompt}/${maxPrice.completion} refused=${JSON.stringify(reason.slice(0, 200))}`,
       ),
   );
-  return options(adapter, { maxPrice });
+  return options(adapter, { maxPrice, onlyModels: input.seeingModels });
 }

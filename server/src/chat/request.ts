@@ -67,11 +67,12 @@ export async function readChatRequest(c: Context) {
   const params = await readRunParams(c);
   const mode = readMode(params.forwardedProps);
   // The introduction has no way to attach anything, and the house often pays.
-  requireAllowedAttachments(c, params.messages, { images: mode !== 'onboarding' });
+  const { carriesImages } = requireAllowedAttachments(c, params.messages, { images: mode !== 'onboarding' });
   const { systemPrompts, conversation } = splitSystemMessages(params.messages);
   return {
     params,
     mode,
+    carriesImages,
     // Onboarding's podcasts and blogs, for a build that can follow them. See
     // `ONBOARDING_FEEDS_PROP`.
     onboardingFeeds: readOnboardingFeeds(params.forwardedProps),
