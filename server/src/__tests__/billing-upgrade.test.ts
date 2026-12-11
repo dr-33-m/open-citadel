@@ -8,7 +8,7 @@ import { CREDIT_PLANS, type PlanId } from 'samwell-shared';
 
 import { createBillingService, type BillingService } from '../billing.js';
 import { routeRevenueCatEvent } from '../billing-webhook.js';
-import { UPGRADE_MONTH_MS, isUpgrade, upgradeCredits, upgradeGrantId } from '../billing-upgrade.js';
+import { UPGRADE_MONTH_MS, isUpgrade, monthMsFrom, upgradeCredits, upgradeGrantId } from '../billing-upgrade.js';
 import { ensureBillingSchema, USAGE_EVENTS_DDL } from '../db.js';
 
 const NOW = 1_757_400_000_000;
@@ -41,6 +41,13 @@ describe('what an upgrade adds', () => {
   it('is whole neurons, rounded down', () => {
     expect(Number.isInteger(upgradeCredits(MAESTER, GRAND, 7 * DAY_MS + 12_345))).toBe(true);
     expect(upgradeCredits(MAESTER, GRAND, 1)).toBe(0);
+  });
+
+  it('shares by a shorter month where the store runs one, as the Test Store does', () => {
+    const fiveMinutes = 5 * 60_000;
+    expect(upgradeCredits(MAESTER, GRAND, 3 * 60_000, fiveMinutes)).toBe(4_500);
+    expect(monthMsFrom('300000')).toBe(fiveMinutes);
+    for (const bad of [undefined, '', 'soon', '0', '-5']) expect(monthMsFrom(bad)).toBe(UPGRADE_MONTH_MS);
   });
 
   it('only a bigger plan is an upgrade', () => {
@@ -162,6 +169,33 @@ describe('an upgrade inside a period that has been granted', () => {
     expect((await row()).balance).toBe(100 + 2_500);
     // The ledger still adds up to the balance.
     expect((await billing.reconcileBalance(ACCOUNT)).adjusted).toBe(0);
+  });
+
+  it('shares by the month it is given', async () => {
+    const periodEnd = NOW + 3 * 60_000;
+    await billing.grantMonthly({ accountId: ACCOUNT, plan: 'maester', periodEndMs: periodEnd });
+    const shortMonth = createBillingService({
+      client,
+      now: () => nowMs,
+      monthMs: 5 * 60_000,
+      revenueCatApiKey: 'sk_test',
+      fetchImpl: (async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          subscriber: {
+            entitlements: {
+              maester: { expires_date: new Date(periodEnd).toISOString() },
+              grand_maester: { expires_date: new Date(periodEnd).toISOString() },
+            },
+          },
+        }),
+      })) as unknown as typeof fetch,
+    });
+
+    await shortMonth.readEntitlement(ACCOUNT, { fresh: true });
+
+    expect((await row()).balance).toBe(MAESTER.monthlyCredits + 4_500);
   });
 
   it('adds nothing for the last moments of a period, but still moves the plan', async () => {

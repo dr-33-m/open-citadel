@@ -69,7 +69,7 @@ import {
   type InsiderInviteRecord,
   type InsiderRedeemResult,
 } from './billing-insider.js';
-import { isUpgrade, upgradeCredits, upgradeGrantId } from './billing-upgrade.js';
+import { isUpgrade, monthMsFrom, upgradeCredits, upgradeGrantId } from './billing-upgrade.js';
 import { db } from './db.js';
 
 /**
@@ -108,6 +108,8 @@ export interface BillingOptions {
   /** Defaults to `REVENUECAT_SECRET_API_KEY`, read per call, not at import. */
   revenueCatApiKey?: string;
   cacheTtlMs?: number;
+  /** The month an upgrade is prorated by. Defaults to `BILLING_MONTH_MS`, else thirty days. */
+  monthMs?: number;
 }
 
 // -- Results -----------------------------------------------------------------
@@ -670,7 +672,12 @@ export function createBillingService(options: BillingOptions): BillingService {
     if (from == null || periodEndMs == null || current.source === 'insider' || !isUpgrade(from, plan)) return 0;
 
     const atMs = now();
-    const credits = upgradeCredits(CREDIT_PLANS[from], CREDIT_PLANS[plan], periodEndMs - atMs);
+    const credits = upgradeCredits(
+      CREDIT_PLANS[from],
+      CREDIT_PLANS[plan],
+      periodEndMs - atMs,
+      options.monthMs ?? monthMsFrom(process.env.BILLING_MONTH_MS),
+    );
     if (credits <= 0) return 0;
 
     const inserted = await client.execute({
