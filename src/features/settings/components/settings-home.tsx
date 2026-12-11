@@ -1,7 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { Activity, AudioLines, BookOpen, BookUser, MessageCircleHeart, MicSignal, Sun, User, ZodiacPisces } from '@/components/icons';
+import { Activity, AudioLines, BookOpen, BookUser, MessageCircleHeart, MicSignal, Plug, Sun, User, ZodiacPisces } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { Switch } from '@/components/ui/switch';
 import { SectionLabel } from '@/features/settings/components/section-label';
@@ -77,6 +77,12 @@ export const SettingsHome = React.memo(function SettingsHome({
           title={PANE_TITLES.memory}
           detail={summaries.memory}
           onPress={() => onOpen('memory')}
+        />
+        <SettingsRow
+          icon={Plug}
+          title={PANE_TITLES.connectors}
+          detail={summaries.connectors}
+          onPress={() => onOpen('connectors')}
         />
       </Group>
 
