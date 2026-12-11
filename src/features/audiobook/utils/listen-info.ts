@@ -10,7 +10,6 @@ export function listenInfo(platform: 'ios' | 'android' | string): InfoContent {
   return {
     label: 'LISTENING',
     title: 'Paid as you listen',
-    line: 'Spoken a little ahead of you, never all at once.',
     points: [
       'Each sentence is made about two minutes before you hear it.',
       'It is paid for from the same Neurons as Samwell, as it plays.',

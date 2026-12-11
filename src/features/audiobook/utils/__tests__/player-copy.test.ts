@@ -24,8 +24,8 @@ describe('the listening sheet', () => {
     }
   });
 
-  it('keeps the line under the title short', () => {
-    expect(listenInfo('android').line?.split(/\s+/).length).toBeLessThanOrEqual(10);
+  it('lets the title and the points speak, with no line between them', () => {
+    expect(listenInfo('android').line).toBeUndefined();
   });
 
   it('says where Highlight is only on an iPhone', () => {
