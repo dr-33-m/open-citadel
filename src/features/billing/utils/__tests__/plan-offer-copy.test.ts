@@ -27,7 +27,6 @@ const NEW: PlanOfferFacts = {
   grant: 0,
   until: null,
   ending: false,
-  upgradeAddsNow: false,
 };
 const on = (plan: PlanId, available: number, grant: number): PlanOfferFacts => ({
   ...NEW,
@@ -105,14 +104,11 @@ describe('Maester, low or out', () => {
     expect(sizeRows({ ...MAESTER_LOW, until: null })[0].detail).toBe('YOUR PLAN · 140 left');
   });
 
-  it('only says today where the upgrade really adds neurons at once', () => {
-    expect(opening({ ...MAESTER_LOW, upgradeAddsNow: true }).screen.line).toBe(
+  it('says a bigger plan adds more today, on either store', () => {
+    expect(opening(MAESTER_LOW).screen.line).toBe(
       "You have used most of this month's neurons. A bigger plan adds more today.",
     );
-    const later = opening(MAESTER_LOW).screen;
-    expect(later.line).toBe("You have used most of this month's neurons. A bigger plan adds more from 10 Jan.");
-    expect(later.line).not.toContain('today');
-    expect(opening({ ...MAESTER_LOW, until: null }).screen.line).toContain('from your next renewal');
+    expect(opening({ ...MAESTER_LOW, until: null }).screen.line).not.toContain('renewal');
   });
 
   it('starts at the existing low share', () => {
@@ -218,10 +214,10 @@ describe('the facts', () => {
       unsubscribeDetectedAt: null,
       billingIssueDetectedAt: null,
     };
-    const facts = planOfferFacts({ plan: 'maester', balance, lifecycle, upgradeAddsNow: false });
+    const facts = planOfferFacts({ plan: 'maester', balance, lifecycle });
     expect(facts).toMatchObject({ insider: false, ending: true, available: 140, grant: 2_500 });
     expect(facts.until).toContain('10');
-    expect(planOfferFacts({ plan: 'maester', balance, lifecycle: { ...lifecycle, plan: 'archmaester' }, upgradeAddsNow: false })).toMatchObject({
+    expect(planOfferFacts({ plan: 'maester', balance, lifecycle: { ...lifecycle, plan: 'archmaester' } })).toMatchObject({
       until: null,
       ending: false,
     });
@@ -229,8 +225,8 @@ describe('the facts', () => {
 
   it('knows an insider from the balance, and nobody from no plan', () => {
     const insider = { ...balance, source: 'insider' as const, termEndsAt: '2027-10-13T12:00:00Z' };
-    expect(planOfferFacts({ plan: 'maester', balance: insider, lifecycle: null, upgradeAddsNow: false }).insider).toBe(true);
-    expect(planReader(planOfferFacts({ plan: null, balance: NO_PLAN_BALANCE, lifecycle: null, upgradeAddsNow: true }))).toBe('new');
+    expect(planOfferFacts({ plan: 'maester', balance: insider, lifecycle: null }).insider).toBe(true);
+    expect(planReader(planOfferFacts({ plan: null, balance: NO_PLAN_BALANCE, lifecycle: null }))).toBe('new');
   });
 });
 

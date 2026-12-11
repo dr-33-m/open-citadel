@@ -137,10 +137,10 @@ function offerScreen(facts: PlanOfferFacts, price: string | null, pitch: Pitch, 
 }
 
 function lowLine(facts: PlanOfferFacts): string {
-  const more = facts.upgradeAddsNow
-    ? 'A bigger plan adds more today.'
-    : `A bigger plan adds more ${facts.until ? `from ${facts.until}` : 'from your next renewal'}.`;
-  return `You have used most of this month's neurons. ${more}`;
+  // On both stores an upgrade adds its share of the month at once: the App
+  // Store starts a new period, and the server grants Google Play's upgrade
+  // the prorated difference (`server/src/billing-upgrade.ts`).
+  return "You have used most of this month's neurons. A bigger plan adds more today.";
 }
 
 function sizesScreen(facts: PlanOfferFacts, selected: PlanId, price: string | null): PlanScreen {

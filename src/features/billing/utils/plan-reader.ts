@@ -44,14 +44,6 @@ export interface PlanOfferFacts {
   until: string | null;
   /** The store will not renew it, so `until` is when it ends. */
   ending: boolean;
-  /**
-   * Whether an upgrade adds the bigger plan's neurons the moment it is
-   * bought. The server grants a month when a new billing period starts. The
-   * App Store starts one on an upgrade; Google Play, as this app asks for it
-   * (`CHARGE_PRORATED_PRICE` in `services/purchases`), keeps the old renewal
-   * date, so the new neurons arrive then. The copy says whichever is true.
-   */
-  upgradeAddsNow: boolean;
 }
 
 /** The facts, from what the subscription store holds. */
@@ -59,12 +51,10 @@ export function planOfferFacts({
   plan,
   balance,
   lifecycle,
-  upgradeAddsNow,
 }: {
   plan: PlanId | null;
   balance: CreditBalance;
   lifecycle: SubscriptionLifecycle | null;
-  upgradeAddsNow: boolean;
 }): PlanOfferFacts {
   const insider = plan !== null && balance.source === 'insider';
   // The store's word only counts when it is about the plan held.
@@ -78,7 +68,6 @@ export function planOfferFacts({
       ? formatTermDate(insiderEndsAt(balance))
       : formatSubscriptionDate(current?.expiresAt ?? balance.periodEndsAt),
     ending: current?.willRenew === false,
-    upgradeAddsNow,
   };
 }
 

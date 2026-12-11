@@ -2,7 +2,6 @@ import React from 'react';
 import type { PurchasesPackage } from 'react-native-purchases';
 import type { CreditBalance, PlanId } from 'samwell-shared';
 
-import { UPGRADE_ADDS_NOW } from '@/features/billing/hooks/use-plan-facts';
 import { PLAN_ICON } from '@/features/billing/utils/plan-icon';
 import { downgradeRows, downgradeScreen, planScreen, sizeRows } from '@/features/billing/utils/plan-offer-copy';
 import { defaultSize, planOfferFacts } from '@/features/billing/utils/plan-reader';
@@ -39,7 +38,7 @@ export function usePlanChange(input: PlanChangeInput) {
   const { direction, plan, packages, failed, onRetry } = input;
   const [picked, setPicked] = React.useState<PlanId | null>(null);
   const [purchasing, setPurchasing] = React.useState(false);
-  const facts = planOfferFacts({ ...input, upgradeAddsNow: UPGRADE_ADDS_NOW });
+  const facts = planOfferFacts(input);
   const upgrading = direction === 'upgrade';
   const rows = upgrading ? sizeRows(facts) : downgradeRows(plan);
   const fallback = upgrading ? defaultSize(facts) : (rows[0]?.plan ?? plan);

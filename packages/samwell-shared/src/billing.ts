@@ -273,6 +273,7 @@ export type CreditSource = 'subscription' | 'insider';
 
 export type LedgerEntryType =
   | 'MONTHLY_GRANT'
+  | 'UPGRADE_GRANT'
   | 'AI_USAGE'
   | 'REFUND'
   | 'ADMIN_ADJUSTMENT'

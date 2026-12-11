@@ -69,6 +69,7 @@ import {
   type InsiderInviteRecord,
   type InsiderRedeemResult,
 } from './billing-insider.js';
+import { isUpgrade, upgradeCredits, upgradeGrantId } from './billing-upgrade.js';
 import { db } from './db.js';
 
 /**
@@ -606,6 +607,9 @@ export function createBillingService(options: BillingOptions): BillingService {
        * older EXPIRATION handler cleared while another entitlement remained.
        */
       if (current && samePeriod(current.periodEndMs, best.expiresAtMs)) {
+        // A bigger plan bought on Google Play keeps the period, and is paid
+        // for now, so it adds its share of the month now too.
+        await grantUpgrade({ accountId, current, plan: best.plan, periodEndMs: best.expiresAtMs });
         await client.execute({
           sql: `UPDATE account_credits
                 SET plan = ?, source = ?, period_end_ms = ?, updated_at_ms = ?
@@ -639,6 +643,64 @@ export function createBillingService(options: BillingOptions): BillingService {
   }
 
   // -- Grants ------------------------------------------------------------------
+
+  /**
+   * A bigger plan bought inside a period that has already been granted.
+   *
+   * Google Play keeps the billing date and charges the difference now, so the
+   * period's end does not move and the monthly grant, keyed by it, has been
+   * given: without this the reader pays and sees the same balance until the
+   * next renewal. It adds the difference between the two plans' months for the
+   * share of the month that is left, the same share the store charged (see
+   * `billing-upgrade.ts`).
+   *
+   * One ledger row per change, by a deterministic id, so the webhook, a fresh
+   * read and a redelivery can all report it and only the first adds anything.
+   * Returns the neurons added. The caller moves the plan.
+   */
+  async function grantUpgrade(args: {
+    accountId: string;
+    current: NonNullable<Awaited<ReturnType<typeof readAccountRow>>>;
+    plan: PlanId;
+    periodEndMs: number | null;
+  }): Promise<number> {
+    const { accountId, current, plan, periodEndMs } = args;
+    const from = current.plan;
+    // An insider's plan is a code's term, not a store period.
+    if (from == null || periodEndMs == null || current.source === 'insider' || !isUpgrade(from, plan)) return 0;
+
+    const atMs = now();
+    const credits = upgradeCredits(CREDIT_PLANS[from], CREDIT_PLANS[plan], periodEndMs - atMs);
+    if (credits <= 0) return 0;
+
+    const inserted = await client.execute({
+      sql: `INSERT INTO credit_ledger (
+          id, account_id, type, credits, balance_after, description, created_at_ms
+        )
+        VALUES (?, ?, 'UPGRADE_GRANT', ?, ?, ?, ?)
+        ON CONFLICT(id) DO NOTHING`,
+      args: [
+        upgradeGrantId(accountId, periodEndMs, from, plan),
+        accountId,
+        credits,
+        current.balance + credits,
+        `Upgrade, ${CREDIT_PLANS[from].label} to ${CREDIT_PLANS[plan].label}`,
+        atMs,
+      ],
+    });
+    if (inserted.rowsAffected === 0) {
+      // Given already; if the first attempt crashed before the balance moved,
+      // this is the repair, as for a monthly grant.
+      await reconcileBalance(accountId);
+      return 0;
+    }
+    await client.execute({
+      sql: 'UPDATE account_credits SET balance = balance + ?, updated_at_ms = ? WHERE account_id = ?',
+      args: [credits, atMs, accountId],
+    });
+    invalidate(accountId);
+    return credits;
+  }
 
   async function grantMonthly(args: {
     accountId: string;
@@ -675,6 +737,23 @@ export function createBillingService(options: BillingOptions): BillingService {
       current.source !== 'insider' &&
       samePeriod(current.periodEndMs, args.periodEndMs)
     ) {
+      // Only a bigger plan is news here: it is paid for now, so it adds its
+      // share of the month now (see `grantUpgrade`). Anything else is a
+      // redelivery.
+      if (isUpgrade(current.plan, args.plan)) {
+        const added = await grantUpgrade({
+          accountId: args.accountId,
+          current,
+          plan: args.plan,
+          periodEndMs: args.periodEndMs,
+        });
+        await client.execute({
+          sql: 'UPDATE account_credits SET plan = ?, updated_at_ms = ? WHERE account_id = ?',
+          args: [args.plan, atMs, args.accountId],
+        });
+        invalidate(args.accountId);
+        return { granted: added > 0, balance: current.balance + added };
+      }
       return { granted: false, balance: current.balance };
     }
 
