@@ -7,7 +7,7 @@ import { alignFingerprints } from './audio-align/align.js';
 import { fingerprintAudio } from './audio-align/decode.js';
 import { resolveAudioUrl } from './audio-align/resolve.js';
 import { billing } from './billing.js';
-import { db, getDefaultModelIdForPlan, recordUsageEvent } from './db.js';
+import { db, getUtilityModelId, recordUsageEvent } from './db.js';
 import { readIdentity } from './identity.js';
 import { SPEAKER_NAMES_PROMPT, SpeakerNamesSchema, applySpeakerNames, speakerNamesInput } from './speaker-names.js';
 import { runStructuredAnalysis } from './structured-analysis.js';
@@ -16,11 +16,11 @@ import { createTranscribeJobs } from './transcribe-jobs.js';
 import { createTranscribeWorker, type NameSpeakers } from './transcribe-worker.js';
 
 /**
- * One call on the Maester default model. Its own usage event, as a record
- * only: what it cost is charged as part of the transcript's settle.
+ * One call on the server's own model. Its own usage event, as a record only:
+ * what it cost is charged as part of the transcript's settle.
  */
 const nameSpeakers: NameSpeakers = async (doc, context) => {
-  const modelId = await getDefaultModelIdForPlan('maester');
+  const modelId = await getUtilityModelId();
   const usageEventId = `transcribe-names-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await recordUsageEvent({ id: usageEventId, accountId: context.accountId, modelId, countsTowardLimit: false, kind: 'transcribe_names' });
   let costUsd = 0;

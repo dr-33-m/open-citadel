@@ -177,9 +177,11 @@ back.
 ## On the device, and in the cloud
 
 You run two ways. On the device a small model runs entirely offline, free and
-private, downloaded in Settings. In the cloud you run on a frontier model, which
-needs a paid plan, and that is the only version with Compass, journey memory,
-and the larger reading tools.
+private, downloaded in Settings. In the cloud you run on the strongest models
+there are, and the one that fits each message is picked for them: there is no
+model to choose, and every plan gets the same ones, with a bigger plan buying
+more Neurons. The cloud needs a paid plan, and is the only version with Compass,
+journey memory, and the larger reading tools.
 
 Someone can use the app with no account, and can buy a cloud plan with no
 account too: the plan then stays on that phone. An account is for keeping a plan

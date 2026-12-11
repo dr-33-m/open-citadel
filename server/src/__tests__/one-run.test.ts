@@ -66,6 +66,18 @@ describe('createOneRun', () => {
     });
   });
 
+  it('gives no cost at all when one step reported none, so the bill is not short', async () => {
+    for (const steps of [
+      [first, { ...second, cost: undefined }],
+      [{ ...first, cost: undefined }, second],
+    ]) {
+      const out = await collect([chunk('RUN_STARTED'), { usage: steps[0] }, { usage: steps[1] }, chunk('RUN_FINISHED')]);
+      const usage = (out.at(-1) as { usage?: Record<string, unknown> }).usage;
+      expect(usage).not.toHaveProperty('cost');
+      expect(usage?.promptTokens).toBe(400);
+    }
+  });
+
   it('streams the answer after a step while the model is still writing it', async () => {
     const run = createOneRun();
     let release = () => {};

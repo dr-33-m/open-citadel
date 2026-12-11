@@ -1,9 +1,13 @@
 /**
  * How much conversation a turn may carry, and what happens to the rest.
  */
+import type { ModelMessage } from '@tanstack/ai';
+
 import {
   clearToolResults,
   composeStrategies,
+  estimateMessageTokens,
+  estimateTextTokens,
   evictOldest,
   summarizeOldest,
   withCompaction,
@@ -12,53 +16,42 @@ import { threadCheckpoints } from '../compaction-checkpoints.js';
 import { summarizeForCompaction } from '../compaction-summary.js';
 
 /**
- * Share of a model's context window that conversation messages may occupy.
+ * Share of a model's context window that conversation messages may occupy,
+ * where the model is known (the introduction, which runs on a fixed one).
  *
  * The rest pays for what is not in `messages` and is charged anyway: the
  * Samwell persona and the session's book grounding (`systemPrompts`), the tool
- * schemas, and the room the reply itself needs. Two thirds leaves comfortable
- * headroom on every model in the catalogue while still only compacting a
- * conversation that has genuinely run long.
+ * schemas, and the room the reply itself needs.
  */
 export const CONTEXT_BUDGET_RATIO = 0.66;
 
 /**
- * The most conversation any single request may carry, whatever the window.
+ * The most conversation a chat request may carry, whichever model answers.
  *
- * The ratio above was written when the catalogue topped out at 200k tokens,
- * where two thirds is 132k and reads as generous. Every model in the catalogue
- * is now a million or more, where the same ratio is 660,000 - and because a
- * conversation is re-sent in full on every turn, that is licence for one
- * thread to grow until a single message costs more than a month of ordinary
- * use. Measured on real traffic, the worst 11% of turns were 91% of all spend,
- * and the worst single turn accumulated 14.6 million prompt tokens.
+ * The router picks the model after the request is built, so there is no window
+ * to take a share of. A fixed figure does not need one: 60,000 tokens, plus
+ * the prompts, the tools and a long reply, is comfortably inside 128,000, the
+ * smallest window any model worth routing to has, and OpenRouter leaves out of
+ * the pool any model the request would not fit.
  *
- * A window being large is not a reason to fill it. The ratio still governs
- * small-window models, where it is the binding constraint; this governs
- * everything else, and it is what stops a long conversation from becoming an
- * expensive one.
+ * It is small on purpose. A conversation is re-sent in full on every turn, and
+ * a switch of model pays to write all of it into a new cache, so this bounds
+ * both what a long thread costs and what a switch costs. Measured on real
+ * traffic, the worst 11% of turns were 91% of all spend.
  */
-const ABSOLUTE_COMPACTION_CEILING = 60_000;
+export const COMPACTION_BUDGET_TOKENS = 60_000;
 
-export function chatCompaction({
-  contextTokens,
-  modelId,
-  accountId,
-  threadId,
-}: {
-  contextTokens: number;
-  modelId: string;
-  accountId: string;
-  threadId: string;
-}) {
-  // A share of the window rather than all of it: the system prompts, the tool
-  // schemas and the reply reserve are all charged against the same budget and
-  // none of them are in `messages`, so compacting only once the messages alone
-  // fill the window would still overflow.
-  const budget = Math.min(Math.floor(contextTokens * CONTEXT_BUDGET_RATIO), ABSOLUTE_COMPACTION_CEILING);
+/** What a request is about to send, roughly: for the price ceiling. */
+export function estimatePromptTokens(conversation: unknown[], systemPrompts: string[]): number {
+  const messages = conversation.reduce<number>((sum, message) => sum + estimateMessageTokens(message as ModelMessage), 0);
+  const prompts = systemPrompts.reduce((sum, text) => sum + estimateTextTokens(text), 0);
+  // Compaction runs after this and trims the messages to its budget.
+  return Math.min(messages, COMPACTION_BUDGET_TOKENS) + prompts;
+}
 
+export function chatCompaction({ accountId, threadId }: { accountId: string; threadId: string }) {
   return withCompaction({
-    maxTokens: budget,
+    maxTokens: COMPACTION_BUDGET_TOKENS,
     strategy: composeStrategies(
       // Cheap and lossless in meaning: keeps every turn, drops only what old
       // tool calls returned.
@@ -67,7 +60,7 @@ export function chatCompaction({
       // companion whose whole value is continuity should not forget the book
       // you told it about two hundred messages ago.
       summarizeOldest({
-        summarize: (dropped, previous) => summarizeForCompaction({ dropped, previous, modelId, accountId }),
+        summarize: (dropped, previous) => summarizeForCompaction({ dropped, previous, accountId }),
         // Reused by this conversation's next requests, and by the round trips
         // of this turn's tool calls.
         checkpoints: threadCheckpoints(accountId, threadId),
@@ -78,7 +71,7 @@ export function chatCompaction({
     onCompact: (info) => {
       console.log(
         `[Compaction] ${info.messagesBefore}->${info.messagesAfter} messages, ` +
-          `~${info.before}->${info.after} tokens (budget ${budget})`,
+          `~${info.before}->${info.after} tokens (budget ${COMPACTION_BUDGET_TOKENS})`,
       );
     },
   });

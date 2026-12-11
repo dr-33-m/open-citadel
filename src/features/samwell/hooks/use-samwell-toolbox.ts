@@ -3,7 +3,6 @@ import React from 'react';
 import { BrainCircuit, History } from '@/components/icons';
 import type { ToolboxItem } from '@/components/samwell/samwell-toolbox';
 import type { TextSwitchOption } from '@/components/text-switch';
-import { useBrainName } from '@/features/chat/hooks/use-brain-name';
 import { useChatSessionList } from '@/features/chat/hooks/use-chat-session-list';
 import { useChatToolbox } from '@/features/chat/hooks/use-chat-toolbox';
 import type { SamwellReadiness } from '@/features/chat/hooks/use-samwell-readiness';
@@ -11,8 +10,8 @@ import { brainSheet } from '@/features/samwell/handles';
 import { useCompassToolbox } from '@/features/samwell/hooks/use-compass-toolbox';
 import { toolboxRows } from '@/features/samwell/utils/toolbox-rows';
 import { useSamwellAttachment } from '@/features/samwell/hooks/use-samwell-attachment';
-import { useBrainSheetCloud } from '@/features/samwell/hooks/use-samwell-brains';
 import { useChatStore } from '@/stores/chat';
+import { useModelStore } from '@/stores/model';
 import { useSamwellSessionStore } from '@/stores/samwell-session';
 import { useSamwellUiStore, type ToolboxTab } from '@/stores/samwell-ui';
 
@@ -23,8 +22,8 @@ const TABS: readonly TextSwitchOption<ToolboxTab>[] = [
 
 /**
  * What the toolbox under the composer holds: a tab each for Reading and
- * Compass, then the brain and the history, which belong to the whole
- * conversation and sit under both, laid out in rows (`toolboxRows`).
+ * Compass, then the history, and on-device the brain, which belong to the
+ * whole conversation and sit under both, laid out in rows (`toolboxRows`).
  *
  * Drawn only by the composer, and it reads counts and flags rather than the
  * conversation itself, so a token streaming in redraws none of it. Each tool
@@ -64,9 +63,10 @@ export function useSamwellToolbox(readiness: SamwellReadiness) {
   });
   const compass = useCompassToolbox(readiness.cloudBlocker);
 
-  const cloudBrains = useBrainSheetCloud();
-  const brainOnOffer = cloudBrains || readiness.nativeSupported;
-  const brainDetail = useBrainName(cloudBrains) ?? 'None yet';
+  // Only the phone's brains are chosen: in the cloud he picks one per message.
+  const brainOnOffer = readiness.mode !== 'cloud' && readiness.nativeSupported;
+  const brainName = useModelStore((s) => s.models.find((model) => model.id === s.activeModelId)?.name ?? null);
+  const brainDetail = brainName ?? 'None yet';
 
   const shared: ToolboxItem[] = React.useMemo(
     () => [

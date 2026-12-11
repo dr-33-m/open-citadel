@@ -9,7 +9,7 @@ import {
 } from 'samwell-shared';
 
 import { runStructuredAnalysis } from './structured-analysis.js';
-import { listCloudModels, recordUsageEvent, resolveModelId } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
 
@@ -24,11 +24,7 @@ tagsRoutes.post('/suggest', async (c) => {
     throw new HTTPException(400, { message: parsed.error.message });
   }
 
-  const knownModels = await listCloudModels();
-  const modelId = resolveModelId(
-    parsed.data.modelId,
-    knownModels.map((model) => model.id),
-  );
+  const modelId = await getUtilityModelId();
   const usageEventId = `tags-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   await recordUsageEvent({
@@ -39,14 +35,13 @@ tagsRoutes.post('/suggest', async (c) => {
     kind: 'tag_suggest',
   });
 
-  const { modelId: _requestedModel, ...payload } = parsed.data;
   // No tight token cap here: reasoning-capable models spend completion tokens on
   // reasoning before they emit the JSON, so a small budget gets exhausted first and
   // the structured output never validates. The reply is a handful of tokens anyway.
   const result = await runStructuredAnalysis({
     modelId,
     systemPrompts: [SUGGEST_TAGS_PROMPT],
-    messages: [{ role: 'user', content: JSON.stringify(payload) }],
+    messages: [{ role: 'user', content: JSON.stringify(parsed.data) }],
     // Validated loosely, then normalized down to the contract — see
     // SuggestTagsModelSchema.
     schema: SuggestTagsModelSchema,

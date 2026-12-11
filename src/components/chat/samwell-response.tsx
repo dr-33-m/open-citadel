@@ -8,7 +8,8 @@ import { SourceStack } from "@/components/chat/source-stack";
 import { TasksButton } from "@/components/chat/tasks-button";
 import { ThoughtButton } from "@/components/chat/thought-button";
 import { TurnTrail } from "@/components/chat/turn-trail";
-import type { TurnActivity, TurnStep, TurnThought } from "@/utils/turn-activity";
+import { replyThought, type ReplyThought } from "@/utils/reply-thought";
+import type { TurnActivity, TurnStep } from "@/utils/turn-activity";
 import type { WebSource } from "samwell-shared";
 import type { PodcastCardKind } from '@/services/listening-tools/card';
 
@@ -22,8 +23,8 @@ interface SamwellResponseProps {
   onNavigateToPodcast?: (kind: PodcastCardKind, id: string) => void;
   /** Raises the sheet listing every web page the reply drew on. Without it, no sources are shown. */
   onOpenSources?: (sources: readonly WebSource[]) => void;
-  /** Raises the sheet with what he thought before answering. Without it, no thought is shown. */
-  onOpenThought?: (thought: TurnThought) => void;
+  /** Raises the sheet with what he thought and which brain answered. Without it, neither is shown. */
+  onOpenThought?: (reply: ReplyThought) => void;
   /** Raises the sheet with every step he took. Without it, the finished steps are not shown. */
   onOpenTasks?: (steps: readonly TurnStep[]) => void;
   /** Raises the sheet on zero data retention. Only a reply from the cloud gets it. */
@@ -46,7 +47,8 @@ const FOOTER_PLAIN = `${FOOTER} mt-2`;
  *   and highlights his markers name drawn in place (`AssistantContent`).
  * - **The footer**, once the reply is finished (so the row does not ride
  *   down the screen as the text grows above it): copy the reply
- *   (`CopyReplyButton`), what he thought on the way (`ThoughtButton`), the
+ *   (`CopyReplyButton`), the brain behind it and what he thought on the way
+ *   (`ThoughtButton`), the
  *   steps he took (`TasksButton`), then the web pages a search found
  *   (`SourceStack`). Each of the last three opens a sheet of its own. At
  *   the far end, on a reply from the cloud, a green shield that says what
@@ -80,7 +82,8 @@ export const SamwellResponse = React.memo(function SamwellResponse({
   const hasTasks = finished && onOpenTasks != null && steps.length > 0;
   const hasSources = sources.length > 0;
   const copyable = hasText && finished;
-  const thought = finished && onOpenThought ? activity?.thought : undefined;
+  const behind = React.useMemo(() => replyThought(activity), [activity]);
+  const thought = finished && onOpenThought ? behind : null;
   const shielded = finished && hasText && onOpenPrivacy != null;
   const hasFooter = copyable || hasSources || hasTasks || thought != null || shielded;
   // Ruled over his work (the steps, the pages) when an answer sits above it;
@@ -107,7 +110,7 @@ export const SamwellResponse = React.memo(function SamwellResponse({
       {hasFooter ? (
         <View className={footerClass}>
           {copyable ? <CopyReplyButton content={content} /> : null}
-          {thought && onOpenThought ? <ThoughtButton thought={thought} onOpen={onOpenThought} /> : null}
+          {thought && onOpenThought ? <ThoughtButton reply={thought} onOpen={onOpenThought} /> : null}
           {hasTasks && onOpenTasks ? <TasksButton steps={steps} onOpen={onOpenTasks} /> : null}
           {hasSources && onOpenSources ? <SourceStack sources={sources} onOpen={onOpenSources} /> : null}
           {shielded && onOpenPrivacy ? <PrivacyButton onOpen={onOpenPrivacy} /> : null}

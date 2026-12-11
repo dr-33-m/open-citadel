@@ -1,0 +1,270 @@
+import { rmSync } from 'node:fs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/*
+ * A turn through `/chat/http` with only OpenRouter faked: the real request
+ * parsing, the real database and billing, the real adapter. What is asserted
+ * is what leaves for OpenRouter, what reaches the app, and what the ledger
+ * says afterwards.
+ */
+const dir = await vi.hoisted(async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const made = mkdtempSync(join(tmpdir(), 'samwell-chat-router-'));
+  process.env.DATABASE_URL = `file:${join(made, 'test.db')}`;
+  process.env.OPENROUTER_API_KEY = 'test-key';
+  delete process.env.REVENUECAT_SECRET_API_KEY;
+  delete process.env.UTILITY_MODEL_ID;
+  delete process.env.ONBOARDING_MODEL_ID;
+  return made;
+});
+vi.mock('../identity.js', () => ({ readIdentity: async () => ({ id: 'account:reader', kind: 'account' }) }));
+
+const { db, initDb } = await import('../db.js');
+const { chatRoutes } = await import('../chat/route.js');
+const { sessionIdFor } = await import('../chat/model-request.js');
+
+const ACCOUNT = 'account:reader';
+const THREAD = 'thread-0b7e9c1a-raw-id';
+const SECRET_WORDS = 'my diary says something private';
+const HAIKU = 'anthropic/claude-haiku-5.5-20261007';
+const SONNET = 'anthropic/claude-sonnet-5.5-20260928';
+
+type Sent = { headers: Headers; body: Record<string, any> };
+let sent: Sent[] = [];
+let upstream: (body: Record<string, any>) => Response;
+
+function answer(model: string, usage: Record<string, unknown> = { cost: 0.01 }): Response {
+  const base = { id: 'gen-1', object: 'chat.completion.chunk', created: 1, model };
+  const events = [
+    { ...base, choices: [{ index: 0, delta: { role: 'assistant', content: 'Hello.' }, finish_reason: null }] },
+    {
+      ...base,
+      choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 1_000, completion_tokens: 100, total_tokens: 1_100, ...usage },
+      openrouter_metadata: {
+        requested: 'openrouter/auto',
+        strategy: 'auto',
+        attempt: 1,
+        pipeline: [
+          {
+            type: 'plugin',
+            name: 'jev-router',
+            data: { resolved_models: [model], reason: 'light task', candidates: [{ model, effort: 'low' }] },
+          },
+        ],
+      },
+    },
+  ];
+  const text = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') + 'data: [DONE]\n\n';
+  return new Response(text, { headers: { 'content-type': 'text/event-stream' } });
+}
+
+function refusal(): Response {
+  return Response.json({ error: { code: 404, message: 'No endpoints found matching your max price' } }, { status: 404 });
+}
+
+vi.stubGlobal('fetch', async (input: Request) => {
+  const body = JSON.parse(await input.clone().text());
+  sent.push({ headers: input.headers, body });
+  return upstream(body);
+});
+
+let runs = 0;
+
+async function turn({ mode = 'samwell' } = {}) {
+  const response = await chatRoutes.request('/http', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      threadId: THREAD,
+      runId: `run-${++runs}`,
+      state: {},
+      context: [],
+      tools: [],
+      forwardedProps: { mode, modelId: 'anthropic/claude-opus-5.5' },
+      messages: [{ id: `m-${runs}`, role: 'user', content: SECRET_WORDS }],
+    }),
+  });
+  const text = await response.text();
+  const chunks = response.ok ? text.trim().split('\n').map((line) => JSON.parse(line)) : [];
+  return { status: response.status, json: response.ok ? null : JSON.parse(text), chunks, runId: `run-${runs}` };
+}
+
+async function setBalance(neurons: number) {
+  await db.execute({
+    sql: `INSERT INTO account_credits (account_id, plan, source, balance, reserved, period_end_ms, updated_at_ms)
+          VALUES (?, 'maester', 'subscription', ?, 0, ?, 1)
+          ON CONFLICT(account_id) DO UPDATE SET balance = excluded.balance, reserved = 0`,
+    args: [ACCOUNT, neurons, Date.now() + 86_400_000],
+  });
+}
+
+const balance = async () =>
+  Number((await db.execute({ sql: 'SELECT balance FROM account_credits WHERE account_id = ?', args: [ACCOUNT] })).rows[0].balance);
+
+const event = async (runId: string) =>
+  (await db.execute({ sql: 'SELECT * FROM usage_events WHERE id = ?', args: [runId] })).rows[0];
+
+const custom = (chunks: any[], name: string) => chunks.find((c) => c.type === 'CUSTOM' && c.name === name)?.value;
+
+const logs: string[] = [];
+
+beforeAll(async () => {
+  await initDb();
+  for (const level of ['log', 'warn', 'error'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args) => void logs.push(args.map(String).join(' ')));
+  }
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  rmSync(dir, { recursive: true, force: true });
+});
+beforeEach(async () => {
+  sent = [];
+  logs.length = 0;
+  upstream = () => answer(HAIKU);
+  await setBalance(2_500);
+});
+
+describe('what a routed turn sends', () => {
+  it('asks the Auto Router, with no list of models, whatever the app named', async () => {
+    await turn();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.model).toBe('openrouter/auto');
+    expect(sent[0].body).not.toHaveProperty('models');
+    expect(sent[0].body).not.toHaveProperty('plugins');
+    expect(sent[0].body).not.toHaveProperty('reasoning');
+  });
+
+  it('asks for zero data retention, and caps the price by the balance', async () => {
+    await turn();
+    expect(sent[0].body.provider).toEqual({ zdr: true, max_price: { prompt: 78.0214, completion: 500 } });
+  });
+
+  it('names the conversation by a hash, never by its id', async () => {
+    await turn();
+    expect(sent[0].body.session_id).toBe(sessionIdFor(ACCOUNT, THREAD));
+    expect(sent[0].body.session_id).toMatch(/^[0-9a-f]{32}$/);
+    expect(JSON.stringify(sent[0].body)).not.toContain(THREAD);
+  });
+
+  it('turns on prompt caching, keeps one tool at a time, and asks for router metadata', async () => {
+    await turn();
+    expect(sent[0].body.cache_control).toEqual({ type: 'ephemeral' });
+    expect(sent[0].body.parallel_tool_calls).toBe(false);
+    expect(sent[0].headers.get('x-openrouter-metadata')).toBe('enabled');
+  });
+
+  it('runs the introduction on one fixed model, still with zero data retention', async () => {
+    await turn({ mode: 'onboarding' });
+    expect(sent[0].body.model).toBe('z-ai/glm-5.3-flash');
+    expect(sent[0].body.provider).toEqual({ zdr: true });
+    expect(sent[0].body).not.toHaveProperty('cache_control');
+  });
+});
+
+describe('the ceiling', () => {
+  // A router that honours `max_price` by picking a cheaper model.
+  const priceAware = (body: Record<string, any>) => answer(body.provider.max_price.prompt < 2 ? HAIKU : SONNET);
+
+  it('changes nothing on a full balance', async () => {
+    upstream = priceAware;
+    const { chunks } = await turn();
+    expect(custom(chunks, 'samwell-brain').modelId).toBe(SONNET);
+  });
+
+  it('gets a lighter brain near empty, in one request', async () => {
+    upstream = priceAware;
+    await setBalance(20);
+    const { chunks } = await turn();
+    expect(sent).toHaveLength(1);
+    expect(custom(chunks, 'samwell-brain').modelId).toBe(HAIKU);
+  });
+
+  it('answers on the server’s own model when the router refuses the price', async () => {
+    upstream = (body) => (body.model === 'openrouter/auto' ? refusal() : answer('z-ai/glm-5.3-flash-20260826'));
+    await setBalance(1);
+    const { chunks, runId } = await turn();
+
+    expect(sent.map((request) => request.body.model)).toEqual(['openrouter/auto', 'z-ai/glm-5.3-flash']);
+    const retry = sent[1].body;
+    expect(retry.provider).toEqual({ zdr: true });
+    expect(retry.session_id).toBe(sent[0].body.session_id);
+    expect(retry.tools).toEqual(sent[0].body.tools);
+    expect(retry.tools.length).toBeGreaterThan(0);
+    expect(retry.parallel_tool_calls).toBe(false);
+    expect(retry).not.toHaveProperty('cache_control');
+
+    // The reader sees an answer and no error.
+    expect(chunks.some((c) => c.type === 'RUN_ERROR')).toBe(false);
+    expect(chunks.some((c) => c.type === 'TEXT_MESSAGE_CONTENT')).toBe(true);
+    expect(chunks.filter((c) => c.type === 'RUN_STARTED')).toHaveLength(1);
+    expect(custom(chunks, 'samwell-brain').label).toBe('GLM 5.3 Flash');
+    expect((await event(runId)).model_id).toBe('z-ai/glm-5.3-flash-20260826');
+    expect(logs.filter((line) => line.includes('price_retry'))).toHaveLength(1);
+  });
+});
+
+describe('what a turn costs', () => {
+  it('charges what OpenRouter says it cost, and records who answered', async () => {
+    const { chunks, runId } = await turn();
+
+    // $0.01 at $0.0008 a neuron is 12.5, rounded up.
+    expect(await balance()).toBe(2_487);
+    expect(custom(chunks, 'samwell-credits')).toEqual({ balance: 2_487, available: 2_487 });
+    const row = await event(runId);
+    expect(row.model_id).toBe(HAIKU);
+    expect(row.cost_usd).toBe(0.01);
+    expect(row.credits_charged).toBe(13);
+    expect(row.credits_reserved).toBeNull();
+  });
+
+  it('names the brain just ahead of the finish', async () => {
+    const { chunks } = await turn();
+    expect(custom(chunks, 'samwell-brain')).toEqual({ modelId: HAIKU, label: 'Claude Haiku 5.5' });
+    const at = (match: (c: any) => boolean) => chunks.findIndex(match);
+    expect(at((c) => c.name === 'samwell-brain')).toBeLessThan(at((c) => c.type === 'RUN_FINISHED'));
+  });
+
+  it('prices the tokens at the served model’s rate when no cost is reported', async () => {
+    upstream = () => answer(SONNET, { prompt_tokens: 10_000, completion_tokens: 1_000, prompt_tokens_details: { cached_tokens: 0 } });
+    const { runId } = await turn();
+    // $2 and $10 a million: $0.03, which is 37.5 neurons.
+    expect((await event(runId)).credits_charged).toBe(38);
+  });
+
+  it('stops at zero when the last turn costs more than is left', async () => {
+    upstream = () => answer(HAIKU, { cost: 1 });
+    await setBalance(3);
+    const { chunks, runId } = await turn();
+
+    expect(await balance()).toBe(0);
+    expect(custom(chunks, 'samwell-credits')).toEqual({ balance: 0, available: 0 });
+    expect((await event(runId)).credits_charged).toBe(3);
+    const ledger = await db.execute({ sql: 'SELECT credits, balance_after FROM credit_ledger WHERE request_id = ?', args: [runId] });
+    expect(ledger.rows[0]).toMatchObject({ credits: -3, balance_after: 0 });
+  });
+
+  it('answers a reader with nothing left with the out of neurons 402, and sends nothing', async () => {
+    await setBalance(0);
+    const { status, json } = await turn();
+    expect(status).toBe(402);
+    expect(json).toEqual({ error: 'insufficient_credits', required: 1, available: 0 });
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe('the routing log', () => {
+  it('says who answered and why, and nothing of what was said', async () => {
+    await turn();
+    const line = logs.find((entry) => entry.startsWith('[Router]'));
+    expect(line).toContain(`served=${HAIKU}`);
+    expect(line).toContain('reason="light task"');
+    expect(line).toContain(`candidates=${HAIKU}:low`);
+    expect(line).toContain('cost=0.01');
+    expect(logs.join('\n')).not.toContain(SECRET_WORDS);
+  });
+});

@@ -20,9 +20,9 @@
  * reader's books needs more looks into the library than that, and the turn
  * stopped mid-job. What ends a runaway turn now is the app noticing him ask
  * for the same thing a third time (`tool-circling.ts` in the app), and what
- * bounds its cost is the per-message credit ceiling (`credit-turn.ts` on the
- * server), which a frontier model on a growing conversation meets long before
- * forty round trips. Forty is for the loop neither of those catches.
+ * bounds its cost is the reader's balance, which every request is checked
+ * against and the price ceiling is worked out from. Forty is for the loop
+ * neither of those catches.
  *
  * The server must be at least the app's number, and is deployed first: an app
  * that stops at forty talking to a server that refuses past twelve gets the

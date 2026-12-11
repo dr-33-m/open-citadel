@@ -5,7 +5,7 @@ import { useCSSVariable } from "uniwind";
 
 import { ActionButton } from "@/components/action-button";
 import { useOnScreen } from "@/components/kept-alive";
-import { List, LogIn, Settings, SlidersHorizontal } from "@/components/icons";
+import { LogIn, Settings } from "@/components/icons";
 import { ThemedText } from "@/components/themed-text";
 import { showToast } from "@/components/toast/toast-provider";
 import { Card } from "@/components/ui/card";
@@ -23,10 +23,9 @@ import { SubscriptionManagementSheet } from "@/features/billing/components/subsc
 import { useBillingLifecycle } from "@/features/billing/hooks/use-billing-lifecycle";
 import { CAN_SELL_PLANS } from "@/features/billing/utils/can-sell";
 import { PLAN_ICON } from "@/features/billing/utils/plan-icon";
+import { ROUTER_LINE } from "@/features/billing/utils/plan-offer-copy";
 import { biggerPlan } from "@/features/billing/utils/plan-reader";
 import { usePlanSale } from "@/features/billing/hooks/use-plan-sale";
-import { CloudModelSheet } from "@/features/settings/components/cloud-model-sheet";
-import { CloudTuneSheet } from "@/features/settings/components/cloud-tune-sheet";
 import { useCloudIdentity } from "@/hooks/use-cloud-identity";
 import { useSettingsStore } from "@/stores/settings";
 import { useSubscriptionStore } from "@/stores/subscription";
@@ -59,14 +58,11 @@ export function CloudPanel({
   const focused = useIsFocused() && onScreen;
   const [mutedForeground] = useCSSVariable(["--color-muted-foreground"]);
   const cloudBaseUrl = useSettingsStore((s) => s.cloudBaseUrl);
-  const cloudModelId = useSettingsStore((s) => s.cloudModelId);
-  const setCloudModelId = useSettingsStore((s) => s.setCloudModelId);
 
   // Per-field, never the whole store: a credit spent mid-conversation must
   // not redraw this panel's every child.
   const status = useSubscriptionStore((s) => s.status);
   const plan = useSubscriptionStore((s) => s.plan);
-  const models = useSubscriptionStore((s) => s.models);
   const balance = useSubscriptionStore((s) => s.balance);
   const lifecycle = useSubscriptionStore((s) => s.lifecycle);
   const busy = useSubscriptionStore((s) => s.busy);
@@ -97,10 +93,7 @@ export function CloudPanel({
   });
   const { offer, onChoose, onRestore } = sale;
   useBillingLifecycle(focused ? identity.id : null);
-  const [pickerVisible, setPickerVisible] = React.useState(false);
-  const [tuneVisible, setTuneVisible] = React.useState(false);
   const [manageVisible, setManageVisible] = React.useState(false);
-  const activeModel = models.find((m) => m.id === cloudModelId);
 
   /*
    * Ask the server what this reader holds. Only the balance is about a
@@ -287,38 +280,11 @@ export function CloudPanel({
   return (
     <>
       <Card className="gap-3 p-4">
-        <View className="flex-row items-start justify-between gap-3">
-          <View className="flex-1 gap-1">
-            <ThemedText type="labelSm" color={asColor(mutedForeground)}>
-              BRAIN
-            </ThemedText>
-            {/* The subscription check has settled before this card mounts, so
-                a missing active model now means there is genuinely no match. */}
-            {activeModel ? (
-              <ThemedText type="bodyMd" numberOfLines={2}>
-                {activeModel.label}
-              </ThemedText>
-            ) : (
-              <ThemedText type="bodyMd" numberOfLines={2}>
-                Choose a brain
-              </ThemedText>
-            )}
-          </View>
-          <View className="flex-row gap-2">
-            <ActionButton
-              icon={SlidersHorizontal}
-              label="TUNE"
-              tint={asColor(mutedForeground)}
-              onPress={() => setTuneVisible(true)}
-            />
-            <ActionButton
-              icon={List}
-              label="CHANGE"
-              tint={asColor(mutedForeground)}
-              onPress={() => setPickerVisible(true)}
-              accessibilityLabel="Change the brain"
-            />
-          </View>
+        <View className="gap-1">
+          <ThemedText type="labelSm" color={asColor(mutedForeground)}>
+            BRAIN
+          </ThemedText>
+          <ThemedText type="bodyMd">{ROUTER_LINE}</ThemedText>
         </View>
 
         <CreditMeter
@@ -352,23 +318,6 @@ export function CloudPanel({
           </View>
         ) : null}
       </Card>
-
-      <CloudModelSheet
-        visible={pickerVisible}
-        onClose={() => setPickerVisible(false)}
-        onSelect={(id) => {
-          setCloudModelId(id);
-          setPickerVisible(false);
-        }}
-        activeId={cloudModelId}
-        models={models}
-        plan={plan}
-      />
-
-      <CloudTuneSheet
-        visible={tuneVisible}
-        onClose={() => setTuneVisible(false)}
-      />
 
       {plan ? (
         <SubscriptionManagementSheet
