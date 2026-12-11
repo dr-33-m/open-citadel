@@ -12,12 +12,12 @@ import type { OnDeviceMode, VoiceMode } from '@/services/device-tts/catalogue';
 /** Where the reading voice runs: on this phone, or in the cloud. */
 export type VoiceSource = 'device' | 'cloud';
 
-export type OnDeviceKind = { mode: OnDeviceMode; name: string };
+export type OnDeviceKind = { mode: OnDeviceMode; name: string; /** Under the name on its chip. */ detail: string };
 
 /** In the order the switch draws them: the lighter one first, climbing toward Cloud. */
 export const ON_DEVICE_KINDS: readonly OnDeviceKind[] = [
-  { mode: 'native', name: 'Lite' },
-  { mode: 'ai', name: 'Enhanced' },
+  { mode: 'native', name: 'Lite', detail: 'WORKS ON MOST PHONES' },
+  { mode: 'ai', name: 'Enhanced', detail: 'SOUNDS MORE HUMAN' },
 ];
 
 /** The kind's name, as a settings summary and a screen reader say it. */
@@ -55,11 +55,6 @@ export const CLOUD_INFO = {
 
 /** In a version's sheet, for a voice box that reads at one speed. */
 export const CLOUD_SPEED_FIXED = 'This voice reads at its own pace, so there is no speed to set.';
-
-/** The one line under the switch: what the chosen kind is. */
-export function onDeviceHint(mode: OnDeviceMode): string {
-  return mode === 'native' ? 'Lightweight. Works on most phones.' : 'Sounds more human.';
-}
 
 /** Shown in place of the switch on a phone that cannot run the Enhanced voices at all. */
 export const ENHANCED_UNSUPPORTED = 'Enhanced voices are not supported on this phone.';

@@ -7,7 +7,6 @@ import {
   CLOUD_SPEED_FIXED,
   ENHANCED_UNSUPPORTED,
   ON_DEVICE_KINDS,
-  onDeviceHint,
   onDeviceKindName,
   voiceKindName,
 } from '../voice-copy';
@@ -28,10 +27,9 @@ describe('the on-device kinds', () => {
   });
 });
 
-describe('onDeviceHint', () => {
+describe('what each chip says under its name', () => {
   it('says what each kind is like', () => {
-    expect(onDeviceHint('native')).toBe('Lightweight. Works on most phones.');
-    expect(onDeviceHint('ai')).toBe('Sounds more human.');
+    expect(ON_DEVICE_KINDS.map((kind) => kind.detail)).toEqual(['WORKS ON MOST PHONES', 'SOUNDS MORE HUMAN']);
   });
 });
 
@@ -44,8 +42,7 @@ describe('the copy', () => {
       ...CLOUD_INFO.points,
       CLOUD_SPEED_FIXED,
       ENHANCED_UNSUPPORTED,
-      onDeviceHint('native'),
-      onDeviceHint('ai'),
+      ...ON_DEVICE_KINDS.map((kind) => kind.detail),
     ];
     for (const line of lines) expect(line).not.toMatch(/—/);
   });

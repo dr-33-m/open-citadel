@@ -1,6 +1,6 @@
 /**
  * The cloud voices as a reader chooses them: a chip for each kind
- * (`voice-kinds`) with how long a month lasts, and the voices on the page.
+ * (`voice-kinds`) with how long a month lasts on it.
  *
  * Pure, so it can be tested on its own.
  */
@@ -31,17 +31,4 @@ export function voiceTiers(models: readonly VoiceModelView[], plan: PlanId | nul
       detail: hours.length ? `${listeningTime(Math.max(...hours)).short} A MONTH` : null,
     };
   });
-}
-
-/** How many voices are on the page before "All voices". */
-export const VOICES_ON_PAGE = 5;
-
-/**
- * The voices drawn on the page: the first few, with the chosen one always
- * among them. Choosing one already shown moves nothing.
- */
-export function voicesOnPage(voices: readonly string[], selected: string, count = VOICES_ON_PAGE): string[] {
-  const first = voices.slice(0, count);
-  if (first.includes(selected) || !voices.includes(selected)) return first;
-  return [...first.slice(0, count - 1), selected];
 }

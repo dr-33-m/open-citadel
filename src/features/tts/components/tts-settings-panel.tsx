@@ -11,13 +11,14 @@ import { useAiVoiceEngine } from '@/features/tts/hooks/use-ai-voice-engine';
 import { useEnhancedFit } from '@/features/tts/hooks/use-enhanced-fit';
 import { useVoiceKind } from '@/features/tts/hooks/use-voice-kind';
 import { OnDeviceVoiceSwitch } from '@/features/tts/components/on-device-voice-switch';
+import { VoiceListSurface } from '@/features/tts/components/voice-list';
 import { VoiceSourceSwitch } from '@/features/tts/components/voice-source-switch';
 import { EnhancedFitMark } from '@/features/tts/components/enhanced-fit-mark';
 import { EnhancedFitSheet } from '@/features/tts/components/enhanced-fit-sheet';
 import { CloudSourcePane } from '@/features/tts/components/cloud-source-pane';
 import { useCloudVoicePane } from '@/features/tts/hooks/use-cloud-voice-pane';
 import { useVoiceSource } from '@/features/tts/hooks/use-voice-source';
-import { CLOUD_INFO, ENHANCED_UNSUPPORTED, LITE_SPEED_FIXED, ON_DEVICE_KINDS, onDeviceHint, type VoiceSource } from '@/features/tts/utils/voice-copy';
+import { CLOUD_INFO, ENHANCED_UNSUPPORTED, LITE_SPEED_FIXED, ON_DEVICE_KINDS, type VoiceSource } from '@/features/tts/utils/voice-copy';
 import { Touchable } from '@/components/ui/touchable';
 import {
   AI_VOICES_SUPPORTED,
@@ -64,12 +65,11 @@ export interface TtsSettingsPanelProps {
  * under the switch, as the kinds do under theirs.
  * On-device then has two kinds, on one switch, and each shows its own controls:
  *
- * - Enhanced (`ai`): which voice box reads (Paradee, Supertonic or Kokoro), then that
- *   engine's download card until its voices are on the device, and only then
- *   the voice carousel and reading speed. Before that there is nothing to
- *   preview or pick.
- * - Lite (`native`): the list of the phone's voices, and reading speed
- *   (Android only). Nothing to download.
+ * - Enhanced (`ai`): which voice box reads (Paradee, Supertonic or Kokoro),
+ *   its speed, then its download card until its voices are on the device, and
+ *   its voices after. Before that there is nothing to preview or pick.
+ * - Lite (`native`): reading speed (Android only), then the phone's voices.
+ *   Nothing to download.
  *
  * The switch only shows where there is a choice to make: a phone that cannot
  * run the Enhanced voices at all says so in a line and shows the Lite ones,
@@ -120,7 +120,6 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
   const panes: Record<OnDeviceMode, React.ReactNode> = {
     native: (
       <LiteVoicePane
-        hint={canSwitchKind ? onDeviceHint('native') : null}
         selected={liteVoiceId}
         onSelect={selectPhoneVoice}
         note={nativeNote}
@@ -129,7 +128,6 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
     ),
     ai: (
       <EnhancedVoicePane
-        hint={canSwitchKind ? onDeviceHint('ai') : null}
         mark={<EnhancedFitMark {...fit.mark} />}
         section={ai.section}
         showSpeed={ai.downloaded}
@@ -139,6 +137,8 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
   };
 
   return (
+    // `onDone` is only given in the reader's sheet, whose ground is not the page's.
+    <VoiceListSurface.Provider value={onDone ? 'popover' : 'background'}>
     <View className="gap-4">
       {onDone ? (
         <View className="flex-row items-baseline justify-between">
@@ -181,9 +181,7 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
                   {ENHANCED_UNSUPPORTED}
                 </ThemedText>
               ) : null}
-              {/* The switch and what it shows are one group, closer to each
-                  other than to the switch above: each kind's line sits right under it. */}
-              <View className="gap-2">
+              <View className="gap-4">
                 {canSwitchKind ? <OnDeviceVoiceSwitch mode={mode} onChange={selectKind} /> : null}
                 <SwitchPanes order={KIND_ORDER} value={mode} warm={warm} panes={panes} />
               </View>
@@ -216,5 +214,6 @@ export function TtsSettingsPanel({ onDone, warm = false, cloudOnly = false }: Tt
           the voice sheet, so it must push rather than replace it. */}
       <InfoSheet visible={cloudInfoVisible} onClose={closeCloudInfo} info={CLOUD_INFO} nested />
     </View>
+    </VoiceListSurface.Provider>
   );
 }
