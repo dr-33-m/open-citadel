@@ -210,8 +210,13 @@ export interface BillingService {
   }): Promise<ReserveResult>;
   settleCredits(args: {
     usageEventId: string;
-    /** The real cost, in credits. Never the estimate. */
+    /**
+     * The real cost, in credits. Never the estimate. More than the balance
+     * holds takes it to zero and no lower.
+     */
     actualCredits: number;
+    /** The model that served the turn, where it was not known when the event opened. */
+    modelId?: string;
     usage?: SettleUsage;
     priceSnapshot?: PriceSnapshot;
     description?: string;
@@ -1281,6 +1286,7 @@ export function createBillingService(options: BillingOptions): BillingService {
   async function settleCredits(args: {
     usageEventId: string;
     actualCredits: number;
+    modelId?: string;
     usage?: SettleUsage;
     priceSnapshot?: PriceSnapshot;
     description?: string;
@@ -1299,6 +1305,7 @@ export function createBillingService(options: BillingOptions): BillingService {
     const transition = await client.execute({
       sql: `UPDATE usage_events SET
           status = 'completed',
+          model_id = COALESCE(?, model_id),
           completed_at_ms = ?,
           prompt_tokens = ?,
           cached_prompt_tokens = ?,
@@ -1311,6 +1318,7 @@ export function createBillingService(options: BillingOptions): BillingService {
         WHERE id = ? AND status = 'started'
         RETURNING account_id, model_id, credits_reserved`,
       args: [
+        args.modelId ?? null,
         atMs,
         usage.promptTokens ?? null,
         usage.cachedPromptTokens ?? null,
@@ -1332,13 +1340,25 @@ export function createBillingService(options: BillingOptions): BillingService {
     const hold = Math.max(0, Number(won.credits_reserved ?? 0));
     const modelId = won.model_id == null ? null : String(won.model_id);
 
-    const updated = await client.execute({
-      sql: `UPDATE account_credits
-            SET balance = balance - ?, reserved = MAX(0, reserved - ?), updated_at_ms = ?
-            WHERE account_id = ?
-            RETURNING balance`,
-      args: [debit, hold, atMs, owner],
-    });
+    /*
+     * A turn is checked for a balance before it starts and charged what it
+     * cost afterwards, so the last one can cost more than is left. It takes the
+     * balance to zero and no lower. Read and written in one transaction, so the
+     * ledger row below says what really moved and still sums to the balance.
+     */
+    const [before, updated] = await client.batch(
+      [
+        { sql: 'SELECT balance FROM account_credits WHERE account_id = ?', args: [owner] },
+        {
+          sql: `UPDATE account_credits
+                SET balance = MAX(0, balance - ?), reserved = MAX(0, reserved - ?), updated_at_ms = ?
+                WHERE account_id = ?
+                RETURNING balance`,
+          args: [debit, hold, atMs, owner],
+        },
+      ],
+      'write',
+    );
     const balanceRow = updated.rows[0];
     if (!balanceRow) {
       /*
@@ -1355,6 +1375,13 @@ export function createBillingService(options: BillingOptions): BillingService {
     }
 
     const balance = Number(balanceRow.balance);
+    const taken = Number(before.rows[0]?.balance ?? 0) - balance;
+    if (taken !== debit) {
+      await client.execute({
+        sql: 'UPDATE usage_events SET credits_charged = ? WHERE id = ?',
+        args: [taken, args.usageEventId],
+      });
+    }
     if (debit === 0 && args.omitZeroLedgerRow) {
       // The balance did not move, so the ledger still sums to it without a
       // row; the event row keeps the record of what was spent.
@@ -1365,7 +1392,8 @@ export function createBillingService(options: BillingOptions): BillingService {
       id: `usage:${args.usageEventId}`,
       accountId: owner,
       type: 'AI_USAGE',
-      credits: -debit,
+      // Not `-taken`, which would write a negative zero for a free turn.
+      credits: 0 - taken,
       balanceAfter: balance,
       modelId,
       requestId: args.usageEventId,

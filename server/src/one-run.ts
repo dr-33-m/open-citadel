@@ -51,13 +51,18 @@ export type OneRun = {
 export function createOneRun(): OneRun {
   let usage: RunUsage | undefined;
   let asked = false;
+  /** A step that reported no cost, which makes the sum of the others short. */
+  let uncosted = false;
 
   const add = (step: TokenUsage) => {
     const total = usage ?? { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
     total.promptTokens += step.promptTokens ?? 0;
     total.completionTokens += step.completionTokens ?? 0;
     total.totalTokens += step.totalTokens ?? 0;
-    if (typeof step.cost === 'number') total.cost = (total.cost ?? 0) + step.cost;
+    // All or nothing: a bill that left a step out would look complete.
+    if (typeof step.cost !== 'number') uncosted = true;
+    if (uncosted) delete total.cost;
+    else total.cost = (total.cost ?? 0) + (step.cost ?? 0);
     const cached = step.promptTokensDetails?.cachedTokens;
     if (typeof cached === 'number') {
       total.promptTokensDetails = { cachedTokens: (total.promptTokensDetails?.cachedTokens ?? 0) + cached };

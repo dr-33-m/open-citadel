@@ -113,11 +113,9 @@ export function planRank(plan: PlanId): number {
 }
 
 /**
- * Whether somebody on `held` can reach something gated at `needed`.
- *
- * Access is cumulative: Archmaester reaches all nine models, Maester reaches
- * three. A reader who pays more can still pick a cheap model, which is the
- * point - it is their balance, and spending it slowly is a legitimate choice.
+ * Whether somebody on `held` can reach something gated at `needed`. Access is
+ * cumulative. Every plan has the same brains and voices; plans differ in how
+ * many neurons they give.
  */
 export function planIncludes(held: PlanId, needed: PlanId): boolean {
   return planRank(held) >= planRank(needed);
@@ -221,7 +219,7 @@ export function costToCredits(costUsd: number, creditValue: number): number {
 // -- Forecasting -------------------------------------------------------------
 
 /**
- * The turn a "typical message" estimate is priced against.
+ * What a typical turn sends and gets back.
  *
  * Seeded from real traffic rather than modelled: the p75 turn in the
  * OpenRouter activity export, where 201 user turns were grouped from 734 API
@@ -233,8 +231,8 @@ export function costToCredits(costUsd: number, creditValue: number): number {
  * single message can be several round trips and any per-message number that
  * counts calls is wrong by about four times.
  *
- * The server overrides all three from `server_settings`, and a weekly job
- * recomputes them from real usage. These are the seed, not the truth.
+ * The server uses it where it must guess: the least a request is assumed to
+ * send, and the cached share of a turn whose provider reported none.
  */
 export const FORECAST_WORKLOAD: TokenWorkload = {
   inputTokens: 12_817,
@@ -267,136 +265,6 @@ export function resolveCachedTokens(
       : null;
   const share = Math.min(1, Math.max(0, fallbackShare));
   return Math.min(prompt, reported ?? Math.floor(prompt * share));
-}
-
-export function forecastCostUsd(
-  pricing: ModelPricing,
-  workload: TokenWorkload = FORECAST_WORKLOAD,
-): number {
-  return modelCostUsd(pricing, workload);
-}
-
-/**
- * The estimate a reader is shown, in credits.
- *
- * Takes the credit value explicitly rather than assuming a plan: the value is
- * the same on all three plans today, and if that ever stops being true, the
- * estimate should be in the reader's own credits, which is the only kind they
- * can count.
- */
-export function forecastCredits(
-  pricing: ModelPricing,
-  creditValue: number,
-  workload: TokenWorkload = FORECAST_WORKLOAD,
-): number {
-  return costToCredits(forecastCostUsd(pricing, workload), creditValue);
-}
-
-/**
- * The dearest priced model in a set.
- *
- * The caller supplies the cost because some surfaces already hold forecast
- * credits while the server holds raw prices. Keeping the choice here means
- * both still agree that a plan defaults to its most expensive brain. Ties
- * preserve catalogue order, and unpriced models cannot become the default.
- */
-export function mostExpensiveModelId<T extends { id: string }>(
-  models: readonly T[],
-  costOf: (model: T) => number | null | undefined,
-): string | null {
-  let selectedId: string | null = null;
-  let selectedCost = 0;
-
-  for (const model of models) {
-    const cost = costOf(model);
-    if (cost == null || !Number.isFinite(cost) || cost <= selectedCost) continue;
-    selectedId = model.id;
-    selectedCost = cost;
-  }
-
-  return selectedId;
-}
-
-/**
- * `1x`-style multipliers for a set of models, each against its own band.
- *
- * The multiplier is a ratio of forecast costs, so the credit value cancels
- * out and never enters this function. The band a model is compared within is
- * the tier its `minPlan` names, because access is cumulative: an Archmaester
- * sees the flash models too, and reading Opus as `125x` beside a flash model
- * turns a gentle nudge into a warning label. Within its band the number says
- * the thing a reader actually wants to know: of the models at this tier, how
- * dear is this one.
- *
- * Models without prices get a multiplier of 1 and are excluded from the
- * baseline: an unknown price must not set the yardstick other models are
- * measured against. The absolute estimate beside the multiplier carries the
- * truth anyway, and it is null for the same models.
- */
-export function forecastMultipliersByBand(
-  models: readonly {
-    id: string;
-    minPlan: PlanId;
-    inputPricePerMillion: number | null;
-    outputPricePerMillion: number | null;
-    cachedInputPricePerMillion: number | null;
-  }[],
-  workload: TokenWorkload = FORECAST_WORKLOAD,
-): Record<string, number> {
-  const bandBaseline = new Map<PlanId, number>();
-  const costs = new Map<string, number>();
-
-  for (const model of models) {
-    if (model.inputPricePerMillion == null || model.outputPricePerMillion == null) continue;
-    const cost = modelCostUsd(
-      {
-        inputPricePerMillion: model.inputPricePerMillion,
-        outputPricePerMillion: model.outputPricePerMillion,
-        cachedInputPricePerMillion: model.cachedInputPricePerMillion,
-      },
-      workload,
-    );
-    costs.set(model.id, cost);
-    const baseline = bandBaseline.get(model.minPlan);
-    if (baseline === undefined || cost < baseline) bandBaseline.set(model.minPlan, cost);
-  }
-
-  const result: Record<string, number> = {};
-  for (const model of models) {
-    const cost = costs.get(model.id);
-    const baseline = bandBaseline.get(model.minPlan);
-    result[model.id] = cost !== undefined && baseline !== undefined && baseline > 0
-      ? cost / baseline
-      : 1;
-  }
-  return result;
-}
-
-/**
- * How much dearer this model is than the cheapest one in its own band.
- *
- * A display device and nothing more. The charge is always real tokens at real
- * prices (see `modelCostUsd`); multiplying a charge by this as well would
- * count the model's expense twice.
- *
- * Compared within the band a model was added at, rather than against the
- * cheapest model the reader can see. Access is cumulative, so an Archmaester's
- * cheapest visible model is a flash model at about one credit - which would
- * put Opus at 125x and turn a gentle nudge into a warning label. Within its
- * band the number says the thing a reader actually wants to know: of the
- * models at this tier, how dear is this one.
- *
- * The absolute estimate sits beside it and carries the truth.
- */
-export function forecastMultiplier(cost: number, baselineCost: number): number {
-  if (!(baselineCost > 0)) return 1;
-  return cost / baselineCost;
-}
-
-/** `1x`, `1.3x`, `12x`. One decimal below ten, whole numbers above. */
-export function formatMultiplier(multiplier: number): string {
-  const rounded = multiplier >= 10 ? Math.round(multiplier) : Math.round(multiplier * 10) / 10;
-  return `${rounded}x`;
 }
 
 // -- Balance -----------------------------------------------------------------

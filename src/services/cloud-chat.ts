@@ -4,6 +4,9 @@ import {
   COMPASS_APPROVAL_REQUIRED_TOOLS,
   ONBOARDING_APPROVAL_REQUIRED_TOOLS,
   ONBOARDING_FEEDS_PROP,
+  SAMWELL_BRAIN_EVENT,
+  readSamwellBrain,
+  type SamwellBrain,
   downloadFreeBooksTool,
   explainAppTool,
   findFreeBooksTool,
@@ -125,7 +128,6 @@ import { formatLibrarySearch, type CollectionListing, type LibraryBook } from '@
 import { earlierToolUseNote } from '@/utils/earlier-tool-use';
 import { NO_ACTIVITY, sameActivity, turnActivity, type TurnActivity } from '@/utils/turn-activity';
 import { useApprovalStore } from '@/stores/approval';
-import { useSettingsStore } from '@/stores/settings';
 
 /** The three things Samwell can be doing on a cloud turn. */
 /** One key for every cloud turn that did not go through, so a second failure writes over the first. */
@@ -204,9 +206,8 @@ const PAUSE_MESSAGES: Record<TurnPause, string> = {
  *
  * It used to end in silence: the orb went out, the send button came back and
  * nothing was said, which on a long job looks exactly like a crash. Carrying
- * on is a new message, so the turn's counts start again and the server
- * checks the credit ceiling afresh, which is the honest place for a long job
- * to ask for more.
+ * on is a new message, so the turn's counts start again, which is the honest
+ * place for a long job to ask for more.
  */
 export function sayTurnPaused(reason: TurnPause, keepGoing: () => void): void {
   showToast({
@@ -255,8 +256,8 @@ function readStatus(error: unknown): number | null {
 /**
  * A refusal, or null if this was an ordinary failure.
  *
- * 402 is the credit gate and 429 is one of the two turn ceilings. Both are
- * the server working correctly, so both get a sentence a reader can act on
+ * 402 is the credit gate and 429 is the turn's ceiling on round trips. Both
+ * are the server working correctly, so both get a sentence a reader can act on
  * rather than a stack trace with a number in it.
  */
 export function asCloudRefusal(error: unknown): CloudRefused | null {
@@ -347,14 +348,6 @@ type StoredChatMessage = {
 
 export interface CloudChatTurnOptions {
   baseUrl: string;
-  /**
-   * The reader's chosen model, or null if they have never chosen one.
-   *
-   * Null is sent as "unspecified" and the server answers with the plan's own
-   * default, so a first turn lands on the right model without waiting for the
-   * app to be told what that is.
-   */
-  modelId: string | null;
   sessionId: string;
   bookId: string | null;
   /**
@@ -431,6 +424,12 @@ export interface CloudChatTurnOptions {
    * something it had already been told.
    */
   onCredits?: (available: number) => void;
+  /**
+   * The brain that answered, which the metered route names just before it
+   * finishes. A turn that went back to him after a tool is named more than
+   * once; the last is the one that wrote the answer.
+   */
+  onBrain?: (brain: SamwellBrain) => void;
   /** Onboarding only: a tool really changed their library. See `onboardingActionNote`. */
   onOnboardingAction?: (note: string) => void;
   /**
@@ -1049,7 +1048,6 @@ export async function preflightCloudServer(baseUrl: string): Promise<void> {
 
 export async function sendCloudChatTurn({
   baseUrl,
-  modelId,
   sessionId,
   bookId,
   mode = 'samwell',
@@ -1063,6 +1061,7 @@ export async function sendCloudChatTurn({
   onThinkingDone,
   onToolStatus,
   onCredits,
+  onBrain,
   onOnboardingAction,
   onReplyPart,
   onActivity,
@@ -1214,8 +1213,6 @@ export async function sendCloudChatTurn({
 
   await preflightCloudServer(baseUrl);
 
-  const { cloudThinkingBudget } = useSettingsStore.getState();
-
   // Photos are read off the phone here, so only the turns that send them hold them.
   const sent = await cloudMessages(history, content, images);
   const initialMessages = [...journeyMessages(mode), ...earlierToolUseMessages(mode, history), ...sent.history];
@@ -1233,7 +1230,7 @@ export async function sendCloudChatTurn({
    * the whole time: seven scripts from seven books, on a model that thinks
    * for a minute a step, does not fit in ten. What bounds a turn now is the
    * quiet below, circling (`tool-circling.ts`), the backstop ceiling, and on
-   * the server the share of the balance one message may spend.
+   * the server the reader's balance.
    */
   const SETTLE_INACTIVITY_MS = inactivityMs ?? 120_000;
   let lastProgressAt = Date.now();
@@ -1288,19 +1285,9 @@ export async function sendCloudChatTurn({
       },
     },
     forwardedProps: {
-      ...(mode === 'onboarding' && !metered
-        ? // The free route reads none of these. The model is the server's
-          // choice because the house is paying for it, and there is no
-          // thinking budget to honour because nobody has been shown the
-          // setting yet.
-          {}
-        : {
-            modelId,
-            mode,
-            // One word. The server maps it to a reasoning effort and a coupled
-            // reply budget, so a deep think cannot starve the answer.
-            thinkingBudget: cloudThinkingBudget,
-          }),
+      // The free route does not read it. Nothing says which model: that is the
+      // server's business on every route.
+      ...(mode === 'onboarding' && !metered ? {} : { mode }),
       // This build can follow podcasts and blogs, so the server offers them.
       // On both onboarding routes; see `ONBOARDING_FEEDS_PROP`.
       ...(mode === 'onboarding' ? { [ONBOARDING_FEEDS_PROP]: true } : {}),
@@ -1417,6 +1404,10 @@ export async function sendCloudChatTurn({
       if (chunk.type === 'CUSTOM' && chunk.name === 'samwell-credits') {
         const value = chunk.value as { available?: unknown } | undefined;
         if (typeof value?.available === 'number') onCredits?.(value.available);
+      }
+      if (chunk.type === 'CUSTOM' && chunk.name === SAMWELL_BRAIN_EVENT) {
+        const brain = readSamwellBrain(chunk.value);
+        if (brain) onBrain?.(brain);
       }
     },
     onMessagesChange: (messages) => {

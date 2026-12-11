@@ -26,7 +26,7 @@ function clamp(value: string, max: number): string {
 export async function suggestChatTitle(conversation: string): Promise<string> {
   const payload = { conversation: clamp(conversation, 6000) };
 
-  const { samwellMode, cloudBaseUrl, cloudModelId } = useSettingsStore.getState();
+  const { samwellMode, cloudBaseUrl } = useSettingsStore.getState();
 
   if (samwellMode === 'cloud') {
     if (!cloudBaseUrl) {
@@ -39,7 +39,7 @@ export async function suggestChatTitle(conversation: string): Promise<string> {
       res = await fetch(`${cloudBaseUrl}/chat/title`, {
         method: 'POST',
         headers: await cloudJsonHeaders(),
-        body: JSON.stringify({ ...payload, modelId: cloudModelId }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
     } catch {

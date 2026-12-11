@@ -7,6 +7,9 @@ import {
 } from 'samwell-shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { replyThought } from '@/utils/reply-thought';
+import { parseActivity, serializeActivity, withBrain, withThought } from '@/utils/turn-activity';
+
 import { fakeCloud } from '../../../server/src/__tests__/fake-cloud';
 
 /*
@@ -75,7 +78,6 @@ vi.mock('@/lib/network', () => ({
 vi.mock('@/utils/backoff', () => ({ retryDelayMs: () => 0 }));
 vi.mock('@/services/cloud-identity', () => ({ cloudHeaders: async () => ({}) }));
 vi.mock('@/services/chat-image-files', () => ({ chatImageBase64: async () => '/9j/4AAQ' }));
-vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ cloudThinkingBudget: 'low' }) } }));
 
 const { showToast } = await import('@/components/toast/toast-provider');
 const { useApprovalStore } = await import('@/stores/approval');
@@ -102,7 +104,6 @@ type Turn = Partial<Parameters<typeof sendCloudChatTurn>[0]>;
 function turn(overrides: Turn = {}) {
   return sendCloudChatTurn({
     baseUrl: 'https://cloud.test',
-    modelId: 'test-model',
     sessionId: 's1',
     bookId: null,
     history: [],
@@ -310,5 +311,28 @@ describe('a connection that drops', () => {
     expect(useApprovalStore.getState().pendingBySession.size).toBe(0);
     expect(cloud.requests).toHaveLength(3);
     expect(cloud.requests[2]!.resume).toEqual(cloud.requests[1]!.resume);
+  });
+});
+
+describe('which brain answered', () => {
+  const brain = { modelId: 'anthropic/claude-haiku-5.5-20261007', label: 'Claude Haiku 5.5' };
+
+  it('comes off the stream, is kept with the reply, and is still there when the chat is reopened', async () => {
+    script([{ text: 'Hi.' }], { brain });
+    const heard = vi.fn();
+    await turn({ onBrain: heard });
+    expect(heard).toHaveBeenLastCalledWith(brain);
+
+    // What the chat store keeps in `chat_messages.activity`, and reads back.
+    const kept = serializeActivity(withBrain(withThought(null, '', null), heard.mock.lastCall![0]));
+    expect(replyThought(parseActivity(kept))).toEqual({ thought: null, brain: 'Claude Haiku 5.5' });
+  });
+
+  it('is kept beside what he thought', () => {
+    const kept = serializeActivity(withBrain(withThought(null, 'Let me see.', 8), brain));
+    expect(replyThought(parseActivity(kept))).toEqual({
+      thought: { text: 'Let me see.', seconds: 8 },
+      brain: 'Claude Haiku 5.5',
+    });
   });
 });

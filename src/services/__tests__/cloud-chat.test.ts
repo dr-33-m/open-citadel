@@ -59,7 +59,6 @@ vi.mock('@/services/onboarding-tools/client-tools', () => ({ createOnboardingCli
 vi.mock('@/stores/approval', () => ({
   useApprovalStore: { getState: () => ({ clearSession: () => {}, requestApproval: async () => false }) },
 }));
-vi.mock('@/stores/settings', () => ({ useSettingsStore: { getState: () => ({ cloudThinkingBudget: 'low' }) } }));
 
 const { showToast } = await import('@/components/toast/toast-provider');
 const { moreNeuronsOffer } = await import('@/stores/upgrade-offer');
@@ -75,7 +74,6 @@ const said = (text: string) => [
 function turn(mode: 'samwell' | 'onboarding' = 'onboarding') {
   return sendCloudChatTurn({
     baseUrl: 'https://cloud.test',
-    modelId: 'test-model',
     sessionId: 's1',
     bookId: null,
     mode,
@@ -237,8 +235,7 @@ describe('the status row after a tool, while he thinks again', () => {
     const events: string[] = [];
     await sendCloudChatTurn({
       baseUrl: 'https://cloud.test',
-      modelId: 'test-model',
-      sessionId: 's1',
+        sessionId: 's1',
       bookId: null,
       mode: 'onboarding',
       history: [],
@@ -285,8 +282,7 @@ describe('the status row after a tool, while he thinks again', () => {
     let trace = '';
     await sendCloudChatTurn({
       baseUrl: 'https://cloud.test',
-      modelId: 'test-model',
-      sessionId: 's1',
+        sessionId: 's1',
       bookId: null,
       mode: 'onboarding',
       history: [],
