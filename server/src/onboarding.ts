@@ -21,7 +21,14 @@ import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
 import { createOneRun } from './one-run.js';
 import { cachedOnboardingPrompt, PROVIDER_PREFERENCES } from './openrouter.js';
-import { readRunParams, runIdentity, splitSystemMessages } from './run-request.js';
+import {
+  MAX_CONVERSATION_TEXT_BYTES,
+  readRunParams,
+  requestBodyLimit,
+  requireAllowedAttachments,
+  runIdentity,
+  splitSystemMessages,
+} from './run-request.js';
 
 /**
  * The introduction, on the house.
@@ -67,7 +74,8 @@ onboardingRoutes.get('/status', async (c) => {
   return c.json({ open: await onboardingGrantOpen(accountId) });
 });
 
-onboardingRoutes.post('/chat', async (c) => {
+// Words only, so no room for anything else.
+onboardingRoutes.post('/chat', requestBodyLimit(MAX_CONVERSATION_TEXT_BYTES), async (c) => {
   requireOpenRouterKey();
 
   const { id: accountId } = await readIdentity(c);
@@ -86,6 +94,7 @@ onboardingRoutes.post('/chat', async (c) => {
   }
 
   const params = await readRunParams(c);
+  requireAllowedAttachments(c, params.messages, { images: false });
   // The setup notes ride in as a system message from the device, because every
   // fact in them is the device's: who is signed in, which platform, whether
   // there is already a library. See `onboardingSetupNotes`.

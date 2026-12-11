@@ -45,6 +45,7 @@ const RULES = `Rules:
 - Keep exact titles, names, numbers, dates and links. Copy a reference marker only as it appears in the conversation; never write one that is not there.
 - Leave out greetings, small talk, and what no longer helps you carry on.
 - Your reading of them is a reading: never present a guess as something they said.
+- A bracketed line saying a photo was shared means they showed you one. Say that they did, with what was said about it. You no longer have the photo, so add nothing about it that nobody said.
 - Never write down passwords, account numbers, addresses or phone numbers.
 - Plain, simple English.`;
 

@@ -3,24 +3,24 @@
  * anything is decided about who pays or what answers.
  */
 import type { Context } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
-import { readOnboardingFeeds } from 'samwell-shared';
+import { MAX_IMAGE_BASE64_LENGTH, MAX_IMAGES_PER_REQUEST, readOnboardingFeeds } from 'samwell-shared';
 
-import { readRunParams, splitSystemMessages, type RunParams } from '../run-request.js';
+import {
+  MAX_CONVERSATION_TEXT_BYTES,
+  readRunParams,
+  requestBodyLimit,
+  requireAllowedAttachments,
+  splitSystemMessages,
+  type RunParams,
+} from '../run-request.js';
 
 /**
- * The largest request this route reads.
- *
- * The whole conversation arrives on every request and is parsed in memory, so
- * something has to bound it before the parsing does. Text comes nowhere near:
- * it leaves room for a few attached images.
+ * The largest request this route reads: every image a request may carry, each
+ * at its largest, and room for the words around them.
  */
-export const MAX_CHAT_BODY_BYTES = 8 * 1024 * 1024;
+export const MAX_CHAT_BODY_BYTES = MAX_IMAGES_PER_REQUEST * MAX_IMAGE_BASE64_LENGTH + MAX_CONVERSATION_TEXT_BYTES;
 
-export const chatBodyLimit = bodyLimit({
-  maxSize: MAX_CHAT_BODY_BYTES,
-  onError: (c) => c.json({ error: 'request_too_large', limit: MAX_CHAT_BODY_BYTES }, 413),
-});
+export const chatBodyLimit = requestBodyLimit(MAX_CHAT_BODY_BYTES);
 
 /**
  * Which Samwell is answering: the one Samwell, or, for builds from before
@@ -85,10 +85,13 @@ export function isCountableUserTurn({ messages, resume }: Pick<RunParams, 'messa
 
 export async function readChatRequest(c: Context) {
   const params = await readRunParams(c);
+  const mode = readMode(params.forwardedProps);
+  // The introduction has no way to attach anything, and the house often pays.
+  requireAllowedAttachments(c, params.messages, { images: mode !== 'onboarding' });
   const { systemPrompts, conversation } = splitSystemMessages(params.messages);
   return {
     params,
-    mode: readMode(params.forwardedProps),
+    mode,
     // Onboarding's podcasts and blogs, for a build that can follow them. See
     // `ONBOARDING_FEEDS_PROP`.
     onboardingFeeds: readOnboardingFeeds(params.forwardedProps),
