@@ -77,7 +77,7 @@ export function ApprovalSheet() {
   const visible = shown !== null && !answered && pending === shown;
 
   const header = (
-    <View className="gap-2 px-6 pb-6">
+    <View className="gap-2 px-6 pb-4">
       <ThemedText type="headlineSm">{copy?.title ?? ''}</ThemedText>
       <ThemedText type="bodySm" color={asColor(mutedForeground)}>
         {copy?.body ?? ''}
