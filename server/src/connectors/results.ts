@@ -8,6 +8,7 @@
  *
  * Nothing here is logged.
  */
+import { imageStandIn } from 'samwell-shared';
 
 /** About 3,000 tokens: a screenful of posts or a busy week. */
 export const CONNECTOR_RESULT_MAX_CHARACTERS = 12_000;
@@ -22,8 +23,6 @@ export type ConnectorOutput = {
   /** Set when it did not work, in words Samwell can pass on. */
   error?: string;
 };
-
-import { imageStandIn } from 'samwell-shared';
 
 type Block = { type?: string; text?: string; uri?: string; resource?: { text?: string; uri?: string } };
 
