@@ -16,9 +16,9 @@ describe('roundDownToTwoFigures', () => {
 
 describe('messageRange', () => {
   it('runs from a month of hard questions to a month of quick ones', () => {
-    expect(messageRange('maester')).toEqual({ fewest: '170', most: '1,000' });
-    expect(messageRange('grand_maester')).toEqual({ fewest: '710', most: '4,000' });
-    expect(messageRange('archmaester')).toEqual({ fewest: '2,100', most: '12,000' });
+    expect(messageRange('maester')).toEqual({ fewest: '50', most: '200' });
+    expect(messageRange('grand_maester')).toEqual({ fewest: '200', most: '830' });
+    expect(messageRange('archmaester')).toEqual({ fewest: '600', most: '2,500' });
   });
 
   it('goes further on a bigger plan', () => {

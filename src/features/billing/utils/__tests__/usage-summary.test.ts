@@ -46,7 +46,7 @@ describe('usageSummary', () => {
 
   it('puts what is left into messages and hours', () => {
     const { enough } = read();
-    expect(enough?.messages).toBe('420');
+    expect(enough?.messages).toBe('140');
     expect(enough?.listening).toMatchObject({ value: '32' });
   });
 

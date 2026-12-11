@@ -3,13 +3,15 @@
  *
  * Plans differ only in how many Neurons they give, so this is the one thing
  * there is to compare them by. Samwell picks a brain for each message, so
- * what one costs depends on the question: a quick one is answered by a light
- * brain for a couple of Neurons, a hard one by a strong brain for many more.
- * So the answer is a range, never one number.
+ * what one costs depends on the question: a follow-up is cheap, while the
+ * first message of a chat, or one where he has a job to do, costs several
+ * times that. So the answer is a range, never one number.
  *
- * Estimates, from the 1.7.0 forecast of a typical turn (about 2 Neurons
- * where the router mostly picks light brains, about 14 where half of them are
- * the strongest). The charge is always the real cost of the turn.
+ * Measured on the 1.7.0 preview (11 December 2026), after his tools were
+ * loaded on demand and his instructions trimmed: a follow-up was 12 Neurons,
+ * a chat's first message 34, and a job that needed a tool fetched 60 or more.
+ * Measure again if what goes with a message changes much. The charge is
+ * always the real cost of the turn.
  *
  * Pure, so it can be tested on its own.
  */
@@ -17,9 +19,9 @@ import { CREDIT_PLANS, type PlanId } from 'samwell-shared';
 
 /** What a message costs in Neurons, by how hard the questions are. Cheapest first. */
 export const MESSAGE_MIXES = [
-  { key: 'quick', label: 'Mostly quick questions', neurons: 2.5 },
-  { key: 'mixed', label: 'A bit of both', neurons: 5 },
-  { key: 'hard', label: 'Mostly hard ones', neurons: 14 },
+  { key: 'quick', label: 'Mostly quick questions', neurons: 12 },
+  { key: 'mixed', label: 'A bit of both', neurons: 15 },
+  { key: 'hard', label: 'Mostly hard ones', neurons: 50 },
 ] as const;
 
 /**
@@ -39,7 +41,7 @@ export function messagesFor(plan: PlanId, neuronsEach: number): number {
   return roundDownToTwoFigures(CREDIT_PLANS[plan].monthlyCredits / neuronsEach);
 }
 
-/** The month at its shortest and its longest, written: "170 to 1,000". */
+/** The month at its shortest and its longest, written: "50 to 200". */
 export function messageRange(plan: PlanId): { fewest: string; most: string } {
   const costs = MESSAGE_MIXES.map((mix) => mix.neurons);
   return {

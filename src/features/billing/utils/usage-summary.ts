@@ -22,7 +22,7 @@ const LABELS: Record<keyof PeriodSpend, string> = {
 const ORDER: readonly (keyof PeriodSpend)[] = ['chats', 'listening', 'transcripts'];
 
 /** A message of the usual mix, in Neurons. */
-const TYPICAL_MESSAGE = MESSAGE_MIXES.find((mix) => mix.key === 'mixed')?.neurons ?? 5;
+const TYPICAL_MESSAGE = MESSAGE_MIXES.find((mix) => mix.key === 'mixed')?.neurons ?? 15;
 
 export interface UsageSpendLine {
   key: keyof PeriodSpend;
