@@ -30,9 +30,9 @@ export const DEPTH_INFO: Record<Depth, InfoContent> = {
   deep: {
     label: DEPTH_LABEL,
     title: 'Deep',
-    line: 'Built for your hardest questions.',
+    line: 'Built for your hardest conversations.',
     points: [
-      'He leans on stronger brains for tricky maths, puzzles and big decisions.',
+      'He uses stronger brains for tricky maths, puzzles and big decisions.',
       `Uses about ${DEEP_COST_FACTOR} times the neurons, and more on the hard ones.`,
       'You can switch back at any time.',
     ],
