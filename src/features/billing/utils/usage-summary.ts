@@ -24,12 +24,10 @@ const ORDER: readonly (keyof PeriodSpend)[] = ['chats', 'listening', 'transcript
 /** A message of the usual mix, in Neurons. */
 const TYPICAL_MESSAGE = MESSAGE_MIXES.find((mix) => mix.key === 'mixed')?.neurons ?? 5;
 
-export interface UsageSegment {
+export interface UsageSpendLine {
   key: keyof PeriodSpend;
   label: string;
   amount: string;
-  /** Of the whole bar, 0 to 1. */
-  share: number;
 }
 
 export interface UsageSummary {
@@ -37,8 +35,10 @@ export interface UsageSummary {
   total: string;
   /** Little enough left to say so. */
   low: boolean;
-  /** What has been spent, drawn along the bar. Empty with nothing spent. */
-  segments: UsageSegment[];
+  /** How full the bar is, 0 to 1: it starts full and drains. */
+  leftShare: number;
+  /** What the rest went on. Empty with nothing spent. */
+  spent: UsageSpendLine[];
   /** When more arrive, or when the plan stops. */
   resets: string | null;
   /** What is left, as messages or as listening: one or the other, not both. */
@@ -72,16 +72,15 @@ export function usageSummary({
 }): UsageSummary {
   const available = Math.max(0, balance.available);
   const grant = Math.max(0, balance.grant);
-  const spent = spend ? ORDER.reduce((sum, key) => sum + spend[key], 0) : 0;
+  const gone = spend ? ORDER.reduce((sum, key) => sum + spend[key], 0) : 0;
   // What there was to spend: what is left and what went. Without the second,
   // the month's grant, or the balance where rollover has taken it past that.
-  const total = spend ? available + spent : Math.max(grant, available);
-  const segments = spend
+  const total = spend ? available + gone : Math.max(grant, available);
+  const spent = spend
     ? ORDER.filter((key) => spend[key] > 0).map((key) => ({
         key,
         label: LABELS[key],
         amount: spend[key].toLocaleString('en-US'),
-        share: spend[key] / total,
       }))
     : [];
   const messages = roundDownToTwoFigures(available / TYPICAL_MESSAGE);
@@ -91,7 +90,8 @@ export function usageSummary({
     left: available.toLocaleString('en-US'),
     total: total.toLocaleString('en-US'),
     low: isLow(available, grant),
-    segments,
+    leftShare: total > 0 ? available / total : 0,
+    spent,
     resets: resetLine(balance, lifecycle),
     enough:
       messages > 0

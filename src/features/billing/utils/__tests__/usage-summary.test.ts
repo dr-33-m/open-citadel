@@ -21,22 +21,27 @@ describe('usageSummary', () => {
     const summary = read();
     expect(summary.left).toBe('2,140');
     expect(summary.total).toBe('3,580');
-    expect(summary.segments.map((segment) => [segment.label, segment.amount])).toEqual([
+    expect(summary.spent.map((line) => [line.label, line.amount])).toEqual([
       ['Chats', '820'],
       ['Listening', '540'],
       ['Podcast transcripts', '80'],
     ]);
-    expect(summary.segments[0].share).toBeCloseTo(820 / 3580);
+  });
+
+  it('draws a bar that starts full and drains', () => {
+    expect(read({ spend: { chats: 0, listening: 0, transcripts: 0 } }).leftShare).toBe(1);
+    expect(read().leftShare).toBeCloseTo(2140 / 3580);
+    expect(read({ balance: { ...balance, available: 0 } }).leftShare).toBe(0);
   });
 
   it('lists nothing that was not spent on', () => {
-    expect(read({ spend: { chats: 5, listening: 0, transcripts: 0 } }).segments).toHaveLength(1);
+    expect(read({ spend: { chats: 5, listening: 0, transcripts: 0 } }).spent).toHaveLength(1);
   });
 
   it('measures against the month when the server does not say what was spent', () => {
     const summary = read({ spend: null });
     expect(summary.total).toBe('2,500');
-    expect(summary.segments).toEqual([]);
+    expect(summary.spent).toEqual([]);
   });
 
   it('puts what is left into messages and hours', () => {
