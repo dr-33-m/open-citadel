@@ -10,7 +10,7 @@
     ".": "./src/index.ts"
   },
   "peerDependencies": {
-    "@tanstack/ai": "*",
-    "zod": "*"
+    "@tanstack/ai": "^1.13.0",
+    "zod": "^4.6.7"
   }
 }

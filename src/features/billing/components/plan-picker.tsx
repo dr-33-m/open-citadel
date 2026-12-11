@@ -1,62 +1,66 @@
-import React from "react";
-import { View } from "react-native";
-import { useCSSVariable } from "uniwind";
+import React from 'react';
+import { View } from 'react-native';
 
-import { ThemedText } from "@/components/themed-text";
-import {
-    PlanCarousel,
-    type PlanCarouselProps,
-} from "@/features/billing/components/plan-carousel";
-import { asColor } from "@/utils/colors";
+import { PitchBody } from '@/features/billing/components/pitch-body';
+import { PlanOfferFooter } from '@/features/billing/components/plan-offer-footer';
+import { PlanOfferHeader } from '@/features/billing/components/plan-offer-header';
+import { PlanSizesSheet } from '@/features/billing/components/plan-sizes-sheet';
+import { usePlanFlow } from '@/features/billing/hooks/use-plan-flow';
+import type { PlanSalePicker } from '@/features/billing/hooks/use-plan-sale';
+import type { Pitch } from '@/features/billing/utils/plan-pitch';
 
 /**
- * The plan carousel under its heading, which is how the cloud panel sells a
- * plan in both of the states that sell one: nobody signed in, and signed in
- * without a plan.
+ * The paywall drawn on a page rather than in a sheet: Samwell's cloud panel
+ * in Settings, and the Cloud reading voice, for a reader without a plan.
  *
- * One component rather than two copies of the same six lines, because the
- * heading and the run are a unit - the subtitle is the only thing that
- * differs, and it differs because the two states have different things worth
- * saying. Two copies would have been two places to fix the day the carousel
- * gains a prop.
+ * The same pieces as `PlansSheet`, with the price and the button straight
+ * under what they buy, since the page scrolls as one.
+ *
+ * A container: the state is `usePlanFlow`'s.
  */
 export function PlanPicker({
-  subtitle,
-  ...carousel
+  pitch = 'mentor',
+  sale,
+  onAccount,
+  onInsiderCode,
 }: {
-  /** The line under "Choose a plan". The reason it is on screen. */
-  subtitle: string;
-} & Pick<
-  PlanCarouselProps,
-  | "packages"
-  | "catalogue"
-  | "modelCounts"
-  | "voices"
-  | "infoOpensOn"
-  | "onSample"
-  | "busy"
-  | "ready"
-  | "prebuilt"
-  | "failed"
-  | "onRetry"
-  | "onChoose"
-  | "onRestore"
-  | "onAccount"
-  | "onInsiderCode"
-  | "surface"
-  | "bleed"
->) {
-  const mutedForeground = useCSSVariable("--color-muted-foreground");
+  /** Which half of the plan leads. */
+  pitch?: Pitch;
+  sale: PlanSalePicker;
+  /** Sign in instead: for somebody whose account already holds a plan. */
+  onAccount?: () => void;
+  /** Redeem an insider code instead. */
+  onInsiderCode?: () => void;
+}) {
+  // All plans: a sheet over the page, so the page itself never turns into a list.
+  const [sizesOpen, setSizesOpen] = React.useState(false);
+  const showSizes = React.useCallback(() => setSizesOpen(true), []);
+  const closeSizes = React.useCallback(() => setSizesOpen(false), []);
+  const flow = usePlanFlow({ sale, pitch, onShowSizes: showSizes });
 
   return (
-    <View className="gap-4">
-      <View className="gap-1">
-        <ThemedText type="bodyMd">Choose a plan</ThemedText>
-        <ThemedText type="bodySm" color={asColor(mutedForeground)}>
-          {subtitle}
-        </ThemedText>
+    // Takes the page's height, so the footer can sit at the bottom, where the
+    // thumb is, and the benefits have the room between.
+    <View className="grow gap-8 pt-4">
+      <PlanOfferHeader {...flow.header} />
+      <PitchBody {...flow.offer} />
+      <View className="mt-auto">
+        <PlanOfferFooter
+          {...flow.offer}
+          {...flow.commit}
+          price={flow.price}
+          onMore={flow.onMore}
+          waysIn={{
+            onRestore: sale.onRestore,
+            restoring: sale.busy === 'restore',
+            disabled: sale.busy !== null,
+            onAccount,
+            onInsiderCode,
+          }}
+        />
       </View>
-      <PlanCarousel {...carousel} />
+      {/* `nested`: on the reader's voice sheet this rises over it. */}
+      <PlanSizesSheet visible={sizesOpen} onClose={closeSizes} nested />
     </View>
   );
 }

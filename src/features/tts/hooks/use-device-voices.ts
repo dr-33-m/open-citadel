@@ -15,7 +15,7 @@ const NO_VOICES: DeviceVoice[] = [];
  * Owns no persistence: the picker hands the choice to whoever mounts it.
  *
  * `preview` only ever starts a voice, and keeps one identity. Pressing the
- * speaker that is playing stops it, which is `useVoiceListPicker`'s to
+ * speaker that is playing stops it, which is `useVoicePreviewToggle`'s to
  * decide, the same for every kind of voice. It used to be decided here too,
  * from `previewing`, which remade the handler on every start and end and so
  * redrew all of the list's rows each time.

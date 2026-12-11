@@ -2,19 +2,14 @@ import { createClient, type Client } from '@libsql/client';
 
 import {
     CLOUD_MODEL_CATALOG,
-    DEFAULT_CLOUD_MODEL_ID,
-    FORECAST_WORKLOAD,
-    forecastCostUsd,
-    isPlanId,
-    modelsForPlan,
-    mostExpensiveModelId,
     type CloudModelCapability,
     type CloudModelOption,
-    type PlanId,
-    type TokenWorkload,
 } from 'samwell-shared';
 
+import { revokeEverything } from './connectors/disconnect.js';
+import { createConnectorStore } from './connectors/store.js';
 import { createTranscribeJobs } from './transcribe-jobs.js';
+import { pickUtilityModel } from './utility-model.js';
 
 const dbUrl = process.env.DATABASE_URL ?? 'file:./samwell-cloud.sqlite';
 
@@ -95,7 +90,6 @@ export async function initDb(): Promise<void> {
         created_at_ms INTEGER NOT NULL,
         updated_at_ms INTEGER NOT NULL,
         context_tokens INTEGER,
-        min_plan TEXT NOT NULL DEFAULT 'archmaester',
         input_price_per_million REAL,
         output_price_per_million REAL,
         cached_input_price_per_million REAL,
@@ -132,10 +126,11 @@ export async function initDb(): Promise<void> {
   // `usage_events`, and it has to go before anything reads or writes that
   // table by its new column name. See `ensureBillingSchema`.
   await ensureBillingSchema(db);
-  await seedForecastDefaults();
   // Podcast transcription jobs, created here so every table an account owns
   // exists before `deleteAccountData` can be asked to clear it.
   await createTranscribeJobs(db).ensureSchema();
+  // The reader's connected services, here for the same reason.
+  await createConnectorStore(db).ensureSchema();
 
   // Nullable with no default: null means "not refreshed from OpenRouter yet",
   // which `resolveContextTokens` reads as the conservative floor rather than
@@ -146,23 +141,10 @@ export async function initDb(): Promise<void> {
     await db.execute('ALTER TABLE cloud_models ADD context_tokens INTEGER');
   }
   /*
-   * The plan tier, and what the model costs.
-   *
-   * `min_plan` defaults to the dearest tier rather than the cheapest, because
-   * the two ways of being wrong here are not symmetric: a frontier model that
-   * lands in the Maester tier by accident is sold at a tenth of what it costs,
-   * while a cheap model stranded in Archmaester is only an oversight somebody
-   * notices and fixes. An existing row from before this migration is corrected
-   * with one admin call.
-   *
-   * Prices are nullable with no default, meaning "not refreshed yet". A null
-   * price refuses the turn rather than charging zero: see `priceModel`.
+   * What the model costs. Nullable with no default, meaning "not refreshed
+   * yet". A database from when plans had their own models still carries a
+   * `min_plan` column; it has a default, and nothing reads it.
    */
-  if (!modelColumns.has('min_plan')) {
-    await db.execute(
-      "ALTER TABLE cloud_models ADD min_plan TEXT NOT NULL DEFAULT 'archmaester'",
-    );
-  }
   if (!modelColumns.has('input_price_per_million')) {
     await db.execute('ALTER TABLE cloud_models ADD input_price_per_million REAL');
   }
@@ -207,11 +189,11 @@ export async function initDb(): Promise<void> {
         ...CLOUD_MODEL_CATALOG.map((model, index) => ({
           sql: `INSERT INTO cloud_models (
               id, label, provider, description, capabilities, sort_order,
-              created_at_ms, updated_at_ms, context_tokens, min_plan,
+              created_at_ms, updated_at_ms, context_tokens,
               input_price_per_million, output_price_per_million,
               cached_input_price_per_million
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           args: [
             model.id,
             model.label,
@@ -222,24 +204,17 @@ export async function initDb(): Promise<void> {
             now,
             now,
             model.contextTokens,
-            model.minPlan,
             model.inputPricePerMillion,
             model.outputPricePerMillion,
             model.cachedInputPricePerMillion,
           ],
         })),
-        {
-          sql: `INSERT INTO server_settings (key, value) VALUES ('default_model_id', ?)
-                ON CONFLICT(key) DO NOTHING`,
-          args: [CLOUD_MODEL_CATALOG[0].id],
-        },
       ],
       'write',
     );
   }
 
-  // Emergency kill switch only: an ID listed here is pruned on boot, and
-  // requests still naming it fall back to the default via resolveModelId.
+  // Emergency kill switch only: an ID listed here is pruned on boot.
   // Day-to-day retirement is DELETE /admin/models/:id, not this array.
   if (RETIRED_CLOUD_MODEL_IDS.length > 0) {
     await db.batch(
@@ -433,10 +408,6 @@ function rowToCloudModel(row: Record<string, unknown>): CloudModelOption {
     description: String(row.description),
     capabilities: JSON.parse(String(row.capabilities)) as CloudModelCapability[],
     contextTokens: num(row.context_tokens),
-    // Anything unrecognised reads as the dearest tier, for the same reason the
-    // column defaults to it: an unreadable value must not hand a frontier
-    // model to the cheapest plan.
-    minPlan: isPlanId(row.min_plan) ? row.min_plan : 'archmaester',
     inputPricePerMillion: num(row.input_price_per_million),
     outputPricePerMillion: num(row.output_price_per_million),
     cachedInputPricePerMillion: num(row.cached_input_price_per_million),
@@ -497,151 +468,19 @@ async function readServerSetting(key: string): Promise<string | null> {
   return result.rows[0] ? String(result.rows[0].value) : null;
 }
 
-export async function getDefaultModelId(): Promise<string> {
-  const stored = await readServerSetting('default_model_id');
-  return stored ?? DEFAULT_CLOUD_MODEL_ID;
-}
-
 /**
- * The model a reader on this plan starts on.
- *
- * The most expensive brain the plan can reach. A new plan should demonstrate
- * its full reach instead of leaving somebody on a cheaper brain that happened
- * to remain valid across the change.
- *
- * Expense uses the same forecast workload shown in the plan sheets and the
- * live prices already stored for metering. A `default_model_id:<plan>` setting
- * remains an explicit override, and catalogue order is the fallback when no
- * reachable model has pricing yet.
+ * The one fixed, cheap model the server chooses for its own jobs: chat titles,
+ * tags, takeaways, the journal, compaction summaries, speaker names, the
+ * introduction, and a turn the router could not serve within the reader's
+ * means. A `utility_model_id` setting or `UTILITY_MODEL_ID` swaps it without
+ * a deploy.
  */
-export async function getDefaultModelIdForPlan(plan: PlanId): Promise<string> {
-  const override = await readServerSetting(`default_model_id:${plan}`);
-  if (override) return override;
-
-  const [models, workload] = await Promise.all([
-    listCloudModels(),
-    getForecastWorkload(),
-  ]);
-  const reachable = modelsForPlan(models, plan);
-  const dearest = mostExpensiveModelId(reachable, (model) => {
-    if (model.inputPricePerMillion == null || model.outputPricePerMillion == null) {
-      return null;
-    }
-    return forecastCostUsd(
-      {
-        inputPricePerMillion: model.inputPricePerMillion,
-        outputPricePerMillion: model.outputPricePerMillion,
-        cachedInputPricePerMillion: model.cachedInputPricePerMillion,
-      },
-      workload,
-    );
-  });
-  if (dearest) return dearest;
-
-  const firstInOwnBand = models.find((model) => model.minPlan === plan);
-  if (firstInOwnBand) return firstInOwnBand.id;
-
-  return getDefaultModelId();
+export async function getUtilityModelId(): Promise<string> {
+  const configured = (await readServerSetting('utility_model_id')) ?? process.env.UTILITY_MODEL_ID;
+  return pickUtilityModel(configured, await listCloudModels());
 }
 
-export async function setDefaultModelId(modelId: string): Promise<void> {
-  await db.execute({
-    sql: `INSERT INTO server_settings (key, value) VALUES ('default_model_id', ?)
-          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    args: [modelId],
-  });
-}
-
-// ── The forecast workload ───────────────────────────────────────────────────
-
-/*
- * What one typical turn is priced against, as three settings rows.
- *
- * Seeded on boot from the measured p75 in samwell-shared and corrected from
- * real traffic by the recalibration job, so the number a reader is shown
- * tracks what readers actually do rather than what somebody once estimated.
- * Rows rather than code, because correcting a forecast is a data write, the
- * same way swapping a model is.
- */
-const FORECAST_SETTING_KEYS = {
-  inputTokens: 'forecast_input_tokens',
-  cachedInputTokens: 'forecast_cached_tokens',
-  outputTokens: 'forecast_output_tokens',
-} as const;
-
-export async function seedForecastDefaults(): Promise<void> {
-  await db.batch(
-    Object.entries(FORECAST_SETTING_KEYS).map(([field, key]) => ({
-      sql: `INSERT INTO server_settings (key, value) VALUES (?, ?)
-            ON CONFLICT(key) DO NOTHING`,
-      args: [key, String(FORECAST_WORKLOAD[field as keyof TokenWorkload])],
-    })),
-    'write',
-  );
-}
-
-export async function setForecastWorkload(workload: TokenWorkload): Promise<void> {
-  await db.batch(
-    Object.entries(FORECAST_SETTING_KEYS).map(([field, key]) => ({
-      sql: `INSERT INTO server_settings (key, value) VALUES (?, ?)
-            ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-      args: [key, String(workload[field as keyof TokenWorkload])],
-    })),
-    'write',
-  );
-}
-
-export async function getForecastWorkload(): Promise<TokenWorkload> {
-  const [input, cached, output] = await Promise.all(
-    Object.values(FORECAST_SETTING_KEYS).map((key) => readServerSetting(key)),
-  );
-  return {
-    inputTokens: input == null ? FORECAST_WORKLOAD.inputTokens : Number(input),
-    cachedInputTokens: cached == null ? FORECAST_WORKLOAD.cachedInputTokens : Number(cached),
-    outputTokens: output == null ? FORECAST_WORKLOAD.outputTokens : Number(output),
-  };
-}
-
-/**
- * Make a model the default and move it to the front of the picker order, so
- * the stored default and what clients see first never disagree.
- */
-export async function setDefaultModelToFront(modelId: string): Promise<void> {
-  await db.batch(
-    [
-      {
-        sql: `UPDATE cloud_models
-              SET sort_order = (SELECT MIN(sort_order) FROM cloud_models) - 1
-              WHERE id = ?`,
-        args: [modelId],
-      },
-      {
-        sql: `INSERT INTO server_settings (key, value) VALUES ('default_model_id', ?)
-              ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-        args: [modelId],
-      },
-    ],
-    'write',
-  );
-}
-
-/**
- * The one place that decides which model serves a request.
- *
- * The default lives in server_settings, so hot-swapping it is a data write,
- * not a deploy. The first-row fallback is the old derived default; it only
- * matters if the setting row is somehow missing or stale, and it keeps this
- * total: a request always resolves to a known model ID.
- */
-export function resolveModelId(
-  requested: string | null | undefined,
-  knownModelIds: string[],
-): string {
-  if (requested && knownModelIds.includes(requested)) return requested;
-  return knownModelIds[0] ?? DEFAULT_CLOUD_MODEL_ID;
-}
-
-/** Append a model at the end of the picker order. The row must not exist. */
+/** Append a model at the end of the list. The row must not exist. */
 export async function insertCloudModel(model: CloudModelOption): Promise<void> {
   const now = Date.now();
   const maxOrder = await db.execute('SELECT MAX(sort_order) as maxOrder FROM cloud_models');
@@ -650,11 +489,11 @@ export async function insertCloudModel(model: CloudModelOption): Promise<void> {
   await db.execute({
     sql: `INSERT INTO cloud_models (
         id, label, provider, description, capabilities, sort_order,
-        created_at_ms, updated_at_ms, context_tokens, min_plan,
+        created_at_ms, updated_at_ms, context_tokens,
         input_price_per_million, output_price_per_million,
         cached_input_price_per_million, pricing_fetched_at_ms
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [
       model.id,
       model.label,
@@ -665,7 +504,6 @@ export async function insertCloudModel(model: CloudModelOption): Promise<void> {
       now,
       now,
       model.contextTokens,
-      model.minPlan,
       model.inputPricePerMillion,
       model.outputPricePerMillion,
       model.cachedInputPricePerMillion,
@@ -683,7 +521,6 @@ export async function updateCloudModel(model: CloudModelOption): Promise<void> {
         description = ?,
         capabilities = ?,
         context_tokens = ?,
-        min_plan = ?,
         input_price_per_million = ?,
         output_price_per_million = ?,
         cached_input_price_per_million = ?,
@@ -696,7 +533,6 @@ export async function updateCloudModel(model: CloudModelOption): Promise<void> {
       model.description,
       JSON.stringify(model.capabilities),
       model.contextTokens,
-      model.minPlan,
       model.inputPricePerMillion,
       model.outputPricePerMillion,
       model.cachedInputPricePerMillion,
@@ -707,29 +543,12 @@ export async function updateCloudModel(model: CloudModelOption): Promise<void> {
   });
 }
 
-/**
- * Remove a model. If it was the default, the next model by sort order is
- * promoted, so the server can never be left defaultless through the API.
- * Devices still holding the removed ID heal on their next /models fetch.
- */
+/** Remove a model. */
 export async function deleteCloudModel(modelId: string): Promise<void> {
   await db.execute({
     sql: 'DELETE FROM cloud_models WHERE id = ?',
     args: [modelId],
   });
-
-  const stored = await readServerSetting('default_model_id');
-  if (stored !== modelId) return;
-
-  const remaining = await db.execute('SELECT id FROM cloud_models ORDER BY sort_order ASC');
-  const next = remaining.rows[0] ? String(remaining.rows[0].id) : null;
-  if (next) {
-    await setDefaultModelId(next);
-  } else {
-    // Table is empty; fall back to the seed catalog's first entry so a
-    // subsequent seed-on-boot (or admin add) has a sane anchor.
-    await setDefaultModelId(DEFAULT_CLOUD_MODEL_ID);
-  }
 }
 
 /**
@@ -941,24 +760,19 @@ export async function onboardingGrantOpen(accountId: string): Promise<boolean> {
 /**
  * The model the house pays for during onboarding.
  *
- * Not the reader's choice, because they have not been asked to make one yet
- * and because the bill is ours.
+ * Fixed rather than routed: the introduction is a script tuned against one
+ * model, and the bill is ours. A `server_settings` row wins, then
+ * `ONBOARDING_MODEL_ID`, then the model every other job of the server's runs
+ * on.
  *
- * Three sources, most specific first. A `server_settings` row wins, so the
- * model can be swapped by writing one value without a deploy; there is no
- * setter for it yet, which is deliberate rather than missing — nothing should
- * be able to change what the house pays for through an ordinary request, and
- * an admin route can be added the day one is wanted. `ONBOARDING_MODEL_ID` is
- * how it is actually pinned today. The ordinary default is the floor, so this
- * always resolves to something.
- *
- * `/health` reports the result, because none of these three can be read back
- * from outside and a wrong answer here has no symptom until somebody's first
+ * `/health` reports the result, because none of these can be read back from
+ * outside and a wrong answer here has no symptom until somebody's first
  * conversation is served by the wrong model.
  */
 export async function getOnboardingModelId(): Promise<string> {
   const stored = await readServerSetting('onboarding_model_id');
-  return stored ?? process.env.ONBOARDING_MODEL_ID ?? (await getDefaultModelId());
+  // `||`, so a variable set to nothing means unset.
+  return stored ?? (process.env.ONBOARDING_MODEL_ID || (await getUtilityModelId()));
 }
 
 /**
@@ -966,8 +780,11 @@ export async function getOnboardingModelId(): Promise<string> {
  *
  * App Review guideline 5.1.1(v) asks that an account can be deleted from
  * inside the app, and "deleted" is meant literally: the rows keyed to it, not
- * a flag saying to ignore them. Six tables hold anything, and they are dealt
+ * a flag saying to ignore them. Eight tables hold anything, and they are dealt
  * with in one batch so a half-deleted account is not a state that exists.
+ *
+ * Connected services are told first, while their tokens are still here to say
+ * it with. A provider that cannot be reached does not hold the deletion up.
  *
  * The ledger goes with the rest. It is the record a balance is rebuilt from,
  * which is an argument for keeping it and a better one for not: rebuilding a
@@ -975,8 +792,11 @@ export async function getOnboardingModelId(): Promise<string> {
  * name what somebody read and spent.
  */
 export async function deleteAccountData(accountId: string): Promise<void> {
+  await revokeEverything(createConnectorStore(db), accountId);
   await db.batch(
     [
+      { sql: 'DELETE FROM connector_connections WHERE account_id = ?', args: [accountId] },
+      { sql: 'DELETE FROM connector_sign_ins WHERE account_id = ?', args: [accountId] },
       { sql: 'DELETE FROM usage_events WHERE account_id = ?', args: [accountId] },
       { sql: 'DELETE FROM account_credits WHERE account_id = ?', args: [accountId] },
       { sql: 'DELETE FROM credit_ledger WHERE account_id = ?', args: [accountId] },

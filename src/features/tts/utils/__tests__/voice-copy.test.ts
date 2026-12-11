@@ -3,17 +3,19 @@ import { describe, expect, it } from 'vitest';
 import {
   LITE_SPEED_FIXED,
   CLOUD_PLANS_ELSEWHERE,
-  CLOUD_PLANS_LINE,
   CLOUD_INFO,
   CLOUD_SPEED_FIXED,
-  CLOUD_VOICES_SOON,
-  CLOUD_WITH_A_PLAN,
   ENHANCED_UNSUPPORTED,
   ON_DEVICE_KINDS,
-  onDeviceHint,
   onDeviceKindName,
   voiceKindName,
 } from '../voice-copy';
+
+describe('the cloud sheet', () => {
+  it('keeps each point to a line', () => {
+    for (const point of CLOUD_INFO.points) expect(point.split(/\s+/).length, point).toBeLessThanOrEqual(14);
+  });
+});
 
 describe('the on-device kinds', () => {
   it('climbs from Lite to Enhanced', () => {
@@ -31,10 +33,9 @@ describe('the on-device kinds', () => {
   });
 });
 
-describe('onDeviceHint', () => {
+describe('what each chip says under its name', () => {
   it('says what each kind is like', () => {
-    expect(onDeviceHint('native')).toBe('Lightweight. Works on most phones.');
-    expect(onDeviceHint('ai')).toBe('Sounds more human.');
+    expect(ON_DEVICE_KINDS.map((kind) => kind.detail)).toEqual(['WORKS ON MOST PHONES', 'SOUNDS MORE HUMAN']);
   });
 });
 
@@ -42,16 +43,12 @@ describe('the copy', () => {
   it('never uses an em dash', () => {
     const lines = [
       LITE_SPEED_FIXED,
-      CLOUD_VOICES_SOON,
-      CLOUD_WITH_A_PLAN,
-      CLOUD_PLANS_LINE,
       CLOUD_PLANS_ELSEWHERE,
       CLOUD_INFO.title,
       ...CLOUD_INFO.points,
       CLOUD_SPEED_FIXED,
       ENHANCED_UNSUPPORTED,
-      onDeviceHint('native'),
-      onDeviceHint('ai'),
+      ...ON_DEVICE_KINDS.map((kind) => kind.detail),
     ];
     for (const line of lines) expect(line).not.toMatch(/—/);
   });

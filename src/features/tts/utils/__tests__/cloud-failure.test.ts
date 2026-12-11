@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cloudFailureCopy } from '@/features/tts/utils/cloud-failure';
 import type { CloudVoiceFailure } from '@/services/cloud-tts/request';
 
-const FAILURES: CloudVoiceFailure[] = ['out_of_credits', 'offline', 'plan_lapsed', 'plan_required', 'maker_failed'];
+const FAILURES: CloudVoiceFailure[] = ['out_of_credits', 'offline', 'plan_lapsed', 'maker_failed'];
 const SELLING = { canSell: true, canUpgrade: true };
 
 describe('cloudFailureCopy', () => {
@@ -23,12 +23,10 @@ describe('cloudFailureCopy', () => {
     }
   });
 
-  it('offers an upgrade only where there is one to sell', () => {
-    expect(cloudFailureCopy('out_of_credits', SELLING).secondary).toEqual({ label: 'UPGRADE', action: 'plans' });
+  it('offers more Neurons only where there are more to sell', () => {
+    expect(cloudFailureCopy('out_of_credits', SELLING).secondary).toEqual({ label: 'MORE NEURONS', action: 'plans' });
     expect(cloudFailureCopy('out_of_credits', { canSell: true, canUpgrade: false }).secondary).toBeNull();
     expect(cloudFailureCopy('plan_lapsed', { canSell: false, canUpgrade: true }).secondary).toBeNull();
-    expect(cloudFailureCopy('plan_required', SELLING).secondary).toEqual({ label: 'UPGRADE', action: 'plans' });
-    expect(cloudFailureCopy('plan_required', { canSell: true, canUpgrade: false }).secondary).toBeNull();
   });
 
   it('offers plans once the plan has ended, whether or not there is one above the plan that was held', () => {

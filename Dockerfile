@@ -1,4 +1,4 @@
-FROM node:22-alpine
+FROM node:26-alpine
 
 WORKDIR /app
 
@@ -10,7 +10,11 @@ ENV DATABASE_URL=file:/data/samwell-cloud.sqlite
 # a deploy does not throw them away. See server/src/voice-samples.ts.
 ENV VOICE_SAMPLES_DIR=/data/voice-samples
 
-RUN corepack enable
+# Node 25 and later no longer ship corepack, so npm installs pnpm. This is the
+# one place npm is used. pnpm is told to be the version installed here rather
+# than fetch the one `packageManager` in package.json names.
+ENV npm_config_manage_package_manager_versions=false
+RUN npm install -g pnpm@10.34.9
 RUN mkdir -p /data
 # Encodes a voice that makes only PCM (Gemini) to MP3 as it streams, a tenth of
 # the bytes for the phone. See server/src/tts-encode.ts.
@@ -18,6 +22,9 @@ RUN apk add --no-cache ffmpeg
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY patches ./patches
+# The lockfile points at the Readium tarball here until rc.35 is on npm, and
+# the install fails without it. Delete this line along with vendor/.
+COPY vendor ./vendor
 COPY packages/samwell-shared/package.json packages/samwell-shared/package.json
 COPY server/package.json server/package.json
 

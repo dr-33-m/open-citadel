@@ -1,5 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
 import { and, eq } from 'drizzle-orm';
+import { ROUTER_MODEL, type SamwellBrain } from 'samwell-shared';
 import { create } from 'zustand';
 
 import { hasCloudIdentity } from '@/hooks/use-cloud-identity';
@@ -21,6 +22,8 @@ import {
     type ChatMessage,
     type ChatSession,
 } from '@/services/chat-sessions';
+import { keepChatImages } from '@/services/chat-images';
+import { spokenContent, type ChatImage } from '@/utils/chat-image';
 import { cachedChatSessions, refreshChatSessions, updateCachedChatSessions } from '@/query-manager/chat-sessions';
 import { conversationForTitle, RetitleError, suggestChatTitle } from '@/services/chat-title';
 import {
@@ -57,7 +60,7 @@ import { afterErrand, errandRunning, runErrand } from '@/services/device-llm/err
 import { markRunFinished, markRunStarted } from '@/services/device-llm/run-marker';
 import { type KnownRef, refsInToolResults, repairRefMarkers } from '@/services/ref-markers';
 import { splitThinking } from '@/utils/think-stream';
-import { settleActivity, withThought, type TurnActivity } from '@/utils/turn-activity';
+import { settleActivity, withBrain, withThought, type TurnActivity } from '@/utils/turn-activity';
 import { deviceToolResultBudget, TOOL_RESULT_TOKEN_BUDGET } from '@/services/tool-limits';
 import { useApprovalStore } from '@/stores/approval';
 import { useModelStore } from '@/stores/model';
@@ -120,7 +123,7 @@ interface ChatStore {
    * the optimistic bubble and the committed one are the same React element
    * rather than two that swap. Minted here when absent.
    */
-  sendMessage(content: string, id?: string): Promise<void>;
+  sendMessage(content: string, id?: string, images?: ChatImage[]): Promise<void>;
   /**
    * Sends one of the reader's messages again: one that never got a reply. The
    * message moves to the end of the conversation under the same id, so its
@@ -497,7 +500,7 @@ function replaySeed(tokenBudget: number, excludeMessageId?: string): { role: 'us
         // here would seed it into the conversation and then send it again.
         m.id !== excludeMessageId,
     )
-    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: spokenContent(m) }));
 
   const plan = planReplay(history, tokenBudget);
   console.log(`[Chat] Seeded conversation: replayed ${plan.messages.length} turn(s), dropped ${plan.dropped}`);
@@ -913,7 +916,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     scheduleBackgroundTitles();
   },
 
-  async sendMessage(content, id) {
+  async sendMessage(content, id, images) {
     const { activeSession } = get();
     if (!activeSession) return;
 
@@ -922,12 +925,23 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     // AI title is worth generating.
     const isFirstRealMessage = !activeSession.bookId && realMessageCount(get().messages) === 0;
 
-    const { samwellMode, cloudBaseUrl, cloudModelId } = useSettingsStore.getState();
+    const { samwellMode, cloudBaseUrl, depth } = useSettingsStore.getState();
     if (sendBlocked()) return;
     dropProposal();
 
+    const messageId = id ?? uuid();
+    let photos: ChatImage[] | undefined;
+    try {
+      // Moved out of the cache and into the chat, so reopening it shows them.
+      photos = images?.length ? keepChatImages(activeSession.id, messageId, images) : undefined;
+    } catch (err) {
+      reportHandled('samwell.keep_photos', err);
+      showToast({ key: 'photos', message: 'Your photos could not be saved. Add them again.' });
+      useSamwellSessionStore.getState().set({ draft: content });
+      return;
+    }
     const userMsg: ChatMessage = {
-      id: id ?? uuid(),
+      id: messageId,
       sessionId: activeSession.id,
       role: 'user',
       content,
@@ -935,6 +949,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // Which engine hears it decides whether the journal may ever read it:
       // only cloud turns are sent to be written up (see `chat_messages.via`).
       via: samwellMode === 'cloud' ? 'cloud' : 'device',
+      images: photos,
     };
 
     db.insert(chatMessages).values(messageRow(userMsg)).run();
@@ -954,20 +969,22 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     if (samwellMode === 'cloud') {
       let finalContent = '';
-      const metric = startReplyMetric('cloud', cloudModelId);
+      let brain: SamwellBrain | null = null;
+      const metric = startReplyMetric('cloud', ROUTER_MODEL);
       cloudAbort = new AbortController();
       try {
         const history = get().messages.filter((m) => m.id !== userMsg.id && !isLegacyIdentity(m));
         finalContent = await sendCloudChatTurn({
           baseUrl: cloudBaseUrl,
-          modelId: cloudModelId,
           sessionId: activeSession.id,
           bookId: activeSession.bookId,
+          depth,
           // Reading and goals in one conversation. A server from before the
           // merge reads this as reading chat, which is what this was.
           mode: 'samwell',
           history,
           content,
+          images: userMsg.images,
           signal: cloudAbort.signal,
           onStreamingContent: (streamed) => {
             metric.text();
@@ -1014,6 +1031,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           onCredits: (available) => {
             useSubscriptionStore.getState().applyCreditsFromTurn(available);
           },
+          onBrain: (served) => {
+            brain = served;
+          },
           onActivity: (activity) => set({ streamingActivity: activity }),
           // Carrying on is the reader's next message, in the chat it paused in.
           onPaused: (reason) =>
@@ -1044,8 +1064,12 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           content: finalContent,
           createdAt: now(),
           via: 'cloud',
-          // What he did and thought on the way to it, kept with what he said.
-          activity: withThought(settleActivity(get().streamingActivity), get().thinkingContent, get().thinkingSeconds),
+          // What he did and thought on the way to it, and which brain he used,
+          // kept with what he said.
+          activity: withBrain(
+            withThought(settleActivity(get().streamingActivity), get().thinkingContent, get().thinkingSeconds),
+            brain,
+          ),
         };
         db.insert(chatMessages).values(messageRow(assistantMsg)).run();
 
@@ -1073,7 +1097,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       if (isFirstRealMessage) {
         // Cloud titling is an independent, stateless HTTP call — no shared
         // engine to race, so this doesn't need to block the turn.
-        void get().maybeTitleFirstMessage(activeSession.id, content, finalContent);
+        void get().maybeTitleFirstMessage(activeSession.id, content || 'Shared a photo', finalContent);
       }
 
       await get().loadSessions();
@@ -1146,7 +1170,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       // memory partway, the next wake can say that it happened.
       const brain = getEngine()?.entry.id;
       if (brain) markRunStarted(brain);
-      const turn = await sendDeviceTurn(conversation, content, hooks, userMsg.id);
+      // Gemma cannot see: a photo sent in the cloud and tried again here is a line saying so.
+      const turn = await sendDeviceTurn(conversation, spokenContent(userMsg), hooks, userMsg.id);
       metric.tools(turn.messages.filter((m) => m.role === 'tool').length);
 
       // A reply that ran out while still reasoning never crossed back, so the
@@ -1250,7 +1275,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     // The on-device conversation may still hold the turn that failed; it is
     // built again from the transcript, which no longer has it.
     dropDeviceConversation();
-    await get().sendMessage(message.content, id);
+    await get().sendMessage(message.content, id, message.images);
   },
 
   stopGeneration() {

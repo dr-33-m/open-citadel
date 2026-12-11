@@ -3,7 +3,12 @@ import type { StreamChunk } from '@tanstack/ai/client';
 import {
   COMPASS_APPROVAL_REQUIRED_TOOLS,
   ONBOARDING_APPROVAL_REQUIRED_TOOLS,
+  DEPTH_PROP,
   ONBOARDING_FEEDS_PROP,
+  SAMWELL_BRAIN_EVENT,
+  readSamwellBrain,
+  type Depth,
+  type SamwellBrain,
   downloadFreeBooksTool,
   explainAppTool,
   findFreeBooksTool,
@@ -79,12 +84,16 @@ import { ArrowRight } from '@/components/icons';
 import { showToast } from '@/components/toast/toast-provider';
 import { cloudHeaders } from '@/services/cloud-identity';
 import { reportUpdateRequired } from '@/stores/app-gate';
+import { moreNeuronsOffer } from '@/stores/upgrade-offer';
 import { createSmoothReveal } from '@/services/smooth-reveal';
 import { createReplySequence, replySegments } from '@/services/reply-sequence';
 import { createStreamTiming } from '@/services/stream-timing';
+import { connectorToolStatus } from '@/services/approval-copy/connectors';
+import { answerApprovals, waitingApprovals } from '@/services/cloud-turn-approvals';
 import { createRequestResume } from '@/services/cloud-turn-resume';
 import { reportCloudReached, reportCloudUnreached } from '@/lib/network';
 import { createCircleWatch } from '@/utils/tool-circling';
+import { createThinkingClock } from '@/utils/thinking-clock';
 import {
   runDownloadFreeBooks,
   runFindFreeBooks,
@@ -94,7 +103,8 @@ import {
   runListBlogs,
 } from '@/services/onboarding-tools';
 import { createOnboardingClientTools } from '@/services/onboarding-tools/client-tools';
-import { isToolCallMessage } from '@/services/chat-transcript';
+import { cloudMessages } from '@/services/cloud-chat-images';
+import type { ChatImage } from '@/utils/chat-image';
 import { buildJourneySnapshot } from '@/services/journey';
 import { buildMemoryBlock } from '@/services/samwell-memory';
 import {
@@ -122,7 +132,6 @@ import { formatLibrarySearch, type CollectionListing, type LibraryBook } from '@
 import { earlierToolUseNote } from '@/utils/earlier-tool-use';
 import { NO_ACTIVITY, sameActivity, turnActivity, type TurnActivity } from '@/utils/turn-activity';
 import { useApprovalStore } from '@/stores/approval';
-import { useSettingsStore } from '@/stores/settings';
 
 /** The three things Samwell can be doing on a cloud turn. */
 /** One key for every cloud turn that did not go through, so a second failure writes over the first. */
@@ -145,13 +154,14 @@ export class CloudUnreachable extends Error {
 /**
  * Whether a turn failed because the server could not be reached. The first
  * turn of a run finds out in the health check (`CloudUnreachable`); a later
- * one from the stream itself, whose transport says only "XHR request failed"
- * when the request never got an answer.
+ * one from the stream itself, whose transport says only "Stream response body
+ * read failed" when the connection failed under it. It arrives as a message
+ * and nothing else: the error's own name does not survive the stream.
  */
 export function isCloudUnreachable(error: unknown): boolean {
   if (error instanceof CloudUnreachable) return true;
   const message = error instanceof Error ? error.message : String(error ?? '');
-  return /XHR request failed|Network request failed/i.test(message);
+  return /Stream response body read failed|XHR request failed|Network request failed/i.test(message);
 }
 
 /** What a stream that closed before its end is reported as. See `isEarlyClose`. */
@@ -165,7 +175,8 @@ const DROPPED_MESSAGE = 'XHR request failed: the stream closed before the run fi
  */
 function isWorthResuming(error: unknown): boolean {
   if (isCloudUnreachable(error)) return true;
-  if (error instanceof Error && error.name === 'StreamTruncatedError') return true;
+  // Cut off partway through a line.
+  if (error instanceof Error && /unterminated trailing data/i.test(error.message)) return true;
   const status = readStatus(error);
   return status === 502 || status === 503 || status === 504;
 }
@@ -199,9 +210,8 @@ const PAUSE_MESSAGES: Record<TurnPause, string> = {
  *
  * It used to end in silence: the orb went out, the send button came back and
  * nothing was said, which on a long job looks exactly like a crash. Carrying
- * on is a new message, so the turn's counts start again and the server
- * checks the credit ceiling afresh, which is the honest place for a long job
- * to ask for more.
+ * on is a new message, so the turn's counts start again, which is the honest
+ * place for a long job to ask for more.
  */
 export function sayTurnPaused(reason: TurnPause, keepGoing: () => void): void {
   showToast({
@@ -250,8 +260,8 @@ function readStatus(error: unknown): number | null {
 /**
  * A refusal, or null if this was an ordinary failure.
  *
- * 402 is the credit gate and 429 is one of the two turn ceilings. Both are
- * the server working correctly, so both get a sentence a reader can act on
+ * 402 is the credit gate and 429 is the turn's ceiling on round trips. Both
+ * are the server working correctly, so both get a sentence a reader can act on
  * rather than a stack trace with a number in it.
  */
 export function asCloudRefusal(error: unknown): CloudRefused | null {
@@ -260,7 +270,7 @@ export function asCloudRefusal(error: unknown): CloudRefused | null {
   if (status === 402) {
     return new CloudRefused(
       'noCredits',
-      'You are out of AI Credits for this month. They renew on your next billing date.',
+      'You are out of Neurons for this month. They renew on your next billing date.',
     );
   }
   if (status === 429) {
@@ -304,6 +314,8 @@ export function sayCloudTurnFailed(error: unknown): void {
   showToast({
     key: TURN_FAILED_TOAST,
     message: refusal?.message ?? (unreachable ? UNREACHABLE_MESSAGE : TURN_FAILED_MESSAGE),
+    // Out of Neurons with a bigger plan to be had: the toast offers it, once a period.
+    ...(refusal?.reason === 'noCredits' ? moreNeuronsOffer() : null),
   });
 }
 
@@ -334,26 +346,16 @@ type StoredChatMessage = {
   createdAt: string;
   /** What he did before this reply, said back to him by `earlierToolUseMessages`. */
   activity?: TurnActivity | null;
-};
-
-type ApprovalRequest = {
-  id: string;
-  toolName: string;
-  input: unknown;
+  /** The photos the reader sent with it. */
+  images?: readonly ChatImage[];
 };
 
 export interface CloudChatTurnOptions {
   baseUrl: string;
-  /**
-   * The reader's chosen model, or null if they have never chosen one.
-   *
-   * Null is sent as "unspecified" and the server answers with the plan's own
-   * default, so a first turn lands on the right model without waiting for the
-   * app to be told what that is.
-   */
-  modelId: string | null;
   sessionId: string;
   bookId: string | null;
+  /** How hard the reader asked him to think. Everyday unless said. See `depth.ts` in samwell-shared. */
+  depth?: Depth;
   /**
    * Which Samwell is answering.
    *
@@ -399,6 +401,8 @@ export interface CloudChatTurnOptions {
   inactivityMs?: number;
   history: StoredChatMessage[];
   content: string;
+  /** Photos sent with this message. `content` may then be empty. */
+  images?: readonly ChatImage[];
   onStreamingContent: (content: string) => void;
   /**
    * The model's reasoning so far, as one growing string.
@@ -426,6 +430,12 @@ export interface CloudChatTurnOptions {
    * something it had already been told.
    */
   onCredits?: (available: number) => void;
+  /**
+   * The brain that answered, which the metered route names just before it
+   * finishes. A turn that went back to him after a tool is named more than
+   * once; the last is the one that wrote the answer.
+   */
+  onBrain?: (brain: SamwellBrain) => void;
   /** Onboarding only: a tool really changed their library. See `onboardingActionNote`. */
   onOnboardingAction?: (note: string) => void;
   /**
@@ -518,7 +528,7 @@ function journeyMessages(mode: SamwellTurnMode): UIMessage[] {
 }
 
 /**
- * The lookups behind his earlier replies, which `toUIMessage` leaves out.
+ * The lookups behind his earlier replies, which the history leaves out.
  *
  * A system message, as the journey is, so the server lifts it into the system
  * prompts and it never sits in the conversation as words he said. Without it
@@ -531,19 +541,6 @@ function earlierToolUseMessages(mode: SamwellTurnMode, history: StoredChatMessag
   const note = earlierToolUseNote(history);
   if (!note) return [];
   return [{ id: 'samwell-earlier-tools', role: 'system', createdAt: new Date(), parts: [{ type: 'text', content: note }] }];
-}
-
-function toUIMessage(message: StoredChatMessage): UIMessage | null {
-  if (message.role === 'tool' || isToolCallMessage(message.content)) {
-    return null;
-  }
-
-  return {
-    id: message.id,
-    role: message.role,
-    createdAt: new Date(message.createdAt),
-    parts: [{ type: 'text', content: message.content }],
-  };
 }
 
 function textFromMessage(message: UIMessage | undefined): string {
@@ -680,6 +677,8 @@ function createThrottle(fn: (value: string) => void, intervalMs: number) {
  * runtimes cannot describe the same tool differently.
  */
 function statusForTool(toolName: string): string {
+  const connector = connectorToolStatus(toolName);
+  if (connector) return connector;
   if (toolName.startsWith('delete_')) return 'Waiting for delete approval…';
   if (toolName.startsWith('tag_')) return 'Waiting for tag approval…';
   if (COMPASS_APPROVAL_REQUIRED_TOOLS.has(toolName)) return 'Waiting for your confirmation…';
@@ -1021,39 +1020,9 @@ function createSamwellClientTools(ctx: ToolCallContext) {
 type BookBatchResult = { ok: boolean; succeeded: string[]; failed: { title: string; error: string }[]; error?: string };
 type NoteToolResult = { ok: boolean; noteId?: string; error?: string };
 
-function collectApproval(chunk: StreamChunk): ApprovalRequest | null {
-  if (chunk.type !== 'CUSTOM' || chunk.name !== 'approval-requested') return null;
-  const value = chunk.value as
-    | {
-        toolName?: unknown;
-        input?: unknown;
-        approval?: { id?: unknown };
-      }
-    | undefined;
-
-  const id = value?.approval?.id;
-  const toolName = value?.toolName;
-  if (typeof id !== 'string' || typeof toolName !== 'string') return null;
-  return { id, toolName, input: value?.input };
-}
-
 function readToolName(chunk: StreamChunk): string | null {
-  if (chunk.type === 'TOOL_CALL_START') {
-    const toolChunk = chunk as StreamChunk & { toolName?: string; toolCallName?: string };
-    return toolChunk.toolName ?? toolChunk.toolCallName ?? null;
-  }
-
-  if (chunk.type === 'CUSTOM' && chunk.name === 'tool-input-available') {
-    const value = chunk.value as { toolName?: unknown } | undefined;
-    return typeof value?.toolName === 'string' ? value.toolName : null;
-  }
-
-  if (chunk.type === 'CUSTOM' && chunk.name === 'approval-requested') {
-    const value = chunk.value as { toolName?: unknown } | undefined;
-    return typeof value?.toolName === 'string' ? value.toolName : null;
-  }
-
-  return null;
+  if (chunk.type !== 'TOOL_CALL_START') return null;
+  return (chunk as { toolCallName?: string }).toolCallName ?? null;
 }
 
 // Verified once per app run. A plain fetch to /health isolates the failing hop:
@@ -1087,19 +1056,21 @@ export async function preflightCloudServer(baseUrl: string): Promise<void> {
 
 export async function sendCloudChatTurn({
   baseUrl,
-  modelId,
   sessionId,
   bookId,
+  depth = 'everyday',
   mode = 'samwell',
   metered = false,
   inactivityMs,
   history,
   content,
+  images,
   onStreamingContent,
   onThinkingContent,
   onThinkingDone,
   onToolStatus,
   onCredits,
+  onBrain,
   onOnboardingAction,
   onReplyPart,
   onActivity,
@@ -1129,16 +1100,17 @@ export async function sendCloudChatTurn({
    */
   let reasoningMessageId: string | null = null;
   /*
-   * Thinking-time measurement. `thinkingStartedAt` is set on the first
-   * reasoning delta; `reportThinkingDone` fires `onThinkingDone` once, at the
-   * first answer token or when the turn ends, whichever comes first.
+   * Thinking-time measurement. The clock starts on the first reasoning delta;
+   * `reportThinkingDone` fires `onThinkingDone` once, at the first answer
+   * token or when the turn ends, whichever comes first.
    */
-  let thinkingStartedAt: number | null = null;
+  const thinkingClock = createThinkingClock();
   let thinkingReported = false;
   const reportThinkingDone = () => {
-    if (thinkingReported || thinkingStartedAt === null) return;
+    const seconds = thinkingClock.seconds();
+    if (thinkingReported || seconds === null) return;
     thinkingReported = true;
-    onThinkingDone?.(Math.max(1, Math.round((Date.now() - thinkingStartedAt) / 1000)));
+    onThinkingDone?.(seconds);
   };
 
   // Set from the RUN_FINISHED event so a turn that ended only because it ran
@@ -1223,28 +1195,9 @@ export async function sendCloudChatTurn({
   let finished = false;
   // His last message, carried in the `finish_onboarding` call itself.
   let farewell = '';
-  let signalFinished = () => {};
-  const finishedSignal = new Promise<void>((resolve) => {
-    signalFinished = resolve;
-  });
   const endConversation = (goodbye: string) => {
     finished = true;
     farewell = goodbye.trim();
-    signalFinished();
-  };
-  /*
-   * A guard on the call that brought `finish_onboarding` in.
-   *
-   * That tool never completes (see `createOnboardingClientTools`), and the
-   * client waits on any tool still running when a request ends. Today none
-   * is: the server sends a client tool after the run finishes, so the request
-   * is over before the tool starts. Were that order to change, `sendMessage`
-   * or the go-ahead's continuation would wait forever and onboarding would be
-   * stuck, so both are let go of the moment he finishes.
-   */
-  const untilFinished = <T,>(work: Promise<T>) => {
-    work.catch(() => {});
-    return Promise.race([work, finishedSignal]);
   };
   const endToolPhase = () => {
     if (!inToolPhase) return;
@@ -1270,14 +1223,9 @@ export async function sendCloudChatTurn({
 
   await preflightCloudServer(baseUrl);
 
-  const { cloudThinkingBudget } = useSettingsStore.getState();
-
-  const approvals: ApprovalRequest[] = [];
-  const initialMessages = [
-    ...journeyMessages(mode),
-    ...earlierToolUseMessages(mode, history),
-    ...history.map(toUIMessage).filter((message): message is UIMessage => message !== null),
-  ];
+  // Photos are read off the phone here, so only the turns that send them hold them.
+  const sent = await cloudMessages(history, content, images);
+  const initialMessages = [...journeyMessages(mode), ...earlierToolUseMessages(mode, history), ...sent.history];
 
   /*
    * Progress is what the settle deadline measures, not wall clock. A reasoning
@@ -1292,7 +1240,7 @@ export async function sendCloudChatTurn({
    * the whole time: seven scripts from seven books, on a model that thinks
    * for a minute a step, does not fit in ten. What bounds a turn now is the
    * quiet below, circling (`tool-circling.ts`), the backstop ceiling, and on
-   * the server the share of the balance one message may spend.
+   * the server the reader's balance.
    */
   const SETTLE_INACTIVITY_MS = inactivityMs ?? 120_000;
   let lastProgressAt = Date.now();
@@ -1330,28 +1278,28 @@ export async function sendCloudChatTurn({
   // a token that expired during a long conversation is refreshed on the next
   // message without anything having to notice.
   const headers = await cloudHeaders();
+  const transport = xhrHttpStream(endpointFor(mode, baseUrl, metered), { headers });
+  // Whether the first request has gone out, so the loop below does not take
+  // the conversation as it was before it for the answer.
+  let requested = false;
 
   const client = new ChatClient({
-    id: `samwell-cloud-${sessionId}`,
     threadId: sessionId,
     initialMessages,
-    connection: xhrHttpStream(endpointFor(mode, baseUrl, metered), {
-      headers,
-    }),
+    connection: {
+      ...transport,
+      connect: (messages, data, abortSignal, run) => {
+        // What a dropped continuation has to send again. See `cloud-turn-resume`.
+        resume.markRequest({ threadId: sessionId, parentRunId: run?.parentRunId, resume: run?.resume });
+        return transport.connect(messages, data, abortSignal, run);
+      },
+    },
     forwardedProps: {
-      ...(mode === 'onboarding' && !metered
-        ? // The free route reads none of these. The model is the server's
-          // choice because the house is paying for it, and there is no
-          // thinking budget to honour because nobody has been shown the
-          // setting yet.
-          {}
-        : {
-            modelId,
-            mode,
-            // One word. The server maps it to a reasoning effort and a coupled
-            // reply budget, so a deep think cannot starve the answer.
-            thinkingBudget: cloudThinkingBudget,
-          }),
+      // The free route does not read it. Nothing says which model: that is the
+      // server's business on every route.
+      ...(mode === 'onboarding' && !metered ? {} : { mode }),
+      // How hard he was asked to think, as it stood when the turn began.
+      [DEPTH_PROP]: depth,
       // This build can follow podcasts and blogs, so the server offers them.
       // On both onboarding routes; see `ONBOARDING_FEEDS_PROP`.
       ...(mode === 'onboarding' ? { [ONBOARDING_FEEDS_PROP]: true } : {}),
@@ -1367,6 +1315,7 @@ export async function sendCloudChatTurn({
         : createSamwellClientTools({ sessionId, bookId, runtime: 'cloud' }),
     // Each request, as it goes out: the first, and every continuation.
     onResponse: () => {
+      requested = true;
       reachedThisRequest = false;
       resume.markStart(client.getMessages());
     },
@@ -1378,6 +1327,9 @@ export async function sendCloudChatTurn({
       if (chunk.type === 'RUN_FINISHED' || chunk.type === 'RUN_ERROR') resume.markSettled();
       if (isEarlyClose(chunk)) {
         streamError ??= new Error(DROPPED_MESSAGE);
+        // Before the client takes the cut-off reply for a whole one and runs
+        // the tool it had got as far as calling: it is about to be sent again.
+        client.stop();
         return;
       }
       if (chunk.type !== 'RUN_ERROR') {
@@ -1387,9 +1339,6 @@ export async function sendCloudChatTurn({
           reportCloudReached();
         }
       }
-
-      const approval = collectApproval(chunk);
-      if (approval) approvals.push(approval);
 
       /*
        * Reasoning arrives as its own chunk type, before any answer text. It
@@ -1409,7 +1358,7 @@ export async function sendCloudChatTurn({
            * "Working through that…" until new words arrive or the run ends.
            */
           if (!saidWhenToolCalled) endToolPhase();
-          thinkingStartedAt ??= Date.now();
+          thinkingClock.start();
           const messageId = (chunk as { messageId?: unknown }).messageId;
           if (typeof messageId === 'string' && messageId !== reasoningMessageId) {
             if (reasoningMessageId !== null && thinking && !thinking.endsWith('\n\n')) {
@@ -1434,17 +1383,24 @@ export async function sendCloudChatTurn({
         /*
          * One round trip, counted where the round trip actually ends.
          *
-         * Not on the tool-call chunk: `readToolName` answers for three
-         * different chunks of the SAME call (the start, the input, and an
-         * approval request), so counting there counted one call as two or
-         * three and would have cut an ordinary turn off at four. A
-         * `RUN_FINISHED` carrying `tool_calls` is exactly one continuation,
-         * which is also the unit the server counts.
+         * Not on the tool-call chunk: a `RUN_FINISHED` carrying `tool_calls`
+         * is exactly one continuation, which is also the unit the server
+         * counts. An approved tool is two of them, one to pass the approval
+         * on and one with the result.
          */
         if (finishReason === 'tool_calls') {
           continuationsThisTurn += 1;
           for (const part of lastAssistantToolCalls(client.getMessages())) {
             if (circles.record(part.id, part.name, part.arguments)) circling = true;
+          }
+          /*
+           * A turn to be paused is stopped here, not when the loop below next
+           * looks: by then the client has sent the tool's result, and the
+           * model is writing another answer nobody will read. In a microtask,
+           * because the client has not taken this chunk in yet.
+           */
+          if (circling || continuationsThisTurn >= TOOL_LOOP_CEILING) {
+            queueMicrotask(() => client.stop());
           }
         }
         resume.markFinished();
@@ -1469,6 +1425,10 @@ export async function sendCloudChatTurn({
       if (chunk.type === 'CUSTOM' && chunk.name === 'samwell-credits') {
         const value = chunk.value as { available?: unknown } | undefined;
         if (typeof value?.available === 'number') onCredits?.(value.available);
+      }
+      if (chunk.type === 'CUSTOM' && chunk.name === SAMWELL_BRAIN_EVENT) {
+        const brain = readSamwellBrain(chunk.value);
+        if (brain) onBrain?.(brain);
       }
     },
     onMessagesChange: (messages) => {
@@ -1525,34 +1485,26 @@ export async function sendCloudChatTurn({
 
   try {
     console.log(`[Samwell Cloud] Sending ${mode} request to ${endpointFor(mode, baseUrl, metered)}`);
-    try {
-      await untilFinished(client.sendMessage(content));
-    } catch (err) {
-      // A turn the reader called off rejects here through the aborted request;
-      // that is the outcome they asked for, not a failure to report.
-      if (aborted) {
-        reportThinkingDone();
-        sequence.update(replyParts(client.getMessages()));
-        await sequence.idle();
-        return sequence.current().trim();
-      }
-      console.error('[Samwell Cloud] sendMessage failed:', err, (err as { cause?: unknown })?.cause);
-      const detail = err instanceof Error ? err.message : String(err);
-      throw new Error(`${detail} (POST ${endpointFor(mode, baseUrl, metered)})`);
-    }
+    /*
+     * Not awaited. One message is a run of requests: the client runs a device
+     * tool and sends its result by itself, and `sendMessage` stays pending
+     * until the last of them, however long the chain (forever, for
+     * `finish_onboarding`). Everything that bounds a turn is in the loop
+     * below, so the loop has to run beside it. It also asks the reader about
+     * approvals, which end a request without continuing it.
+     */
+    let sendFailure = null as Error | null;
+    client.sendMessage(sent.outgoing).catch((err: unknown) => {
+      sendFailure = err instanceof Error ? err : new Error(String(err));
+    });
 
-    // The server emits client-tool (`tool-input-available`) and approval
-    // (`approval-requested`) events AFTER `RUN_FINISHED`. The ChatClient
-    // resolves `sendMessage` on `RUN_FINISHED` and processes those follow-on
-    // events asynchronously through its subscription loop, which then triggers
-    // client-side tool execution and the continuation request. Disposing the
-    // client here would tear the subscription down before any of that happens,
-    // so the tool never runs and the turn stalls. Keep the client alive until
-    // the conversation has fully settled: drain approval requests as they
-    // arrive and wait for a final assistant text answer with nothing loading.
     let paused: TurnPause | null = null;
     for (;;) {
       if (aborted) break;
+      if (sendFailure) {
+        console.error('[Samwell Cloud] sendMessage failed:', sendFailure, sendFailure.cause);
+        throw new Error(`${sendFailure.message} (POST ${endpointFor(mode, baseUrl, metered)})`);
+      }
       if (streamError && !aborted && isWorthResuming(streamError) && resume.canResume()) {
         // The connection dropped, not the server refusing: go again from
         // where that request started, once the phone is back online.
@@ -1608,26 +1560,33 @@ export async function sendCloudChatTurn({
         break;
       }
 
-      if (approvals.length > 0) lastProgressAt = Date.now();
+      const waiting = waitingApprovals(client);
+      if (waiting.length > 0) lastProgressAt = Date.now();
       if (Date.now() - lastProgressAt > SETTLE_INACTIVITY_MS) {
         console.warn('[Samwell Cloud] Turn went quiet; returning partial content.');
         paused = 'quiet';
         break;
       }
 
-      while (approvals.length > 0) {
-        const approval = approvals.shift();
-        if (!approval) continue;
-        // Asked once what he said before it has finished arriving.
-        await sequence.idle();
-        // Stop may have landed while the words were arriving; its clear ran
-        // before this card existed, so nothing would ever answer it.
+      if (waiting.length > 0) {
+        const answers = new Map<string, boolean>();
+        for (const approval of waiting) {
+          // Asked once what he said before it has finished arriving.
+          await sequence.idle();
+          // Stop may have landed while the words were arriving; its clear ran
+          // before this card existed, so nothing would ever answer it.
+          if (aborted) break;
+          const approved = await thinkingClock.whileWaiting(() =>
+            useApprovalStore
+              .getState()
+              .requestApproval({ sessionId, toolName: approval.toolName, input: approval.input }),
+          );
+          answers.set(approval.id, approved);
+        }
+        // Stopping answers the card with a no that nobody is to hear.
         if (aborted) break;
-        const approved = await useApprovalStore
-          .getState()
-          .requestApproval({ sessionId, toolName: approval.toolName, input: approval.input });
-        await untilFinished(client.addToolApprovalResponse({ id: approval.id, approved }));
-        if (finished) break;
+        // All at once: the answers go to the server in one continuation.
+        answerApprovals(client, answers);
         /*
          * They have answered, so stop saying they have not.
          *
@@ -1638,7 +1597,11 @@ export async function sendCloudChatTurn({
          * found: the longest stretch in onboarding, and it was labelled as
          * though it were still waiting on the reader.
          */
-        if (approved) showToolStatus(toolStatus(approval.toolName), approval.toolName);
+        const allowed = waiting.find((approval) => answers.get(approval.id));
+        if (allowed) {
+          const sending = connectorToolStatus(allowed.toolName, { allowed: true });
+          showToolStatus(sending ?? toolStatus(allowed.toolName), allowed.toolName);
+        }
         lastProgressAt = Date.now();
       }
 
@@ -1647,6 +1610,7 @@ export async function sendCloudChatTurn({
       // the only assistant text is the pre-tool narration — returning there
       // ends the turn on "Let me check…" instead of the real answer.
       if (
+        requested &&
         !inToolPhase &&
         !client.getIsLoading() &&
         !hasUnresolvedToolCalls(client.getMessages())
@@ -1676,6 +1640,9 @@ export async function sendCloudChatTurn({
     // revealed here like any other reply, after the rest.
     const said = replyParts(client.getMessages());
     sequence.update(farewell ? [...said, farewell] : said);
+    // Whatever is still in flight ends here: a turn paused partway would
+    // otherwise go on running tools and sending requests.
+    client.stop();
     // Paced like any reply, and quick once stopped: stop cancels the reveal.
     await sequence.idle();
     const partial = sequence.current().trim();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CREDIT_PLANS, PLAN_ORDER, creditValueUsd, planRank } from '../billing';
+import { CREDIT_PLANS, PLAN_ORDER, creditValueUsd } from '../billing';
 import {
     CHAPTER_CHARACTERS,
     CHARACTERS_PER_HOUR,
@@ -14,7 +14,6 @@ import {
     pricePerMillionCharactersFromTokens,
     ttsCostUsd,
     ttsCreditsEstimate,
-    voicesForPlan,
     speechFormatFor,
     withPcm,
 } from '../voices';
@@ -25,34 +24,18 @@ const byId = (id: string) => {
   return model;
 };
 
-describe('reach', () => {
-  it('gives every plan at least one voice', () => {
-    for (const plan of PLAN_ORDER) {
-      expect(voicesForPlan(CLOUD_VOICE_CATALOG, plan).length).toBeGreaterThan(0);
-    }
+describe('every voice on every plan', () => {
+  it('asks no plan of any voice', () => {
+    for (const model of CLOUD_VOICE_CATALOG) expect(model).not.toHaveProperty('minPlan');
   });
 
-  it('is cumulative: a dearer plan reaches everything a cheaper one does', () => {
-    for (let i = 1; i < PLAN_ORDER.length; i++) {
-      const lower = voicesForPlan(CLOUD_VOICE_CATALOG, PLAN_ORDER[i - 1]).map((m) => m.id);
-      const higher = voicesForPlan(CLOUD_VOICE_CATALOG, PLAN_ORDER[i]).map((m) => m.id);
-      for (const id of lower) expect(higher).toContain(id);
-      expect(higher.length).toBeGreaterThan(lower.length);
+  it('gives every plan hours on every voice, more the bigger it is', () => {
+    for (const model of CLOUD_VOICE_CATALOG) {
+      const hours = PLAN_ORDER.map((plan) => listeningHours(plan, model) as number);
+      expect(hours[0]).toBeGreaterThan(0);
+      expect(hours[1]).toBeCloseTo(hours[0] * 4, 6);
+      expect(hours[2]).toBeCloseTo(hours[0] * 12, 6);
     }
-  });
-
-  it('places the makers where the plans say', () => {
-    expect(voicesForPlan(CLOUD_VOICE_CATALOG, 'maester').map((m) => m.id)).toEqual([
-      'hexgrad/kokoro-82m',
-    ]);
-    expect(voicesForPlan(CLOUD_VOICE_CATALOG, 'grand_maester').map((m) => m.maker)).toEqual([
-      'Kokoro',
-      'Google',
-      'Google',
-    ]);
-    expect(new Set(voicesForPlan(CLOUD_VOICE_CATALOG, 'archmaester').map((m) => m.maker))).toEqual(
-      new Set(['Kokoro', 'Google', 'ElevenLabs']),
-    );
   });
 
   it('leaves Grok Voice and Fish Audio out of this version', () => {
@@ -62,23 +45,18 @@ describe('reach', () => {
 });
 
 describe('the default voice', () => {
-  it('is the one that lasts in each band, not the dearest', () => {
-    expect(defaultVoiceModelId(CLOUD_VOICE_CATALOG, 'maester')).toBe('hexgrad/kokoro-82m');
-    expect(defaultVoiceModelId(CLOUD_VOICE_CATALOG, 'grand_maester')).toBe(
-      'google/gemini-3.8-flash-lite-tts',
-    );
-    expect(defaultVoiceModelId(CLOUD_VOICE_CATALOG, 'archmaester')).toBe(
-      'elevenlabs/eleven-v4-turbo',
-    );
+  it('is the one that lasts, not the dearest', () => {
+    expect(defaultVoiceModelId(CLOUD_VOICE_CATALOG)).toBe('hexgrad/kokoro-82m');
   });
 
   it('skips unpriced models, and still answers when nothing is priced', () => {
     const unpriced = CLOUD_VOICE_CATALOG.map((m) => ({ ...m, pricePerMillionCharacters: null }));
-    expect(defaultVoiceModelId(unpriced, 'grand_maester')).toBe('hexgrad/kokoro-82m');
-    const lite = CLOUD_VOICE_CATALOG.map((m) =>
-      m.id === 'google/gemini-3.8-flash-lite-tts' ? { ...m, pricePerMillionCharacters: null } : m,
+    expect(defaultVoiceModelId(unpriced)).toBe('hexgrad/kokoro-82m');
+    const noKokoro = CLOUD_VOICE_CATALOG.map((m) =>
+      m.id === 'hexgrad/kokoro-82m' ? { ...m, pricePerMillionCharacters: null } : m,
     );
-    expect(defaultVoiceModelId(lite, 'grand_maester')).toBe('google/gemini-3.8-flash-tts');
+    expect(defaultVoiceModelId(noKokoro)).toBe('google/gemini-3.8-flash-lite-tts');
+    expect(defaultVoiceModelId([])).toBeNull();
   });
 
   it('names a voice the model has', () => {
@@ -123,30 +101,18 @@ describe('cost', () => {
 });
 
 describe('hours of listening', () => {
-  // The spec's figures, with a floor a little under each so a seed price
-  // moving by a cent does not fail the build, while a default voice that
-  // would leave a plan with a weekend of listening does.
-  const floors = {
-    maester: { model: 'hexgrad/kokoro-82m', atLeast: 55 },
-    grand_maester: { model: 'google/gemini-3.8-flash-lite-tts', atLeast: 14 },
-    archmaester: { model: 'elevenlabs/eleven-v4-turbo', atLeast: 20 },
-  } as const;
-
-  it('gives no plan less than its floor on its default voice', () => {
-    for (const plan of PLAN_ORDER) {
-      const defaultId = defaultVoiceModelId(CLOUD_VOICE_CATALOG, plan) as string;
-      expect(defaultId).toBe(floors[plan].model);
-      const hours = listeningHours(plan, byId(defaultId)) as number;
-      expect(hours).toBeGreaterThanOrEqual(floors[plan].atLeast);
-    }
+  // A floor a little under the figure, so a seed price moving by a cent does
+  // not fail the build, while a default voice that would leave a plan with a
+  // weekend of listening does.
+  it('gives the cheapest plan at least 55 hours on the default voice', () => {
+    const id = defaultVoiceModelId(CLOUD_VOICE_CATALOG) as string;
+    expect(listeningHours('maester', byId(id))).toBeGreaterThanOrEqual(55);
   });
 
-  it('matches the spec: about 60, 14.6 and 22 hours', () => {
+  it('matches what the paywall promises: 60 hours of Kokoro, under an hour of the dearest', () => {
     expect(listeningHours('maester', byId('hexgrad/kokoro-82m'))).toBeCloseTo(59.7, 1);
-    expect(listeningHours('grand_maester', byId('google/gemini-3.8-flash-lite-tts'))).toBeCloseTo(
-      14.6,
-      1,
-    );
+    expect(listeningHours('maester', byId('elevenlabs/eleven-v4'))).toBeCloseTo(0.93, 2);
+    expect(listeningHours('grand_maester', byId('google/gemini-3.8-flash-lite-tts'))).toBeCloseTo(14.6, 1);
     expect(listeningHours('archmaester', byId('elevenlabs/eleven-v4-turbo'))).toBeCloseTo(22.2, 1);
   });
 
@@ -163,13 +129,10 @@ describe('hours of listening', () => {
     expect(listeningHours('maester', { pricePerMillionCharacters: null })).toBeNull();
   });
 
-  it('keeps every seeded model priced, within the piece limit, and ordered by plan', () => {
-    let rank = 0;
+  it('keeps every seeded model priced and within the piece limit', () => {
     for (const model of CLOUD_VOICE_CATALOG) {
       expect(model.pricePerMillionCharacters).toBeGreaterThan(0);
       expect(model.maxCharacters).toBeLessThanOrEqual(CLOUD_VOICE_MAX_CHARACTERS);
-      expect(planRank(model.minPlan)).toBeGreaterThanOrEqual(rank);
-      rank = planRank(model.minPlan);
     }
   });
 });

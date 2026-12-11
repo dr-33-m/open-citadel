@@ -1,69 +1,54 @@
 /**
- * What a plan's three card lines mean, in numbers a reader can check.
+ * How far a month of Neurons goes in messages.
  *
- * The plan card is terse on purpose: three ticks, no essay. The info sheet
- * behind it carries the explanation, and this is where its facts are derived
- * - purely, so the sentences and the arithmetic cannot drift apart. No
- * dollars appear anywhere in here: every estimate divides credits by
- * credits, both of them the server's own numbers.
+ * Plans differ only in how many Neurons they give, so this is the one thing
+ * there is to compare them by. Samwell picks a brain for each message, so
+ * what one costs depends on the question: a follow-up is cheap, while the
+ * first message of a chat, or one where he has a job to do, costs several
+ * times that. So the answer is a range, never one number.
+ *
+ * Measured on the 1.7.0 preview (11 December 2026), after his tools were
+ * loaded on demand and his instructions trimmed: on the router's default a
+ * follow-up was 12 Neurons, a chat's first message 34, and a job that needed a
+ * tool fetched 60 or more. Everyday asks the router to spend less, and came to
+ * about two thirds of that over the same questions. These are Everyday's;
+ * Deep is about three times them (`DEEP_COST_FACTOR`). Measure again if what
+ * goes with a message, or what answers, changes much. The charge is always
+ * the real cost of the turn.
+ *
+ * Pure, so it can be tested on its own.
  */
-import { mostExpensiveModelId, planIncludes, type CreditPlan } from 'samwell-shared';
+import { CREDIT_PLANS, type PlanId } from 'samwell-shared';
 
-/** The shape the sheet needs. A structural slice of the store's `PlanModel`. */
-export interface PlanFactModel {
-  id: string;
-  label: string;
-  provider: string;
-  minPlan: CreditPlan['id'];
-  /** Credits a typical message costs, by the server's estimate. Null when
-   * the model has no price, in which case it cannot anchor a number. */
-  forecastCredits: number | null;
-}
-
-export interface PlanFacts {
-  /** The models this plan reaches, in the catalogue's own order. */
-  models: PlanFactModel[];
-  /**
-   * Conversations a month, per model id, rounded down to whole hundreds.
-   *
-   * Rounded rather than exact because the estimate behind it is a forecast;
-   * down rather than nearest because a number a reader is deciding on should
-   * under-promise. Priced models only.
-   */
-  estimates: Record<string, number>;
-  /**
-   * The model id the sheet opens on: the DEAREST in the plan, whose estimate
-   * is the floor. The one promise that cannot be broken - a reader who picks
-   * anything else in the browse control gets a bigger number, never smaller.
-   */
-  defaultModelId: string | null;
-}
-
-export function planFacts(plan: CreditPlan, models: readonly PlanFactModel[]): PlanFacts {
-  const reached = models.filter((model) => planIncludes(plan.id, model.minPlan));
-
-  const estimates: Record<string, number> = {};
-  for (const model of reached) {
-    if (model.forecastCredits == null || model.forecastCredits <= 0) continue;
-    estimates[model.id] = roundDownToHundreds(plan.monthlyCredits / model.forecastCredits);
-  }
-  const defaultModelId = mostExpensiveModelId(
-    reached,
-    (model) => model.forecastCredits,
-  );
-
-  return { models: reached, estimates, defaultModelId };
-}
+/** What a message costs in Neurons, by how hard the questions are. Cheapest first. */
+export const MESSAGE_MIXES = [
+  { key: 'quick', label: 'Mostly quick questions', neurons: 8 },
+  { key: 'mixed', label: 'A bit of both', neurons: 10 },
+  { key: 'hard', label: 'Mostly hard ones', neurons: 50 },
+] as const;
 
 /**
- * 625 becomes 600, 1,250 becomes 1,200: down, never up, so "roughly"
- * under-promises. Whole hundreds, because "roughly 620" is a precision the
- * estimate cannot back - the hundreds digit is the honesty digit here.
- * Below a hundred there is no hundreds digit to keep, and the floor is just
- * the floor.
+ * Down to two figures: 178 is 170 and 2,142 is 2,100. Down, never up, because
+ * a number somebody is deciding on should under-promise, and two figures
+ * because the estimate cannot back a third.
  */
-export function roundDownToHundreds(n: number): number {
-  if (n <= 0) return 0;
-  if (n < 100) return Math.floor(n);
-  return Math.floor(n / 100) * 100;
+export function roundDownToTwoFigures(value: number): number {
+  if (!(value > 0)) return 0;
+  const whole = Math.floor(value);
+  const step = 10 ** Math.max(0, String(whole).length - 2);
+  return Math.floor(whole / step) * step;
+}
+
+/** About how many messages a plan's month holds, at this cost a message. */
+export function messagesFor(plan: PlanId, neuronsEach: number): number {
+  return roundDownToTwoFigures(CREDIT_PLANS[plan].monthlyCredits / neuronsEach);
+}
+
+/** The month at its shortest and its longest, written: "50 to 310". */
+export function messageRange(plan: PlanId): { fewest: string; most: string } {
+  const costs = MESSAGE_MIXES.map((mix) => mix.neurons);
+  return {
+    fewest: messagesFor(plan, Math.max(...costs)).toLocaleString('en-US'),
+    most: messagesFor(plan, Math.min(...costs)).toLocaleString('en-US'),
+  };
 }

@@ -1,3 +1,4 @@
+import { CONNECTORS, CONNECTOR_IDS, connectorToolName } from 'samwell-shared';
 import { describe, expect, it } from 'vitest';
 
 import { isGoalTool, parseActivity, sameActivity, serializeActivity, settleActivity, turnActivity, withThought, type ActivityMessage } from '../turn-activity';
@@ -133,5 +134,46 @@ describe('goal steps', () => {
   it('knows goal work from library work, for the icon', () => {
     expect(isGoalTool('propose_goal')).toBe(true);
     expect(isGoalTool('add_to_queue')).toBe(false);
+  });
+});
+
+describe('connector steps', () => {
+  const titleOf = (name: string, extra: Record<string, unknown> = {}) =>
+    turnActivity(conversation([call('a', name, {}, extra)])).steps[0]!.title;
+
+  it('does not show the lookup of what a tool takes', () => {
+    const activity = turnActivity(
+      conversation([
+        call('a', '__lazy__tool__discovery__', { toolNames: ['buffer_list_posts'] }, { output: { tools: [] } }),
+        call('b', 'buffer_list_posts', { organizationId: 'o' }, { output: { source: 'Buffer', data: 'x' } }),
+      ]),
+    );
+    expect(activity.steps.map((step) => step.title)).toEqual(['Looked through your Buffer posts']);
+  });
+
+  it('names the service for every tool there is, running and done, without an em dash', () => {
+    for (const id of CONNECTOR_IDS) {
+      for (const tool of CONNECTORS[id].tools) {
+        const name = connectorToolName(id, tool.name);
+        for (const title of [titleOf(name), titleOf(name, { output: {} })]) {
+          expect(title, name).toMatch(/Buffer|Google/);
+          expect(title, name).not.toContain('—');
+        }
+      }
+    }
+  });
+
+  it('never says a post was sent before it was', () => {
+    expect(titleOf('buffer_create_post')).toBe('Preparing a post for Buffer');
+    expect(titleOf('buffer_create_post', { output: {} })).toBe('Sent a post to Buffer');
+    expect(titleOf('buffer_create_post', { approval: { approved: false } })).toBe('A post for Buffer');
+    expect(titleOf('buffer_create_idea', { output: { error: 'Buffer did not answer' } })).toBe('An idea for Buffer');
+  });
+
+  it('says when a service could not do it', () => {
+    const [step] = turnActivity(
+      conversation([call('a', 'google_calendar_list_events', {}, { output: { error: 'not reachable' } })]),
+    ).steps;
+    expect(step).toMatchObject({ title: 'Checked your Google Calendar', status: 'failed', detail: 'Could not be done' });
   });
 });

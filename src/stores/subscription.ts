@@ -5,8 +5,8 @@ import type {
 import {
     CREDIT_PLANS,
     NO_PLAN_BALANCE,
+    type PeriodSpend,
     planRank,
-    type CloudModelOption,
     type CreditBalance,
     type InsiderRedemption,
     type InsiderRefusal,
@@ -27,21 +27,6 @@ import {
     manageSubscription,
     restore as restorePurchases,
 } from '@/services/purchases';
-import { useSettingsStore } from '@/stores/settings';
-
-/**
- * A model the reader can reach, with the two numbers the picker draws.
- *
- * Both computed on the server. The app never sees a price - that is spec §19,
- * and it is what keeps OpenRouter an implementation detail rather than
- * something a stale client could turn into a display decision of its own.
- */
-export type PlanModel = CloudModelOption & {
-  /** Credits a typical message costs, or null when the model has no price. */
-  forecastCredits: number | null;
-  /** How dear this model is against the cheapest in its own plan band. */
-  multiplier: number;
-};
 
 /**
  * Four states, and the first one matters for the same reason it does on the
@@ -80,18 +65,8 @@ type SubscriptionState = {
   status: SubscriptionStatus;
   plan: PlanId | null;
   balance: CreditBalance;
-  models: PlanModel[];
-  /** The whole catalogue with each model's tier and credit estimate - what
-   * the plan info sheets describe. Empty against an older server, whose
-   * `/billing/me` predates it; the sheets then degrade to the counts. */
-  catalogue: PlanModel[];
-  /** How many models each plan reaches. From the server, because the
-   * catalogue lives there and a tier can gain one without a deploy. */
-  modelsByPlan: Record<PlanId, number>;
-  /** The top model of the reader's own band, from the server. Kept so a
-   * freshly confirmed purchase can force the selection to it - see
-   * `healSelectedModel`. */
-  defaultModelId: string | null;
+  /** What this period's Neurons went on. Null until read, or from an older server. */
+  spend: PeriodSpend | null;
   /** Store renewal state. Access itself remains authoritative on the server. */
   lifecycle: SubscriptionLifecycle | null;
   /** A purchase or a restore is in flight; which plan, so one card spins. */
@@ -197,41 +172,6 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
 }
 
 /**
- * Settle which model this reader is on.
- *
- * Two jobs, and they share an answer. The first is healing: a stored id that
- * is not in the plan has to go somewhere, or the panel says "Choose a model"
- * about a choice nobody was asked to make. This used to live in
- * `settings.loadCloudModels`, which read `/models` - the whole catalogue, with
- * no idea of plans - so it could settle on a model the reader had not paid
- * for. It reads the plan-scoped list now.
- *
- * The second is the first impression. `cloudModelId` starts null, and null
- * adopts the plan's own default: the top of their band, not the cheapest
- * thing they can reach. Access is cumulative, so without this an Archmaester
- * opened the app talking to a flash model and had to go and find the tier
- * they were paying for.
- *
- * An empty list means the answer is not known yet, not that the choice was
- * wrong, so nothing is touched.
- */
-function healSelectedModel(
-  models: PlanModel[],
-  defaultModelId: string | undefined,
-  options: { force?: boolean } = {},
-): void {
-  if (models.length === 0) return;
-  const settings = useSettingsStore.getState();
-  const current = settings.cloudModelId;
-  if (!options.force && current !== null && models.some((model) => model.id === current)) return;
-
-  const healed = models.some((model) => model.id === defaultModelId)
-    ? defaultModelId
-    : models[0]?.id;
-  if (healed && healed !== current) void settings.setCloudModelId(healed);
-}
-
-/**
  * Restore from the store, then ask the server what that means.
  *
  * Shared by the Restore button and by a Buy the store answered with "you
@@ -259,10 +199,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   status: 'unknown',
   plan: null,
   balance: NO_PLAN_BALANCE,
-  models: [],
-  catalogue: [],
-  modelsByPlan: { maester: 0, grand_maester: 0, archmaester: 0 },
-  defaultModelId: null,
+  spend: null,
   lifecycle: null,
   busy: null,
   loading: false,
@@ -276,8 +213,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       status: 'unknown',
       plan: null,
       balance: NO_PLAN_BALANCE,
-      models: [],
-      defaultModelId: null,
+      spend: null,
       lifecycle: null,
       busy: null,
       loading: false,
@@ -312,7 +248,6 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     }
 
     const generation = accountGeneration;
-    const previousPlan = get().plan;
     set({ loading: true });
     let operation: Promise<void>;
     operation = (async () => {
@@ -322,34 +257,14 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
           { headers: await cloudHeaders() },
         );
         if (!response.ok) throw new Error(`Samwell Cloud answered ${response.status}.`);
-        const body = (await response.json()) as {
-          balance: CreditBalance;
-          models: PlanModel[];
-          modelsByPlan?: Record<PlanId, number>;
-          defaultModelId?: string;
-          catalogue?: PlanModel[];
-        };
+        const body = (await response.json()) as { balance: CreditBalance; spend?: PeriodSpend | null };
         if (generation !== accountGeneration) return;
         set({
           status: body.balance.plan ? 'active' : 'none',
           plan: body.balance.plan,
           balance: body.balance,
-          models: body.models ?? [],
-          ...(body.modelsByPlan ? { modelsByPlan: body.modelsByPlan } : {}),
-          // Absent from an older server: the info sheets then degrade to the
-          // counts rather than naming models they cannot see.
-          catalogue: body.catalogue ?? [],
-          defaultModelId: body.defaultModelId ?? null,
+          spend: body.spend ?? null,
           error: null,
-        });
-        const nextPlan = body.balance.plan;
-        healSelectedModel(body.models ?? [], body.defaultModelId, {
-          // This also catches a deferred downgrade when it becomes active at
-          // renewal, outside the purchase call that originally scheduled it.
-          force:
-            previousPlan !== null &&
-            nextPlan !== null &&
-            previousPlan !== nextPlan,
         });
       } catch (error) {
         /*
@@ -399,7 +314,10 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     const generation = accountGeneration;
     set({ busy: plan, error: null });
     try {
-      const currentPlan = get().plan;
+      // An insider plan was never bought, so there is nothing in the store
+      // to replace: buying over it is a first purchase. Asking Play to swap
+      // it out would be refused, since Play has never heard of it.
+      const currentPlan = get().balance.source === 'insider' ? null : get().plan;
       const changingPlan = currentPlan !== null && plan !== currentPlan;
       const downgrading =
         currentPlan !== null && planRank(plan) < planRank(currentPlan);
@@ -416,23 +334,14 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       if (downgrading) {
         await get().refresh({ fresh: true });
         if (generation !== accountGeneration) return false;
-        if (get().plan === plan) {
-          healSelectedModel(get().models, get().defaultModelId ?? undefined, { force: true });
-          return 'active';
-        }
-        return 'scheduled';
+        return get().plan === plan ? 'active' : 'scheduled';
       }
 
       for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt += 1) {
         await get().refresh({ fresh: true });
         if (generation !== accountGeneration) return false;
         const confirmedPlan = get().plan;
-        if (confirmedPlan && planRank(confirmedPlan) >= planRank(plan)) {
-          // Forced: a freshly bought plan overrides whatever was selected
-          // before, even a cheaper model still valid under the new, wider band.
-          healSelectedModel(get().models, get().defaultModelId ?? undefined, { force: true });
-          return 'active';
-        }
+        if (confirmedPlan && planRank(confirmedPlan) >= planRank(plan)) return 'active';
         await sleep(CONFIRM_DELAY_MS);
       }
       /*
@@ -561,7 +470,7 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
         if (body?.balance?.plan) {
           set({ status: 'active', plan: body.balance.plan, balance: body.balance, error: null });
         }
-        // Then a read of its own, which brings the plan's brains.
+        // Then a read of its own, for the rest of the row.
         await get().refresh();
       }
       return { ok: true, redemption };

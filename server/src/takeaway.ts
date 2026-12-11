@@ -10,7 +10,7 @@ import {
 } from 'samwell-shared';
 
 import { runStructuredAnalysis } from './structured-analysis.js';
-import { listCloudModels, recordUsageEvent, resolveModelId } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
 
@@ -38,11 +38,7 @@ takeawayRoutes.post('/takeaway', async (c) => {
     throw new HTTPException(400, { message: parsed.error.message });
   }
 
-  const knownModels = await listCloudModels();
-  const modelId = resolveModelId(
-    parsed.data.modelId,
-    knownModels.map((model) => model.id),
-  );
+  const modelId = await getUtilityModelId();
   const usageEventId = `takeaway-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   await recordUsageEvent({
@@ -53,11 +49,10 @@ takeawayRoutes.post('/takeaway', async (c) => {
     kind: 'goal_takeaway',
   });
 
-  const { modelId: _requestedModel, ...payload } = parsed.data;
   const result = await runStructuredAnalysis({
     modelId,
     systemPrompts: [SAMWELL_CHARACTER, GOAL_TAKEAWAY_PROMPT],
-    messages: [{ role: 'user', content: JSON.stringify(payload) }],
+    messages: [{ role: 'user', content: JSON.stringify(parsed.data) }],
     schema: GoalTakeawayModelSchema,
     usageEventId,
     failureCode: 'goal_takeaway_failed',

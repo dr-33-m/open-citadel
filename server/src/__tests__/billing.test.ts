@@ -266,6 +266,26 @@ describe('settleCredits', () => {
     expect(result).toEqual({ settled: true, balance: 750 });
   });
 
+  it('stops the balance at zero when a turn cost more than was left', async () => {
+    await seedPlan({ balance: 30 });
+    await seedEvent('a');
+
+    expect(await billing.settleCredits({ usageEventId: 'a', actualCredits: 250 })).toEqual({ settled: true, balance: 0 });
+    expect(Number((await accountRow())?.balance)).toBe(0);
+    // The ledger says what really moved, so it still sums to the balance.
+    expect(Number((await eventRow('a'))?.credits_charged)).toBe(30);
+    const ledger = await client.execute({ sql: 'SELECT credits, balance_after FROM credit_ledger', args: [] });
+    expect(ledger.rows.map((row) => [Number(row.credits), Number(row.balance_after)])).toEqual([[-30, 0]]);
+  });
+
+  it('writes down the model that served the turn', async () => {
+    await seedPlan({ balance: 1_000 });
+    await seedEvent('a');
+    await billing.settleCredits({ usageEventId: 'a', actualCredits: 5, modelId: 'anthropic/claude-haiku-5.5-20261007' });
+    const row = await client.execute({ sql: "SELECT model_id FROM usage_events WHERE id = 'a'", args: [] });
+    expect(String(row.rows[0]?.model_id)).toBe('anthropic/claude-haiku-5.5-20261007');
+  });
+
   it('marks the event and writes no ledger row when the account row has vanished', async () => {
     // A wiring bug, not a reader condition - settling a turn for an account
     // that never held a cache row. The gate has already fired, so the event
@@ -1064,5 +1084,49 @@ describe('usage_events migration', () => {
       oldClient.close();
       rmSync(oldDir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('readPeriodSpend', () => {
+  async function spent(id: string, kind: string, credits: number, atMs = nowMs): Promise<void> {
+    await client.execute({
+      sql: `INSERT INTO usage_events (id, account_id, model_id, status, counts_toward_limit, kind, created_at_ms)
+            VALUES (?, ?, 'm', 'completed', 1, ?, ?)`,
+      args: [id, ACCOUNT, kind, atMs],
+    });
+    await client.execute({
+      sql: `INSERT INTO credit_ledger (id, account_id, type, credits, balance_after, request_id, created_at_ms)
+            VALUES (?, ?, 'AI_USAGE', ?, 0, ?, ?)`,
+      args: [`usage:${id}`, ACCOUNT, -credits, id, atMs],
+    });
+  }
+
+  it('says what this period went on', async () => {
+    await seedPlan({ balance: 500 });
+    await spent('a', 'chat', 30);
+    await spent('b', 'compass_chat', 10);
+    await spent('c', 'chat_title', 1);
+    await spent('d', 'tts', 25);
+    await spent('e', 'transcribe', 12);
+    await spent('f', 'transcribe_names', 2);
+
+    expect(await billing.readPeriodSpend(ACCOUNT)).toEqual({ chats: 41, listening: 25, transcripts: 14 });
+  });
+
+  it('leaves out what was spent before the period began', async () => {
+    await seedPlan({ balance: 500 });
+    await client.execute({
+      sql: 'UPDATE account_credits SET period_start_ms = ? WHERE account_id = ?',
+      args: [NOW - DAY_MS, ACCOUNT],
+    });
+    await spent('old', 'chat', 90, NOW - 2 * DAY_MS);
+    await spent('new', 'chat', 5);
+
+    expect(await billing.readPeriodSpend(ACCOUNT)).toEqual({ chats: 5, listening: 0, transcripts: 0 });
+  });
+
+  it('is all noughts before anything is spent', async () => {
+    await seedPlan();
+    expect(await billing.readPeriodSpend(ACCOUNT)).toEqual({ chats: 0, listening: 0, transcripts: 0 });
   });
 });

@@ -81,7 +81,7 @@ export function journalQuietChats(quietMs: number): Promise<void> {
 }
 
 async function sweep(quietMs: number): Promise<void> {
-  const { samwellMode, cloudBaseUrl, cloudModelId } = useSettingsStore.getState();
+  const { samwellMode, cloudBaseUrl } = useSettingsStore.getState();
   if (refused || samwellMode !== 'cloud' || !cloudBaseUrl) return;
   // An account or a guest who bought a plan: whoever paid is written up.
   if (!hasCloudIdentity()) return;
@@ -105,7 +105,6 @@ async function sweep(quietMs: number): Promise<void> {
           profile: readProfile(),
           openCommitments: readOpenCommitments().map(({ id, text }) => ({ id, text: text.slice(0, 1000) })),
           today: localDayString(),
-          modelId: cloudModelId ?? undefined,
         }),
     },
     { quietMs, now: Date.now(), strikes },

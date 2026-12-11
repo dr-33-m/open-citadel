@@ -8,18 +8,21 @@
  *
  * The same rules as the chat catalogue otherwise. The seed in samwell-shared
  * fills an EMPTY table and nothing more, so a voice added or retired through
- * `/admin/voices` stays that way across deploys; `min_plan` defaults to the
- * dearest tier, so a row added by hand without one is never sold cheap; and a
- * null price refuses to speak rather than speaking for nothing. `audio_formats`
- * defaults to PCM alone for the same reason: a maker asked for a format it
- * does not take refuses the whole piece.
+ * `/admin/voices` stays that way across deploys; and a null price refuses to
+ * speak rather than speaking for nothing. `audio_formats` defaults to PCM
+ * alone for the same reason: a maker asked for a format it does not take
+ * refuses the whole piece.
+ *
+ * Every voice is on every plan. The `min_plan` column is left from when they
+ * were not: nothing reads it, and every start writes the cheapest plan into
+ * it, so a server rolled back to a build that does read it keeps them open.
  *
  * A factory over a client, like `billing.ts`, so the tests can run it against
  * a throwaway database.
  */
 import type { Client } from '@libsql/client';
 
-import { CLOUD_VOICE_CATALOG, isPlanId, withPcm, type CloudVoiceModel, type SpeechFormat } from 'samwell-shared';
+import { CLOUD_VOICE_CATALOG, withPcm, type CloudVoiceModel, type SpeechFormat } from 'samwell-shared';
 
 import { db } from './db.js';
 
@@ -28,7 +31,7 @@ export const VOICE_MODELS_DDL = `CREATE TABLE IF NOT EXISTS cloud_voice_models (
   label TEXT NOT NULL,
   maker TEXT NOT NULL,
   description TEXT NOT NULL,
-  min_plan TEXT NOT NULL DEFAULT 'archmaester',
+  min_plan TEXT NOT NULL DEFAULT 'maester',
   sort_order INTEGER NOT NULL,
   price_per_million_characters REAL,
   max_characters INTEGER NOT NULL,
@@ -65,9 +68,6 @@ function rowToVoiceModel(row: Record<string, unknown>): CloudVoiceModel {
     label: String(row.label),
     maker: String(row.maker),
     description: String(row.description),
-    // Unreadable reads as the dearest tier, for the reason the column defaults
-    // to it: an unknown value must not hand a dear voice to the cheapest plan.
-    minPlan: isPlanId(row.min_plan) ? row.min_plan : 'archmaester',
     pricePerMillionCharacters:
       row.price_per_million_characters == null ? null : Number(row.price_per_million_characters),
     maxCharacters: Number(row.max_characters),
@@ -103,6 +103,7 @@ export function createVoiceCatalog(client: Client, now: () => number = Date.now)
   async function ensureSchema(): Promise<void> {
     await client.execute(VOICE_MODELS_DDL);
     await addFormatsColumn();
+    await openEveryVoice();
     const count = await client.execute('SELECT COUNT(*) AS count FROM cloud_voice_models');
     if (Number(count.rows[0]?.count ?? 0) > 0) return;
     const atMs = now();
@@ -110,6 +111,14 @@ export function createVoiceCatalog(client: Client, now: () => number = Date.now)
       CLOUD_VOICE_CATALOG.map((model, index) => insertStatement(model, index, atMs, null)),
       'write',
     );
+  }
+
+  /**
+   * Opens every voice to every plan, on a table made when some needed a
+   * bigger one. Safe to run on every start: it only touches rows not yet open.
+   */
+  async function openEveryVoice(): Promise<void> {
+    await client.execute("UPDATE cloud_voice_models SET min_plan = 'maester' WHERE min_plan != 'maester'");
   }
 
   /**
@@ -142,13 +151,12 @@ export function createVoiceCatalog(client: Client, now: () => number = Date.now)
           max_characters, speed_supported, audio_formats, voices, default_voice, pricing_fetched_at_ms,
           created_at_ms, updated_at_ms
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        VALUES (?, ?, ?, ?, 'maester', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         model.id,
         model.label,
         model.maker,
         model.description,
-        model.minPlan,
         sortOrder,
         model.pricePerMillionCharacters,
         model.maxCharacters,
@@ -190,7 +198,7 @@ export function createVoiceCatalog(client: Client, now: () => number = Date.now)
     const atMs = now();
     await client.execute({
       sql: `UPDATE cloud_voice_models SET
-          label = ?, maker = ?, description = ?, min_plan = ?,
+          label = ?, maker = ?, description = ?,
           price_per_million_characters = ?, max_characters = ?, speed_supported = ?,
           audio_formats = ?, voices = ?, default_voice = ?, pricing_fetched_at_ms = ?, updated_at_ms = ?
         WHERE id = ?`,
@@ -198,7 +206,6 @@ export function createVoiceCatalog(client: Client, now: () => number = Date.now)
         model.label,
         model.maker,
         model.description,
-        model.minPlan,
         model.pricePerMillionCharacters,
         model.maxCharacters,
         model.speedSupported ? 1 : 0,

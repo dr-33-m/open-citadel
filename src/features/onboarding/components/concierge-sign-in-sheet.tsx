@@ -4,7 +4,7 @@ import { AccountAsk } from '@/components/account/account-ask';
 import { Sheet } from '@/components/ui/sheet';
 
 const LINES = [
-  'Grand Maester Samwell runs in the cloud, so he needs an account to answer for the work. Setting you up is on the house.',
+  'Samwell does this from the cloud, so he needs an account to answer for the work. Setting you up is on the house.',
   'Your books, highlights, notes and conversations stay on this device. The account never holds them.',
 ];
 

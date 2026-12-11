@@ -14,8 +14,11 @@ import { cn } from "@/lib/cn";
  * `locked` draws it shut, with a lock and the line given (the plan that
  * opens it, say). It still answers a press, with `onChange`, because the way
  * through a lock is the caller's to offer.
+ *
+ * `detail` is a second, smaller line under the name, for what is worth
+ * knowing before it is chosen (how long a voice lasts).
  */
-export type Choice<T> = { value: T; label: string; locked?: string | null };
+export type Choice<T> = { value: T; label: string; locked?: string | null; detail?: string | null };
 
 type ChoiceChipsProps<T> = {
   label?: string;
@@ -38,8 +41,8 @@ type ChoiceChipsProps<T> = {
   onInfo?: (value: T) => void;
 };
 
-/** The plan's name under a locked chip: the label's face, a step smaller. */
-const LOCK_LINE = { fontSize: 9, lineHeight: 12 } as const;
+/** The second line of a chip: the label's face, a step smaller. */
+const SECOND_LINE = { fontSize: 9, lineHeight: 12 } as const;
 
 /**
  * One setting, as a row of square chips: the chosen one lifted on a card with
@@ -86,7 +89,11 @@ export function ChoiceChips<T extends string | number | null>({
         haptic="select"
         accessibilityRole="radio"
         accessibilityState={{ selected }}
-        accessibilityLabel={choice.locked ? `${choice.label}, with ${choice.locked}` : choice.label}
+        accessibilityLabel={
+          choice.locked
+            ? `${choice.label}, with ${choice.locked}`
+            : [choice.label, choice.detail].filter(Boolean).join(', ')
+        }
       >
         {choice.locked ? (
           <View className={cn("py-1", fill && "items-center")}>
@@ -96,22 +103,29 @@ export function ChoiceChips<T extends string | number | null>({
                 {choice.label}
               </ThemedText>
             </View>
-            <ThemedText type="labelSm" color={tokens["--color-muted-foreground"]} style={LOCK_LINE}>
+            <ThemedText type="labelSm" color={tokens["--color-muted-foreground"]} style={SECOND_LINE}>
               {choice.locked}
             </ThemedText>
           </View>
         ) : (
-          <ThemedText
-            type="labelSm"
-            color={
-              selected ? tokens["--color-primary"] : tokens["--color-foreground"]
-            }
-            numberOfLines={snug ? 1 : undefined}
-            adjustsFontSizeToFit={snug}
-            minimumFontScale={0.8}
-          >
-            {choice.label}
-          </ThemedText>
+          <View className={cn(choice.detail && "py-1", fill && "items-center")}>
+            <ThemedText
+              type="labelSm"
+              color={
+                selected ? tokens["--color-primary"] : tokens["--color-foreground"]
+              }
+              numberOfLines={snug ? 1 : undefined}
+              adjustsFontSizeToFit={snug}
+              minimumFontScale={0.8}
+            >
+              {choice.label}
+            </ThemedText>
+            {choice.detail ? (
+              <ThemedText type="labelSm" color={tokens["--color-muted-foreground"]} style={SECOND_LINE}>
+                {choice.detail}
+              </ThemedText>
+            ) : null}
+          </View>
         )}
         {onInfo ? (
           // The chip's whole height at its end, so the mark is easy to hit

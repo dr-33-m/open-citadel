@@ -3,34 +3,31 @@ import React from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 
-import { ActionButton } from "@/components/action-button";
 import { useOnScreen } from "@/components/kept-alive";
-import { List, LogIn, Settings, SlidersHorizontal } from "@/components/icons";
+import { LogIn } from "@/components/icons";
 import { ThemedText } from "@/components/themed-text";
 import { showToast } from "@/components/toast/toast-provider";
 import { Card } from "@/components/ui/card";
 import { GoldButton } from "@/components/ui/gold-button";
-import { PrefixIcon } from "@/components/ui/prefix-icon";
 import { ACCOUNT_ENABLED } from "@/constants/logto";
 import {
     PURCHASES_ENABLED,
     REVENUECAT_TEST_STORE,
 } from "@/constants/revenuecat";
-import { layout } from "@/constants/theme";
-import { CreditMeter } from "@/features/billing/components/credit-meter";
+import { CloudUsage } from "@/features/billing/components/cloud-usage";
 import { PlanCheckCard } from "@/features/billing/components/plan-check-card";
 import { PlanPicker } from "@/features/billing/components/plan-picker";
 import { SubscriptionManagementSheet } from "@/features/billing/components/subscription-management-sheet";
 import { useBillingLifecycle } from "@/features/billing/hooks/use-billing-lifecycle";
-import { PLAN_ICON } from "@/features/billing/utils/plan-icon";
+import { CAN_SELL_PLANS } from "@/features/billing/utils/can-sell";
+import { useCloudUsage } from "@/features/billing/hooks/use-cloud-usage";
+import { biggerPlan } from "@/features/billing/utils/plan-reader";
 import { usePlanSale } from "@/features/billing/hooks/use-plan-sale";
-import { CloudModelSheet } from "@/features/settings/components/cloud-model-sheet";
-import { CloudTuneSheet } from "@/features/settings/components/cloud-tune-sheet";
 import { useCloudIdentity } from "@/hooks/use-cloud-identity";
 import { useSettingsStore } from "@/stores/settings";
 import { useSubscriptionStore } from "@/stores/subscription";
+import { useUpgradeOffer } from "@/stores/upgrade-offer";
 import { asColor } from "@/utils/colors";
-import { CREDIT_PLANS, PLANS, planRank } from "samwell-shared";
 
 /**
  * The cloud engine's panel.
@@ -57,25 +54,17 @@ export function CloudPanel({
   const focused = useIsFocused() && onScreen;
   const [mutedForeground] = useCSSVariable(["--color-muted-foreground"]);
   const cloudBaseUrl = useSettingsStore((s) => s.cloudBaseUrl);
-  const cloudModelId = useSettingsStore((s) => s.cloudModelId);
-  const setCloudModelId = useSettingsStore((s) => s.setCloudModelId);
 
   // Per-field, never the whole store: a credit spent mid-conversation must
   // not redraw this panel's every child.
   const status = useSubscriptionStore((s) => s.status);
   const plan = useSubscriptionStore((s) => s.plan);
-  const models = useSubscriptionStore((s) => s.models);
-  const catalogue = useSubscriptionStore((s) => s.catalogue);
   const balance = useSubscriptionStore((s) => s.balance);
   const lifecycle = useSubscriptionStore((s) => s.lifecycle);
   const busy = useSubscriptionStore((s) => s.busy);
-  const loading = useSubscriptionStore((s) => s.loading);
-  const error = useSubscriptionStore((s) => s.error);
   const refresh = useSubscriptionStore((s) => s.refresh);
   const manage = useSubscriptionStore((s) => s.manage);
-  // Counted by the server, not here. Three per tier is true today and stops
-  // being true the first time `/admin/models` adds one.
-  const modelCounts = useSubscriptionStore((s) => s.modelsByPlan);
+  const openUpgrade = useUpgradeOffer((s) => s.open);
 
   /*
    * Account or guest, in one value. This panel used to ask "is there an
@@ -98,26 +87,8 @@ export function CloudPanel({
   });
   const { offer, onChoose, onRestore } = sale;
   useBillingLifecycle(focused ? identity.id : null);
-  const [pickerVisible, setPickerVisible] = React.useState(false);
-  const [tuneVisible, setTuneVisible] = React.useState(false);
+  const usage = useCloudUsage(plan, offer.packages);
   const [manageVisible, setManageVisible] = React.useState(false);
-  const activeModel = models.find((m) => m.id === cloudModelId);
-  const upgradePlans = React.useMemo(
-    () =>
-      plan === null
-        ? []
-        : PLANS.filter((candidate) => planRank(candidate.id) > planRank(plan)),
-    [plan],
-  );
-  const downgradePlans = React.useMemo(
-    () =>
-      plan === null
-        ? []
-        : PLANS.filter(
-            (candidate) => planRank(candidate.id) < planRank(plan),
-          ).reverse(),
-    [plan],
-  );
 
   /*
    * Ask the server what this reader holds. Only the balance is about a
@@ -231,30 +202,17 @@ export function CloudPanel({
         {/* Keyed, and the branch below returns the same fragment with the
             same key, so React reconciles the two as one element instead of
             tearing this down and building it again. Without it, a checkout
-            ending flips the branch, the carousel remounts, and the card the
-            reader had swiped to springs back to the default. */}
+            ending flips the branch, the paywall remounts, and the size the
+            reader had chosen springs back to the default. */}
         <PlanPicker
           key="plans"
-          subtitle="Monthly Neurons for Samwell's cloud brains. No account needed."
-          packages={packages}
-          catalogue={offer.catalogue}
-          modelCounts={offer.modelCounts}
-          voices={offer.voices}
-          busy={sale.picker.busy}
-          ready={offer.ready}
-          prebuilt
-          failed={offer.failed}
-          onRetry={offer.retry}
-          onChoose={sale.picker.onChoose}
-          onRestore={sale.picker.onRestore}
+          sale={sale.picker}
           /* The other ways in, listed with the restore under the plans. The
              account one goes to the account card rather than opening the
              browser from here, so sign-in still happens in one place; the
              code one asks for an account itself if it needs to. */
           onAccount={hasIdentity ? undefined : onRequestAccount}
           onInsiderCode={onInsiderCode}
-          surface="background"
-          bleed={layout.gutter}
         />
       </>
     );
@@ -291,27 +249,10 @@ export function CloudPanel({
       <>
         <PlanPicker
           key="plans"
-          subtitle="Each one opens up the brains he can think with."
-          packages={packages}
-          catalogue={offer.catalogue}
-          modelCounts={offer.modelCounts}
-          voices={offer.voices}
-          /* `preparing` first, the same as the branch above: the checkout
-             asks the server before it opens the store sheet, and without this
-             the button went quiet for that round trip and invited a second
-             tap. */
-          busy={sale.picker.busy}
-          ready={offer.ready}
-          prebuilt
-          failed={offer.failed}
-          onRetry={offer.retry}
-          onChoose={sale.picker.onChoose}
-          onRestore={sale.picker.onRestore}
+          sale={sale.picker}
           /* Signed in, or a phone whose own plan has lapsed: the account
              has nothing more to offer, a code still does. */
           onInsiderCode={onInsiderCode}
-          surface="background"
-          bleed={layout.gutter}
         />
       </>
     );
@@ -331,88 +272,13 @@ export function CloudPanel({
 
   return (
     <>
-      <Card className="gap-3 p-4">
-        <View className="flex-row items-start justify-between gap-3">
-          <View className="flex-1 gap-1">
-            <ThemedText type="labelSm" color={asColor(mutedForeground)}>
-              BRAIN
-            </ThemedText>
-            {/* The subscription check has settled before this card mounts, so
-                a missing active model now means there is genuinely no match. */}
-            {activeModel ? (
-              <ThemedText type="bodyMd" numberOfLines={2}>
-                {activeModel.label}
-              </ThemedText>
-            ) : (
-              <ThemedText type="bodyMd" numberOfLines={2}>
-                Choose a brain
-              </ThemedText>
-            )}
-          </View>
-          <View className="flex-row gap-2">
-            <ActionButton
-              icon={SlidersHorizontal}
-              label="TUNE"
-              tint={asColor(mutedForeground)}
-              onPress={() => setTuneVisible(true)}
-            />
-            <ActionButton
-              icon={List}
-              label="CHANGE"
-              tint={asColor(mutedForeground)}
-              onPress={() => setPickerVisible(true)}
-              accessibilityLabel="Change the brain"
-            />
-          </View>
-        </View>
-
-        <CreditMeter
-          balance={balance}
-          lifecycle={lifecycle}
-          loading={loading}
-          error={error}
-          onRefresh={() => void refresh({ fresh: true })}
+      {usage ? (
+        <CloudUsage
+          {...usage}
+          onManage={() => setManageVisible(true)}
+          onMore={CAN_SELL_PLANS && plan && biggerPlan(plan) ? openUpgrade : null}
         />
-
-        {plan ? (
-          <View className="flex-row flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-            <View className="min-w-0 flex-1 gap-0.5">
-              <ThemedText type="labelSm" color={asColor(mutedForeground)}>
-                CURRENT PLAN
-              </ThemedText>
-              <View className="flex-row items-center gap-3 pt-1">
-                <PrefixIcon icon={PLAN_ICON[plan]} size={36} />
-                <ThemedText type="bodyMd" numberOfLines={2} className="shrink">
-                  {CREDIT_PLANS[plan].label}
-                </ThemedText>
-              </View>
-            </View>
-            <ActionButton
-              icon={Settings}
-              label="MANAGE PLAN"
-              tint={asColor(mutedForeground)}
-              onPress={() => setManageVisible(true)}
-            />
-          </View>
-        ) : null}
-      </Card>
-
-      <CloudModelSheet
-        visible={pickerVisible}
-        onClose={() => setPickerVisible(false)}
-        onSelect={(id) => {
-          setCloudModelId(id);
-          setPickerVisible(false);
-        }}
-        activeId={cloudModelId}
-        models={models}
-        plan={plan}
-      />
-
-      <CloudTuneSheet
-        visible={tuneVisible}
-        onClose={() => setTuneVisible(false)}
-      />
+      ) : null}
 
       {plan ? (
         <SubscriptionManagementSheet
@@ -420,12 +286,9 @@ export function CloudPanel({
           plan={plan}
           lifecycle={lifecycle}
           balance={balance}
-          upgradePlans={upgradePlans}
-          downgradePlans={downgradePlans}
           packages={packages}
-          catalogue={catalogue}
-          modelCounts={modelCounts}
-          voices={offer.voices}
+          failed={offer.failed}
+          onRetry={offer.retry}
           testStore={REVENUECAT_TEST_STORE}
           busy={busy}
           onClose={() => setManageVisible(false)}

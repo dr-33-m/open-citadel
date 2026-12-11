@@ -5,7 +5,7 @@
  */
 
 /** Every page Settings has. */
-export const SETTINGS_PANES = ['samwell', 'voice', 'podcasts', 'profile', 'memory'] as const;
+export const SETTINGS_PANES = ['samwell', 'voice', 'podcasts', 'profile', 'memory', 'connectors'] as const;
 
 export type SettingsPane = (typeof SETTINGS_PANES)[number];
 
@@ -15,6 +15,7 @@ export const PANE_TITLES: Record<SettingsPane, string> = {
   voice: 'Reading voice',
   podcasts: 'Podcasts',
   memory: 'Biography',
+  connectors: 'Connectors',
 };
 
 export function isSettingsPane(value: unknown): value is SettingsPane {

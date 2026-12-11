@@ -39,6 +39,8 @@ export function SettingsPage({
   const Leave = leaves === "down" ? ChevronDown : ChevronLeft;
   const padding = React.useMemo(
     () => ({
+      // At least the screen's height, so a page can put its action at the bottom.
+      flexGrow: 1,
       paddingTop: layout.gutter,
       paddingBottom: layout.scrollBottom + insets.bottom,
     }),

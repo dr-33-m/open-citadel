@@ -2,8 +2,11 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { invalidateSamwellMemory } from '@/query-manager/samwell-memory/invalidate';
+import { readChatImages, removeChatImages } from '@/services/chat-images';
 import { books, chatMessages, chatSessions, chatSuggestions, highlights, journeyNotes, thoughts, type BookKind } from '@/db/schema';
 import { isToolCallMessage } from '@/services/chat-transcript';
+import type { ChatImage } from '@/utils/chat-image';
+import { replyPreview } from '@/utils/reply-markers';
 import { parseActivity, serializeActivity, type TurnActivity } from '@/utils/turn-activity';
 
 /**
@@ -58,6 +61,8 @@ export type ChatMessage = {
   via?: 'cloud' | 'device' | null;
   /** The steps and sources of the turn this reply ends. See `chat_messages.activity`. */
   activity?: TurnActivity | null;
+  /** The photos the reader sent with it. Kept in `chat_images`, not on this row. */
+  images?: ChatImage[];
 };
 
 /**
@@ -128,10 +133,11 @@ const PREVIEW_CHARS = 80;
  * the last real turn.
  */
 function lastMessages(): Map<string, string> {
-  const rows = db.all<{ session_id: string; content: string }>(sql`
-    SELECT session_id, content FROM (
+  const rows = db.all<{ session_id: string; role: string; content: string }>(sql`
+    SELECT session_id, role, content FROM (
       SELECT
         session_id,
+        role,
         content,
         ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY created_at DESC) AS rn
       FROM chat_messages
@@ -145,7 +151,10 @@ function lastMessages(): Map<string, string> {
     // A tool-call row is an assistant row carrying JSON, not something anybody
     // said. Rare as a last message, and unreadable when it happens.
     if (isToolCallMessage(row.content)) continue;
-    const text = row.content.trim();
+    // His replies carry card markers and markdown that one line cannot draw.
+    // The reader's message with no words was photos alone.
+    const text =
+      row.role === 'assistant' ? replyPreview(row.content) : row.content.trim() || 'Photo';
     if (text) previews.set(row.session_id, text.slice(0, PREVIEW_CHARS));
   }
   return previews;
@@ -153,6 +162,7 @@ function lastMessages(): Map<string, string> {
 
 /** One session's transcript, oldest first. */
 export function readMessages(sessionId: string): ChatMessage[] {
+  const images = readChatImages(sessionId);
   return db
     .select()
     .from(chatMessages)
@@ -167,6 +177,7 @@ export function readMessages(sessionId: string): ChatMessage[] {
       createdAt: row.createdAt,
       via: row.via,
       activity: parseActivity(row.activity),
+      images: images.get(row.id),
     }));
 }
 
@@ -179,8 +190,8 @@ export function removeMessage(messageId: string): void {
   db.delete(chatMessages).where(eq(chatMessages.id, messageId)).run();
 }
 
-/** A message as its row: the activity goes in as JSON. */
-export function messageRow(message: ChatMessage): typeof chatMessages.$inferInsert {
+/** A message as its row: the activity goes in as JSON, and the photos have a table of their own. */
+export function messageRow({ images: _images, ...message }: ChatMessage): typeof chatMessages.$inferInsert {
   return { ...message, activity: serializeActivity(message.activity) };
 }
 
@@ -209,6 +220,7 @@ export function removeSession(sessionId: string): void {
   db.delete(chatMessages).where(eq(chatMessages.sessionId, sessionId)).run();
   db.delete(chatSuggestions).where(eq(chatSuggestions.sessionId, sessionId)).run();
   db.delete(chatSessions).where(eq(chatSessions.id, sessionId)).run();
+  removeChatImages(sessionId);
   // What Samwell wrote down from it goes too: a deleted chat is one they did
   // not want kept, and these would go on being read back and sent to the cloud.
   db.delete(journeyNotes).where(eq(journeyNotes.sourceRef, `chat:${sessionId}`)).run();
