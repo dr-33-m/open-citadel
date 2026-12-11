@@ -14,7 +14,7 @@ import type { ModelMessage } from '@tanstack/ai';
 import { z } from 'zod';
 
 import { contentText } from './compaction.js';
-import { recordUsageEvent } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { runStructuredAnalysis } from './structured-analysis.js';
 
 const SECTIONS = `Use these sections, in this order, with these exact headings. Write "(none)" under any that has nothing.
@@ -119,14 +119,13 @@ const CompactionSummarySchema = z.object({
 export async function summarizeForCompaction({
   dropped,
   previous,
-  modelId,
   accountId,
 }: {
   dropped: ModelMessage[];
   previous: string | null;
-  modelId: string;
   accountId: string;
 }): Promise<string> {
+  const modelId = await getUtilityModelId();
   const usageEventId = `compaction-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   await recordUsageEvent({
     id: usageEventId,

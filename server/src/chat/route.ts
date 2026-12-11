@@ -4,25 +4,29 @@
  *
  * This file only wires the steps, in the order they have to happen: read the
  * request (`request.ts`), stop a runaway loop, find out who pays
- * (`admission.ts`), pick the model (`model-request.ts`) and its tools
+ * (`admission.ts`), build the model request (`model-request.ts`) and its tools
  * (`tools.ts`), run the turn, and meter its stream (`metering.ts`).
  */
 import { chat, combineStrategies, maxIterations, toHttpResponse, untilFinishReason } from '@tanstack/ai';
 import { Hono } from 'hono';
-import { modelsForPlan, type PlanId } from 'samwell-shared';
 
-import { readEntitlement } from '../billing.js';
-import { claimHouseOnboardingTurn, listCloudModels, recordUsageEvent } from '../db.js';
+import {
+  claimHouseOnboardingTurn,
+  getOnboardingModelId,
+  getUtilityModelId,
+  listCloudModels,
+  recordUsageEvent,
+} from '../db.js';
 import { requireOpenRouterKey } from '../http-helpers.js';
 import { readIdentity } from '../identity.js';
 import { createOneRun } from '../one-run.js';
 import { runIdentity } from '../run-request.js';
 import { TOOL_LOOP_CEILING, admitRequest, turnKey } from '../tool-loop.js';
-import { NO_SUBSCRIPTION, holdCredits, refuseEvent } from './admission.js';
-import { chatCompaction } from './context.js';
+import { admitTurn } from './admission.js';
+import { chatCompaction, estimatePromptTokens } from './context.js';
 import { disconnectSignal } from './disconnect.js';
 import { meterStream, type MeteredBilling } from './metering.js';
-import { modelRequestFor, pickModel } from './model-request.js';
+import { ROUTER_MODEL, modelRequestFor } from './model-request.js';
 import { personaPromptsFor } from './prompts.js';
 import { chatBodyLimit, readChatRequest } from './request.js';
 import { assembleTools } from './tools.js';
@@ -35,7 +39,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
 
   const { id: accountId } = await readIdentity(c);
   const request = await readChatRequest(c);
-  const { params, mode, onboardingFeeds, isNewUserTurn, thinkingBudget } = request;
+  const { params, mode, onboardingFeeds, isNewUserTurn } = request;
   const { threadId } = params;
   const key = turnKey(accountId, threadId);
 
@@ -43,7 +47,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
    * How many times this message has already been round the tool loop.
    *
    * First, before the onboarding grant is touched and before anything is
-   * reserved or sent. A turn past the ceiling has had every chance to finish,
+   * recorded or sent. A turn past the ceiling has had every chance to finish,
    * so the cheapest thing to do with the next request is nothing at all -
    * and a request that is about to be refused must not spend one of the
    * house's onboarding turns on its way to being refused.
@@ -75,34 +79,22 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
    * rather than refuses.
    */
   const onTheHouse = mode === 'onboarding' && (await claimHouseOnboardingTurn(accountId));
-  const knownModels = await listCloudModels();
 
-  /*
-   * Who pays, and what they may reach.
-   *
-   * A turn the reader pays for needs a plan, and the plan decides which
-   * models exist for this request - not as a display nicety but as the
-   * resolution universe: a stale client asking for an Archmaester model on a
-   * Maester plan lands on the plan's default instead of being served
-   * something it did not pay for, and the fallback chain is built from the
-   * same list, so OpenRouter cannot reroute a Maester turn to an Archmaester
-   * model and bill the house the difference.
-   */
-  const entitlement = onTheHouse ? null : await readEntitlement(accountId);
-  if (!onTheHouse && !entitlement?.plan) return c.json(NO_SUBSCRIPTION, 402);
-  const plan: PlanId = entitlement?.plan ?? 'maester';
-  const planModels = modelsForPlan(knownModels, plan);
+  // Who pays. A turn the reader pays for needs a plan and a neuron to spend.
+  const reader = onTheHouse ? null : await admitTurn(accountId);
+  if (reader && 'refusal' in reader) return c.json(reader.refusal, 402);
 
-  const modelId = await pickModel({ mode, requested: params.forwardedProps.modelId, plan, planModels });
+  // The introduction is a script tuned against one model; the router answers
+  // everything else.
+  const fixedModel = mode === 'onboarding' ? await getOnboardingModelId() : null;
+  const requestedModel = fixedModel ?? ROUTER_MODEL;
   const usageEventId = params.runId;
 
-  // The event row exists before any hold is taken against it: the credit
-  // reservation stamps `credits_reserved` onto it, and the sweep finds stale
-  // holds by that stamp.
+  // Opened as what was asked for; the settle writes down what answered.
   await recordUsageEvent({
     id: usageEventId,
     accountId,
-    modelId,
+    modelId: requestedModel,
     countsTowardLimit: onTheHouse ? false : isNewUserTurn,
     // Metered separately so Compass spend is legible in the usage record, and
     // a repeat first run does not look like ordinary chat.
@@ -115,28 +107,6 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
     ...request.sessionSystemPrompts,
   ];
   const oneRun = createOneRun();
-
-  let billing: MeteredBilling | null = null;
-  if (!onTheHouse) {
-    const admission = await holdCredits({
-      accountId,
-      usageEventId,
-      turnKey: key,
-      isNewUserTurn,
-      plan,
-      modelId,
-      // Onboarding billed to the reader runs on the house's choice of model,
-      // which need not be in the plan; every other mode is plan-scoped.
-      priced: mode === 'onboarding' ? knownModels : planModels,
-      conversation: request.conversation,
-      systemPrompts,
-      searchesWeb: toolbox.searchesWeb,
-    });
-    if ('refusal' in admission) return refuseEvent(c, usageEventId, admission.refusal);
-    billing = { ...admission.held, extraCostUsd: toolbox.extraCostUsd, calledModel: oneRun.calledModel };
-  }
-
-  const model = modelRequestFor({ modelId, planModels, thinkingBudget });
   /*
    * Which turn, and which step of it, every line about this request is.
    *
@@ -146,10 +116,26 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
    * is the first question about any turn that stopped early.
    */
   const turnLabel = `thread=${threadId.slice(0, 8)} step=${loop.continuations}`;
+  const model = modelRequestFor({
+    fixedModel,
+    fallbackModel: await getUtilityModelId(),
+    accountId,
+    threadId,
+    neurons: reader?.neurons ?? 0,
+    creditValue: reader?.creditValue ?? 0,
+    promptTokens: estimatePromptTokens(request.conversation, systemPrompts),
+    label: turnLabel,
+  });
+  const billing: MeteredBilling | null = reader && {
+    accountId,
+    creditValue: reader.creditValue,
+    extraCostUsd: toolbox.extraCostUsd,
+    calledModel: oneRun.calledModel,
+  };
   const abortController = disconnectSignal(c, turnLabel);
 
   const stream = chat({
-    ...model.chatOptions,
+    ...model,
     abortController,
     messages: request.conversation as never,
     systemPrompts,
@@ -158,20 +144,19 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
     // A custom strategy replaces the default, so the stop on a reply cut off
     // at its length limit is named here too.
     agentLoopStrategy: combineStrategies([maxIterations(toolbox.maxSteps), untilFinishReason(['length'])]),
-    middleware: [
-      oneRun.middleware,
-      chatCompaction({ contextTokens: model.contextTokens, modelId, accountId, threadId }),
-    ],
+    middleware: [oneRun.middleware, chatCompaction({ accountId, threadId })],
   });
 
   console.log(
-    `[Samwell Cloud] ${mode} turn: ${turnLabel} model=${modelId} thinkingBudget=${thinkingBudget}` +
-      (mode === 'onboarding' ? ` billed=${onTheHouse ? 'house' : 'reader'}` : ` plan=${plan}`),
+    `[Samwell Cloud] ${mode} turn: ${turnLabel} model=${requestedModel}` +
+      (reader ? ` plan=${reader.plan} neurons=${reader.neurons}` : ' billed=house'),
   );
+
+  const run = { usageEventId, threadId, requestedModel, catalogue: await listCloudModels() };
 
   // `oneRun.join` makes the agent loop's steps (a search, then the answer)
   // end in the one finish, with their summed usage, that the meter settles on.
-  return toHttpResponse(meterStream(oneRun.join(stream), usageEventId, threadId, modelId, billing), {
+  return toHttpResponse(meterStream(oneRun.join(stream), run, billing), {
     abortController,
     headers: {
       'Content-Type': 'application/x-ndjson',

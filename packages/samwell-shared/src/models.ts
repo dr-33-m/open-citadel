@@ -1,5 +1,3 @@
-import { planIncludes, type PlanId } from './billing';
-
 export type CloudModelCapability = 'text' | 'vision' | 'audio' | 'tools';
 
 export interface CloudModelOption {
@@ -19,15 +17,6 @@ export interface CloudModelOption {
    * Null means "assume the floor": see `resolveContextTokens`.
    */
   contextTokens: number | null;
-  /**
-   * The cheapest plan that may reach this model.
-   *
-   * Access is cumulative, so this is a floor and not a band membership: a
-   * reader on Archmaester sees every model whose `minPlan` they meet or
-   * exceed. The column lives in the database beside the rest of the catalogue,
-   * so moving a model between tiers is an admin call rather than a deploy.
-   */
-  minPlan: PlanId;
   /**
    * What OpenRouter charges for this model, per million tokens.
    *
@@ -69,11 +58,11 @@ export function resolveContextTokens(model: Pick<CloudModelOption, 'contextToken
 }
 
 /**
- * The models each plan opens up, and the prices they were seeded with.
+ * Models the server knows the price of before it has heard from OpenRouter.
  *
- * Three per tier, chosen so a plan is a step up in what Samwell can think
- * with rather than in how much of the same thing you get. The prices here are
- * only a seed for an empty database; see `inputPricePerMillion` above.
+ * Not a list anybody chooses from: the router picks each answer's model from
+ * its own pool. These seed an empty database, name an answer until the first
+ * refresh lands, and set the dearest rate an unpriced answer is charged at.
  */
 export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
   {
@@ -83,7 +72,6 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     description: 'Fast, with a very large window for long conversations.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 1_310_720,
-    minPlan: 'maester',
     inputPricePerMillion: 0.075,
     outputPricePerMillion: 0.25,
     cachedInputPricePerMillion: 0.015,
@@ -92,10 +80,9 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     id: 'openai/gpt-6-luna-pro',
     label: 'GPT-6 Luna Pro',
     provider: 'OpenAI',
-    description: 'Quick and even-handed. The model that introduces Samwell.',
+    description: 'Quick and even-handed.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 1_050_000,
-    minPlan: 'maester',
     inputPricePerMillion: 0.1,
     outputPricePerMillion: 0.5,
     cachedInputPricePerMillion: 0.01,
@@ -107,7 +94,6 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     description: 'Quick and careful, and sure-footed with tools.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 1_000_000,
-    minPlan: 'maester',
     inputPricePerMillion: 0.1,
     outputPricePerMillion: 0.5,
     cachedInputPricePerMillion: 0.01,
@@ -119,7 +105,6 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     description: 'Careful literary reading and long-form argument.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 1_000_000,
-    minPlan: 'grand_maester',
     inputPricePerMillion: 2,
     outputPricePerMillion: 10,
     cachedInputPricePerMillion: 0.2,
@@ -131,7 +116,6 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     description: 'Broad general reasoning with a very large window.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 1_050_000,
-    minPlan: 'grand_maester',
     inputPricePerMillion: 2,
     outputPricePerMillion: 10,
     cachedInputPricePerMillion: 0.1,
@@ -143,7 +127,6 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     description: 'Deep reasoning at a fraction of the tier price. Text only.',
     capabilities: ['text', 'tools'],
     contextTokens: 1_048_576,
-    minPlan: 'grand_maester',
     inputPricePerMillion: 0.57948,
     outputPricePerMillion: 1.73844,
     cachedInputPricePerMillion: 0.018438,
@@ -152,10 +135,9 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     id: 'anthropic/claude-opus-5.5',
     label: 'Claude Opus 5.5',
     provider: 'Anthropic',
-    description: 'The deepest reading in the app, and the dearest.',
+    description: 'The deepest reading, and the dearest.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 1_000_000,
-    minPlan: 'archmaester',
     inputPricePerMillion: 4,
     outputPricePerMillion: 20,
     cachedInputPricePerMillion: 0.2,
@@ -167,7 +149,6 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     description: 'Frontier reasoning, and the cheapest of this tier.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 500_000,
-    minPlan: 'archmaester',
     inputPricePerMillion: 2,
     outputPricePerMillion: 6,
     cachedInputPricePerMillion: 0.5,
@@ -179,26 +160,23 @@ export const CLOUD_MODEL_CATALOG: CloudModelOption[] = [
     description: 'Frontier reasoning over very long context.',
     capabilities: ['text', 'vision', 'tools'],
     contextTokens: 1_048_576,
-    minPlan: 'archmaester',
     inputPricePerMillion: 3,
     outputPricePerMillion: 15,
     cachedInputPricePerMillion: 0.3,
   },
 ];
 
-export const DEFAULT_CLOUD_MODEL_ID = CLOUD_MODEL_CATALOG[0].id;
+/** The custom stream event naming the brain that answered a turn. */
+export const SAMWELL_BRAIN_EVENT = 'samwell-brain';
 
-/**
- * Everything a reader on this plan may reach, cheapest tier first.
- *
- * The one place that answers "which models can this account use". It matters
- * for more than the picker: the fallback chain a chat turn hands OpenRouter is
- * built from this too, because a Maester turn rerouted to an Archmaester model
- * is inference the house pays for.
- */
-export function modelsForPlan<T extends Pick<CloudModelOption, 'minPlan'>>(
-  models: T[],
-  plan: PlanId,
-): T[] {
-  return models.filter((model) => planIncludes(plan, model.minPlan));
+/** Its value: the model OpenRouter served, and what to call it. */
+export interface SamwellBrain {
+  modelId: string;
+  label: string;
+}
+
+/** The brain in an event's value, or null if it is not one. */
+export function readSamwellBrain(value: unknown): SamwellBrain | null {
+  const { modelId, label } = (value ?? {}) as Partial<Record<keyof SamwellBrain, unknown>>;
+  return typeof modelId === 'string' && typeof label === 'string' && label ? { modelId, label } : null;
 }
