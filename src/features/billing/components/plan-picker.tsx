@@ -39,22 +39,26 @@ export function PlanPicker({
   const flow = usePlanFlow({ sale, pitch, onShowSizes: showSizes });
 
   return (
-    <View className="gap-8 pt-4">
+    // Takes the page's height, so the footer can sit at the bottom, where the
+    // thumb is, and the benefits have the room between.
+    <View className="grow gap-8 pt-4">
       <PlanOfferHeader {...flow.header} />
       <PitchBody {...flow.offer} />
-      <PlanOfferFooter
-        {...flow.offer}
-        {...flow.commit}
-        price={flow.price}
-        onMore={flow.onMore}
-        waysIn={{
-          onRestore: sale.onRestore,
-          restoring: sale.busy === 'restore',
-          disabled: sale.busy !== null,
-          onAccount,
-          onInsiderCode,
-        }}
-      />
+      <View className="mt-auto">
+        <PlanOfferFooter
+          {...flow.offer}
+          {...flow.commit}
+          price={flow.price}
+          onMore={flow.onMore}
+          waysIn={{
+            onRestore: sale.onRestore,
+            restoring: sale.busy === 'restore',
+            disabled: sale.busy !== null,
+            onAccount,
+            onInsiderCode,
+          }}
+        />
+      </View>
       {/* `nested`: on the reader's voice sheet this rises over it. */}
       <PlanSizesSheet visible={sizesOpen} onClose={closeSizes} nested />
     </View>
