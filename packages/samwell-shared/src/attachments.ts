@@ -50,12 +50,13 @@ export const IMAGE_JPEG_QUALITY = 0.8;
 
 /**
  * The line that stands where images were, for anyone who is not given them: a
- * turn outside the window, a summary, or Samwell on the phone, who cannot see.
+ * turn outside the window, a summary, a connector's result, or Samwell on the
+ * phone, who cannot see.
  */
 export function imageStandIn(count: number): string {
   return count === 1
-    ? '[A photo was shared here. You cannot see it now.]'
-    : `[${count} photos were shared here. You cannot see them now.]`;
+    ? '[A photo was here. You cannot see it.]'
+    : `[${count} photos were here. You cannot see them.]`;
 }
 
 /**

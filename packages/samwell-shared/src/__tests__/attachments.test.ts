@@ -133,8 +133,8 @@ describe('the history window', () => {
 
 describe('the stand-in', () => {
   it('is one line, and says how many', () => {
-    expect(imageStandIn(1)).toBe('[A photo was shared here. You cannot see it now.]');
-    expect(imageStandIn(3)).toBe('[3 photos were shared here. You cannot see them now.]');
+    expect(imageStandIn(1)).toBe('[A photo was here. You cannot see it.]');
+    expect(imageStandIn(3)).toBe('[3 photos were here. You cannot see them.]');
     expect(imageStandIn(3)).not.toContain('\n');
   });
 
