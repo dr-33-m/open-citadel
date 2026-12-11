@@ -14,6 +14,8 @@ import {
     type TokenWorkload,
 } from 'samwell-shared';
 
+import { revokeEverything } from './connectors/disconnect.js';
+import { createConnectorStore } from './connectors/store.js';
 import { createTranscribeJobs } from './transcribe-jobs.js';
 
 const dbUrl = process.env.DATABASE_URL ?? 'file:./samwell-cloud.sqlite';
@@ -136,6 +138,8 @@ export async function initDb(): Promise<void> {
   // Podcast transcription jobs, created here so every table an account owns
   // exists before `deleteAccountData` can be asked to clear it.
   await createTranscribeJobs(db).ensureSchema();
+  // The reader's connected services, here for the same reason.
+  await createConnectorStore(db).ensureSchema();
 
   // Nullable with no default: null means "not refreshed from OpenRouter yet",
   // which `resolveContextTokens` reads as the conservative floor rather than
@@ -966,8 +970,11 @@ export async function getOnboardingModelId(): Promise<string> {
  *
  * App Review guideline 5.1.1(v) asks that an account can be deleted from
  * inside the app, and "deleted" is meant literally: the rows keyed to it, not
- * a flag saying to ignore them. Six tables hold anything, and they are dealt
+ * a flag saying to ignore them. Eight tables hold anything, and they are dealt
  * with in one batch so a half-deleted account is not a state that exists.
+ *
+ * Connected services are told first, while their tokens are still here to say
+ * it with. A provider that cannot be reached does not hold the deletion up.
  *
  * The ledger goes with the rest. It is the record a balance is rebuilt from,
  * which is an argument for keeping it and a better one for not: rebuilding a
@@ -975,8 +982,11 @@ export async function getOnboardingModelId(): Promise<string> {
  * name what somebody read and spent.
  */
 export async function deleteAccountData(accountId: string): Promise<void> {
+  await revokeEverything(createConnectorStore(db), accountId);
   await db.batch(
     [
+      { sql: 'DELETE FROM connector_connections WHERE account_id = ?', args: [accountId] },
+      { sql: 'DELETE FROM connector_sign_ins WHERE account_id = ?', args: [accountId] },
       { sql: 'DELETE FROM usage_events WHERE account_id = ?', args: [accountId] },
       { sql: 'DELETE FROM account_credits WHERE account_id = ?', args: [accountId] },
       { sql: 'DELETE FROM credit_ledger WHERE account_id = ?', args: [accountId] },

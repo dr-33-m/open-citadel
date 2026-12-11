@@ -5,9 +5,14 @@
  * and a run ends at the call. Server tools carry their own `execute` and
  * TanStack runs them here, inside the response. A new server tool is added to
  * this list and nowhere else.
+ *
+ * The reader's connectors are server tools too, only the ones they connected
+ * and switched on (`connectors/for-turn.ts`).
  */
-import { DISCOVERY_TOOL_NAMES, onboardingClientToolDefinitions } from 'samwell-shared';
+import { DISCOVERY_TOOL_NAMES, onboardingClientToolDefinitions, type ConnectorId } from 'samwell-shared';
 
+import { connectorStore } from '../connectors/default-store.js';
+import { connectorToolsFor } from '../connectors/tools.js';
 import { clientToolDefinitionsFor, offeredClientTools, offersAny } from '../offered-tools.js';
 import { createReadWebPageTool } from '../web-page.js';
 import { pageKey, readablePageUrl } from '../web-page-text.js';
@@ -18,11 +23,15 @@ export function assembleTools({
   mode,
   onboardingFeeds,
   declaredTools,
+  accountId,
+  connectors,
 }: {
   mode: SamwellMode;
   onboardingFeeds: boolean;
   /** The tools the app said it can run. See `offered-tools.ts`. */
   declaredTools: unknown;
+  accountId: string;
+  connectors: readonly ConnectorId[];
 }) {
   /*
    * Web search, for reading and Compass. Built per request so what a search
@@ -50,12 +59,13 @@ export function assembleTools({
 
   // The introduction has the device's tools for setting up, and no web.
   const searchesWeb = mode !== 'onboarding';
+  const connected = connectorToolsFor(connectorStore, accountId, connectors);
 
   return {
     tools:
       mode === 'onboarding'
         ? onboardingClientToolDefinitions({ feeds: onboardingFeeds })
-        : [...offeredClientTools(clientToolDefinitionsFor(mode), declaredTools), ...webTools],
+        : [...offeredClientTools(clientToolDefinitionsFor(mode), declaredTools), ...webTools, ...connected.tools],
     /*
      * Model calls INSIDE one server-side loop. Every tool but the web ones
      * runs on the device and ends the run at its call; those TanStack runs
@@ -63,8 +73,13 @@ export function assembleTools({
      * answer. Only a turn that may vet a source goes further, since searches
      * and page reads share the count: running out mid-check leaves no answer
      * at all. What bounds a turn across requests is `tool-loop.ts`.
+     *
+     * Connectors add two: one to ask what a tool takes (they are lazy), one
+     * to use it.
      */
-    maxSteps: vets ? 8 : 5,
+    maxSteps: (vets ? 8 : 5) + (connectors.length > 0 ? 2 : 0),
+    /** The run's stream, closing any connection a connector opened. */
+    closing: connected.closing,
     searchesWeb,
     /** Dollars spent outside the model's own tokens so far. */
     extraCostUsd: () => searchCostUsd,

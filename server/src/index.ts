@@ -14,6 +14,8 @@ import { guestRoutes } from './guest-routes.js';
 import { managementConfigured } from './logto-management.js';
 import { chatRoutes } from './chat/route.js';
 import { chatTitleRoutes } from './chat-title.js';
+import { availableConnectors } from './connectors/config.js';
+import { connectorRoutes, redactSignInQuery } from './connectors/routes.js';
 import { gutenbergRoutes } from './gutenberg.js';
 import { gutenbergCatalogRoutes } from './gutenberg-catalog.js';
 import { journalRoutes } from './journal.js';
@@ -97,7 +99,7 @@ insiderRegrantSweeper.unref?.();
 
 const app = new Hono();
 
-app.use('*', logger());
+app.use('*', logger((line, ...rest) => console.log(redactSignInQuery(line), ...rest)));
 
 app.use(
   '*',
@@ -107,7 +109,7 @@ app.use(
     // requires. The device header it replaced is gone: Grand Maester Samwell
     // runs on accounts, so there is nothing anonymous left to allow.
     allowHeaders: ['Content-Type', 'Authorization', ...Object.values(APP_HEADERS)],
-    allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   }),
 );
 
@@ -156,6 +158,9 @@ app.get('/health', async (c) => {
      * which is the one failure App Review is looking for here.
      */
     deletionReady: managementConfigured(),
+    // Which connected services this deployment can offer. Empty means the
+    // token key or the public address is missing, and the app lists none.
+    connectors: availableConnectors(),
     // The oldest copies of the app still served (see `app-gate`), so one curl
     // says what a phone below them is being told.
     appGate: gateConfigFromEnv(),
@@ -389,6 +394,8 @@ app.route('/account', guestRoutes);
 
 // Samwell's turn, billed. See `chat/route.ts`.
 app.route('/chat', chatRoutes);
+// The reader's connected services: signing in, switching off, disconnecting.
+app.route('/connectors', connectorRoutes);
 
 app.onError((err, c) => {
   console.error('[Samwell Cloud] Request failed:', err);
