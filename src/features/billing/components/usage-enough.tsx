@@ -29,7 +29,7 @@ export function UsageEnough({ messages, listening }: NonNullable<UsageSummary['e
   return (
     <View className="gap-2">
       <ThemedText type="labelSm" color={muted}>
-        YOUR NEURONS GET YOU ABOUT
+        WHAT IS LEFT GETS YOU ABOUT
       </ThemedText>
       <View className="flex-row items-center gap-3">
         <Tile value={messages} label="messages" />
