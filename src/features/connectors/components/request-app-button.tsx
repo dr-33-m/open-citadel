@@ -14,7 +14,7 @@ export function RequestAppButton({ onPress }: { onPress: () => void }) {
   return (
     <View className="items-start gap-2 pt-2">
       <ThemedText type="bodySm" color={muted}>
-        Is an app missing? Tell us which one.
+        Suggest an app you want to use with Samwell.
       </ThemedText>
       <ActionButton icon={Mail} tint={tokens['--color-primary']} label="REQUEST AN APP" onPress={onPress} />
     </View>
