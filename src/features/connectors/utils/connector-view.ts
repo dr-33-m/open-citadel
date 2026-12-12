@@ -73,7 +73,7 @@ const POINTS: Record<ConnectorId, string[]> = {
   ],
   readwise: [
     'He can search your highlights, notes and reading list.',
-    'He cannot add, change or delete anything.',
+    'He only reads. Readwise asks for more access than he uses.',
     'You can switch it off or disconnect it here at any time.',
   ],
 };

@@ -36,9 +36,23 @@ describe('the connectors', () => {
     }
   });
 
-  it('keep Readwise to reading, and to the one scope that reads', () => {
-    expect(CONNECTORS.readwise.scopes).toEqual(['read']);
+  it('keep Readwise to reading, though its server will not open a session without write', () => {
+    // Readwise refuses a token without all three, so the token is broader than
+    // the use. The use is held to reading by what Samwell is given: no tool.
+    expect(CONNECTORS.readwise.scopes).toEqual(['openid', 'read', 'write']);
     expect(CONNECTORS.readwise.tools.every((tool) => !tool.writes)).toBe(true);
+    expect(CONNECTORS.readwise.tools.map((tool) => tool.name)).not.toEqual(
+      expect.arrayContaining([expect.stringMatching(/create|update|delete|move|bulk_edit|add_|remove_|set_|export/)]),
+    );
+  });
+
+  it('require what Readwise requires of a search', () => {
+    const search = CONNECTORS.readwise.tools.find((tool) => tool.name === 'readwise_search_highlights')!;
+    expect(search.inputSchema.safeParse({}).success).toBe(false);
+    expect(search.inputSchema.safeParse({ vector_search_term: 'focus', limit: 5 }).success).toBe(true);
+    const documents = CONNECTORS.readwise.tools.find((tool) => tool.name === 'reader_search_documents')!;
+    expect(documents.inputSchema.safeParse({}).success).toBe(false);
+    expect(documents.inputSchema.safeParse({ query: 'habits' }).success).toBe(true);
   });
 
   it('let a note be one page, a title and text, and no more', () => {

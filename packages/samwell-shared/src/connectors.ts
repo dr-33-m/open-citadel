@@ -18,9 +18,10 @@
  * https://readwise.io/mcp
  *
  * Notion and Readwise publish tool names and descriptions but no parameter
- * schemas, so the parameters pinned below are the ones their docs and examples
- * name. Each is optional unless the docs make it plain it is needed. Check them
- * against a real connection's `tools/list` before trusting them.
+ * schemas, so the parameters pinned below were the ones their docs and
+ * examples name. Readwise's have since been checked against the server's own
+ * `tools/list` (2026-12-13): every property pinned exists, and the two it
+ * requires (`vector_search_term`, `query`) are required here.
  *
  * Google Calendar was built here and taken out until the Google client exists:
  * its entry is in git history (read-only, three calendar scopes).
@@ -240,7 +241,11 @@ const readwise: ConnectorSpec = {
   id: 'readwise',
   label: 'Readwise',
   url: 'https://mcp2.readwise.io/mcp',
-  scopes: ['read'],
+  // Readwise's server turns away any token without all three: no `openid` is
+  // "invalid_token", and no `write` is "insufficient_scope", even to read. So
+  // the token can change a library, and what keeps Samwell to reading is that
+  // every tool below is a read: the model is only ever given these.
+  scopes: ['openid', 'read', 'write'],
   summary: 'Search your highlights and your reading list.',
   privacy: "Samwell's thinking stays private. What he asks Readwise for is kept by Readwise.",
   tools: [
@@ -249,7 +254,7 @@ const readwise: ConnectorSpec = {
       description:
         "Searches the user's Readwise highlights by meaning, and by text in a field such as the book title, the author or their own note.",
       inputSchema: z.object({
-        vector_search_term: z.string().min(1).max(500).optional().describe('What the highlight is about, in a few words.'),
+        vector_search_term: z.string().min(1).max(500).describe('What the highlight is about, in a few words.'),
         full_text_queries: z
           .array(
             z.object({
@@ -259,6 +264,7 @@ const readwise: ConnectorSpec = {
           )
           .max(5)
           .optional(),
+        limit: z.number().int().min(1).max(100).optional().describe('20 is usually enough.'),
       }),
       writes: false,
     },
@@ -283,7 +289,7 @@ const readwise: ConnectorSpec = {
       name: 'reader_search_documents',
       description: "Searches the full text of the user's Readwise Reader library: saved articles, books, PDFs and feeds.",
       inputSchema: z.object({
-        query: z.string().min(1).max(500).optional(),
+        query: z.string().min(1).max(500).describe('What to look for.'),
         category_in: z.array(z.string().max(40)).max(10).optional().describe('For example article.'),
         location_in: z.array(z.enum(READER_LOCATIONS)).max(5).optional(),
         author_search: z.string().max(200).optional(),
