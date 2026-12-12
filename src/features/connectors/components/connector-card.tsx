@@ -3,21 +3,23 @@ import { View } from 'react-native';
 import type { ConnectorId } from 'samwell-shared';
 
 import { ActionButton, ActionButtonRow } from '@/components/action-button';
-import { Highlighter, Plug, RefreshCw, Send, X } from '@/components/icons';
+import { Plug, RefreshCw, X } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { PrefixIcon } from '@/components/ui/prefix-icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
+import { BufferLogo } from '@/features/connectors/components/buffer-logo';
 import { NotionLogo } from '@/features/connectors/components/notion-logo';
+import { ReadwiseLogo } from '@/features/connectors/components/readwise-logo';
 import type { ConnectorCardData } from '@/features/connectors/utils/connector-view';
 import { useThemeTokens } from '@/hooks/use-theme-tokens';
 
-/** A brand's own mark where we have it; a plain icon until then. */
+/** Each connector's own mark. */
 const ICONS: Record<ConnectorId, ComponentProps<typeof PrefixIcon>['icon']> = {
-  buffer: Send,
+  buffer: BufferLogo,
   notion: NotionLogo,
-  readwise: Highlighter,
+  readwise: ReadwiseLogo,
 };
 
 type ConnectorCardProps = ConnectorCardData & {
