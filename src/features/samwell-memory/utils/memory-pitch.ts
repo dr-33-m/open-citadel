@@ -37,7 +37,7 @@ export function memoryView({
 
 export const MEMORY_PITCH = {
   title: 'Let him get to know you.',
-  line: 'Talk with Samwell in the cloud and he jots down what matters to you, so each chat picks up where the last one left off.',
+  line: 'Talk with Samwell and he jots down what matters to you, so each chat picks up where the last one left off.',
   points: [
     'Your goals, and what you meant to do',
     'What you read, and what stayed with you',
