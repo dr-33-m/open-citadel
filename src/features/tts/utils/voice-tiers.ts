@@ -10,7 +10,7 @@ import { hoursOn } from '@/features/tts/utils/cloud-voice-cards';
 import { kindRank, tierName } from '@/features/tts/utils/voice-kinds';
 import { listeningTime } from '@/utils/format';
 
-/** One kind of voice, as its chip reads: "STUDIO", "54 MIN A MONTH". */
+/** One kind of voice, as its chip reads: "STUDIO", "54 MIN/MONTH". */
 export interface VoiceTier {
   value: string;
   label: string;
@@ -28,7 +28,7 @@ export function voiceTiers(models: readonly VoiceModelView[], plan: PlanId | nul
     return {
       value: maker,
       label: tierName(maker).toUpperCase(),
-      detail: hours.length ? `${listeningTime(Math.max(...hours)).short} A MONTH` : null,
+      detail: hours.length ? `${listeningTime(Math.max(...hours)).short}/MONTH` : null,
     };
   });
 }

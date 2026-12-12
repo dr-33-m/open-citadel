@@ -30,8 +30,8 @@ export function hoursOn(model: VoiceModelView, plan: PlanId | null): number | nu
 }
 
 /**
- * How long a month lasts across some voices, short enough for a tab: "60 H",
- * "2.4-3.7 H", "54 MIN-1.9 H". Null when none of them has a figure.
+ * How long a month lasts across some voices, short enough for a tab: "60 HR",
+ * "2.4-3.7 HR", "54 MIN-1.9 HR". Null when none of them has a figure.
  */
 export function listeningSpan(models: readonly VoiceModelView[], plan: PlanId | null): string | null {
   const hours = models.map((model) => hoursOn(model, plan)).filter((value): value is number => value != null);
@@ -39,7 +39,7 @@ export function listeningSpan(models: readonly VoiceModelView[], plan: PlanId | 
   const least = listeningTime(Math.min(...hours));
   const most = listeningTime(Math.max(...hours));
   if (least.short === most.short) return least.short;
-  // One unit is said once: "2.4-3.7 H", not "2.4 H-3.7 H".
+  // One unit is said once: "2.4-3.7 HR", not "2.4 HR-3.7 HR".
   const sameUnit = least.short.split(' ')[1] === most.short.split(' ')[1];
   return `${sameUnit ? least.value : least.short}\u2013${most.short}`;
 }
@@ -57,11 +57,10 @@ export interface VoiceVersion {
  */
 export function voiceVersions(models: readonly VoiceModelView[], plan: PlanId | null): VoiceVersion[] {
   if (models.length < 2) return [];
-  return models.map((model) => ({
-    value: model.id,
-    label: qualityName(model, models).toUpperCase(),
-    detail: listeningSpan([model], plan),
-  }));
+  return models.map((model) => {
+    const span = listeningSpan([model], plan);
+    return { value: model.id, label: qualityName(model, models).toUpperCase(), detail: span ? `${span}/MONTH` : null };
+  });
 }
 
 /** What one voice box's pane shows: the version in hand, its voice, and the versions to choose between. */

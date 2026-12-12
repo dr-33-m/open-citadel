@@ -24,8 +24,8 @@ describe('listeningSpan', () => {
 
   it('says minutes under an hour, and both units when a span crosses it', () => {
     expect(listeningSpan([lasting(0.9)], null)).toBe('54 MIN');
-    expect(listeningSpan([lasting(0.9), lasting(1.9)], null)).toBe('54 MIN\u20131.9 H');
-    expect(listeningSpan([lasting(3.7), lasting(2.4)], null)).toBe('2.4\u20133.7 H');
+    expect(listeningSpan([lasting(0.9), lasting(1.9)], null)).toBe('54 MIN\u20131.9 HR');
+    expect(listeningSpan([lasting(3.7), lasting(2.4)], null)).toBe('2.4\u20133.7 HR');
   });
 
   it('says nothing for voices with no figure', () => {
@@ -60,8 +60,8 @@ describe('voiceVersions', () => {
   it('tells a box versions apart by what differs, and offers none for a single version', () => {
     expect(voiceVersions(of('Google'), null).map((choice) => choice.label)).toEqual(['STANDARD', 'HIGH']);
     expect(voiceVersions(of('ElevenLabs'), 'archmaester')).toEqual([
-      { value: 'elevenlabs/eleven-v4-turbo', label: 'STANDARD', detail: '23 H' },
-      { value: 'elevenlabs/eleven-v4', label: 'HIGH', detail: '18 H' },
+      { value: 'elevenlabs/eleven-v4-turbo', label: 'STANDARD', detail: '23 HR/MONTH' },
+      { value: 'elevenlabs/eleven-v4', label: 'HIGH', detail: '18 HR/MONTH' },
     ]);
     expect(voiceVersions(of('Kokoro'), null)).toEqual([]);
   });

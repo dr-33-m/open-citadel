@@ -15,8 +15,8 @@ describe('voiceTiers', () => {
     );
     expect(tiers.map((tier) => tier.label)).toEqual(['EVERYDAY', 'EXPRESSIVE', 'STUDIO']);
     expect(tiers.map((tier) => tier.value)).toEqual(['Kokoro', 'Google', 'ElevenLabs']);
-    expect(tiers[0].detail).toBe('37 H A MONTH');
-    expect(tiers[2].detail).toBe('54 MIN A MONTH');
+    expect(tiers[0].detail).toBe('37 HR/MONTH');
+    expect(tiers[2].detail).toBe('54 MIN/MONTH');
   });
 
   it('keeps the name of a maker it does not know, after the others', () => {

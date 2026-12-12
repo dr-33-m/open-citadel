@@ -40,7 +40,7 @@ export function formatHours(hours: number): string {
 /**
  * A stretch of listening as a figure and its unit: "60 hours", "1.9 hours",
  * "54 minutes". Under an hour is said in minutes, since nobody says "0.9
- * hours". `short` is the same for a place as narrow as a tab: "54 MIN".
+ * hours". `short` is the same for a place as narrow as a tab: "54 MIN", "37 HR".
  */
 export function listeningTime(hours: number): { value: string; unit: string; short: string } {
   if (hours < 1) {
@@ -48,7 +48,7 @@ export function listeningTime(hours: number): { value: string; unit: string; sho
     return { value: String(minutes), unit: minutes === 1 ? 'minute' : 'minutes', short: `${minutes} MIN` };
   }
   const value = formatHours(hours);
-  return { value, unit: value === '1' ? 'hour' : 'hours', short: `${value} H` };
+  return { value, unit: value === '1' ? 'hour' : 'hours', short: `${value} HR` };
 }
 
 /**
