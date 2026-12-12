@@ -90,6 +90,8 @@ export function ApprovalSheet() {
       <Touchable
         className={`items-center py-3 ${confirmSurface}`}
         haptic="commit"
+        accessibilityRole="button"
+        accessibilityLabel={copy?.confirmLabel}
         onPress={() => answer(true)}
       >
         <ThemedText type="labelSm" color={asColor(confirmInk)}>
@@ -102,12 +104,19 @@ export function ApprovalSheet() {
       {copy && !copy.destructive && !copy.once && (
         <Touchable
           className="items-center border border-border py-3"
+          accessibilityRole="button"
           onPress={() => answer(true, { rememberForSession: true })}
         >
           <ThemedText type="labelSm">ALLOW FOR THIS SESSION</ThemedText>
         </Touchable>
       )}
-      <Touchable className="items-center py-3" haptic="warn" onPress={() => answer(false)}>
+      <Touchable
+        className="items-center py-3"
+        haptic="warn"
+        accessibilityRole="button"
+        accessibilityLabel="Cancel"
+        onPress={() => answer(false)}
+      >
         <ThemedText type="labelSm" color={asColor(mutedForeground)}>
           CANCEL
         </ThemedText>

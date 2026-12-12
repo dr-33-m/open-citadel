@@ -8,7 +8,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { replyThought } from '@/utils/reply-thought';
-import { parseActivity, serializeActivity, withBrain, withThought } from '@/utils/turn-activity';
+import { NO_ACTIVITY, parseActivity, serializeActivity, withBrain, withThought, type TurnActivity } from '@/utils/turn-activity';
 
 import { fakeCloud } from '../../../server/src/__tests__/fake-cloud';
 import { stubBuffer } from '../../../server/src/__tests__/stub-connector';
@@ -295,6 +295,44 @@ describe('a write to a connected service', () => {
 
     await expect(done).resolves.toContain('Left it alone.');
     expect(buffer.log.mcpRequests).toBe(0);
+  });
+
+  it('keeps the write among the steps once it is sent, and says when they said no', async () => {
+    connected([find, write(post), { text: 'It is in your queue.' }]);
+    let sent: TurnActivity = NO_ACTIVITY;
+    const done = turn({ onActivity: (activity) => (sent = activity) });
+    await card();
+    answer(true);
+    await done;
+    expect(sent.steps.map((step) => [step.tool, step.status, step.title])).toEqual([
+      ['buffer_create_post', 'done', 'Sent a post to Buffer'],
+    ]);
+
+    connected([find, write(post), { text: 'Left it alone.' }]);
+    let refused: TurnActivity = NO_ACTIVITY;
+    const declined = turn({ onActivity: (activity) => (refused = activity) });
+    await card();
+    answer(false);
+    await declined;
+    expect(refused.steps.map((step) => [step.tool, step.status, step.title, step.detail])).toEqual([
+      ['buffer_create_post', 'declined', 'A post for Buffer', 'You said no'],
+    ]);
+  });
+
+  it('keeps the write among the steps when he looked something up first', async () => {
+    const both = call('__lazy__tool__discovery__', { toolNames: ['buffer_get_account', 'buffer_create_post'] });
+    for (const answerIs of [true, false]) {
+      connected([both, call('buffer_get_account', {}), write(post), { text: 'Done.' }]);
+      let last: TurnActivity = NO_ACTIVITY;
+      const done = turn({ onActivity: (activity) => (last = activity) });
+      await card();
+      answer(answerIs);
+      await done;
+      expect(last.steps.map((step) => [step.tool, step.status])).toEqual([
+        ['buffer_get_account', 'done'],
+        ['buffer_create_post', answerIs ? 'done' : 'declined'],
+      ]);
+    }
   });
 
   it('is asked about every time, even in the same chat', async () => {
