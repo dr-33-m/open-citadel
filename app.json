@@ -117,7 +117,8 @@
       "expo-sharing",
       "./plugins/withBackgroundAudio",
       "./plugins/withNotificationIcon",
-      "./plugins/withResilientOkHttp"
+      "./plugins/withResilientOkHttp",
+      "@kesha-antonov/react-native-background-downloader"
     ],
     "experiments": {
       "typedRoutes": true,
