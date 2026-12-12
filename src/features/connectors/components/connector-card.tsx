@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import type { ConnectorId } from 'samwell-shared';
 
 import { ActionButton, ActionButtonRow } from '@/components/action-button';
-import { Plug, RefreshCw, X } from '@/components/icons';
+import { Link, X } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { PrefixIcon } from '@/components/ui/prefix-icon';
@@ -14,6 +14,8 @@ import { NotionLogo } from '@/features/connectors/components/notion-logo';
 import { ReadwiseLogo } from '@/features/connectors/components/readwise-logo';
 import type { ConnectorCardData } from '@/features/connectors/utils/connector-view';
 import { useThemeTokens } from '@/hooks/use-theme-tokens';
+import { asColor } from '@/utils/colors';
+import { useCSSVariable } from 'uniwind';
 
 /** Each connector's own mark. */
 const ICONS: Record<ConnectorId, ComponentProps<typeof PrefixIcon>['icon']> = {
@@ -38,8 +40,9 @@ export function ConnectorCard({ id, label, state, line, busy, onConnect, onToggl
   const tokens = useThemeTokens();
   const gold = tokens['--color-primary'];
   const muted = tokens['--color-muted-foreground'];
+  // Green is the app's one colour for a good status, as on a private reply's shield.
+  const green = asColor(useCSSVariable('--color-success'));
   const switchable = state === 'on' || state === 'off';
-  const connected = switchable || state === 'reconnect';
 
   return (
     <Card className="gap-4 p-4">
@@ -61,13 +64,24 @@ export function ConnectorCard({ id, label, state, line, busy, onConnect, onToggl
       </View>
       <ActionButtonRow>
         {state === 'available' ? (
-          <ActionButton icon={Plug} tint={gold} label="CONNECT" disabled={busy} onPress={() => onConnect(id)} />
+          <ActionButton icon={Link} tint={gold} label="CONNECT" disabled={busy} onPress={() => onConnect(id)} />
         ) : null}
         {state === 'connecting' ? <ActionButton leading={<Spinner size="sm" />} label="CONNECTING" disabled /> : null}
         {state === 'reconnect' ? (
-          <ActionButton icon={RefreshCw} tint={gold} label="CONNECT AGAIN" disabled={busy} onPress={() => onConnect(id)} />
+          <>
+            <ActionButton icon={Link} tint={gold} label="CONNECT AGAIN" disabled={busy} onPress={() => onConnect(id)} />
+            <ActionButton icon={X} tint={muted} label="DISCONNECT" onPress={() => onDisconnect(id)} />
+          </>
         ) : null}
-        {connected ? <ActionButton icon={X} tint={muted} label="DISCONNECT" onPress={() => onDisconnect(id)} /> : null}
+        {switchable ? (
+          // Linked: the link is green. A tap asks whether to disconnect.
+          <ActionButton
+            leading={<Link size={14} color={green} />}
+            label="LINKED"
+            accessibilityLabel={`Linked to ${label}. Double tap to disconnect.`}
+            onPress={() => onDisconnect(id)}
+          />
+        ) : null}
       </ActionButtonRow>
     </Card>
   );

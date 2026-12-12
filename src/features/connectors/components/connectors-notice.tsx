@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { CircleAlert, Plug, User, type LucideIcon } from '@/components/icons';
+import { CircleAlert, Link, User, type LucideIcon } from '@/components/icons';
 import { StageGlyph } from '@/components/stage/stage-glyph';
 import { StageHeading } from '@/components/stage/stage-heading';
 import { GoldButton } from '@/components/ui/gold-button';
@@ -16,7 +16,7 @@ const NOTICES: Record<Notice, { icon: LucideIcon; title: string; line: string; a
   signedOut: {
     icon: User,
     title: 'Sign in to connect',
-    line: 'Connectors belong to your account, on every plan.',
+    line: 'Apps belong to your account, on every plan.',
     action: 'SIGN IN',
   },
   failed: {
@@ -25,8 +25,8 @@ const NOTICES: Record<Notice, { icon: LucideIcon; title: string; line: string; a
     line: 'Check your connection and try again.',
     action: 'TRY AGAIN',
   },
-  empty: { icon: Plug, title: 'No connectors yet', line: 'There are none to connect just now.' },
-  unavailable: { icon: Plug, title: 'Not in this build', line: 'This copy of Open Citadel has no Samwell Cloud.' },
+  empty: { icon: Link, title: 'No apps yet', line: 'There are none to link just now.' },
+  unavailable: { icon: Link, title: 'Not in this build', line: 'This copy of Open Citadel has no Samwell Cloud.' },
 };
 
 type ConnectorsNoticeProps = {

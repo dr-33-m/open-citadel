@@ -29,7 +29,7 @@ function runTool(session: ConnectorSession, connector: ConnectorSpec, tool: Conn
       if (session.needsReconnect(id)) {
         return connectorProblem(
           label,
-          `${label} is no longer letting you in. Tell the user to open Settings, then Connectors, and connect ${label} again.`,
+          `${label} is no longer letting you in. Tell the user to open Settings, then Apps, and connect ${label} again.`,
         );
       }
       // The error's name only: its message can quote what the provider sent.

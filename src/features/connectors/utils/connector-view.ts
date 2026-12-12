@@ -2,7 +2,7 @@
  * What the Connectors page shows and says. Pure, so each state and sentence is
  * tested without a screen.
  */
-import { CONNECTORS, type ConnectorId, type ConnectorStatus } from 'samwell-shared';
+import { CONNECTORS, CONNECTOR_IDS, type ConnectorId, type ConnectorStatus } from 'samwell-shared';
 
 import type { ConnectorFailure } from '@/services/connectors';
 
@@ -28,6 +28,12 @@ export function connectorsView({
   // A refresh that fails keeps what is already on screen.
   if (count !== null) return count > 0 ? 'list' : 'empty';
   return failed ? 'failed' : 'loading';
+}
+
+/** The line under Apps in Settings: which ones there are, "Buffer, Notion and Readwise". */
+export function appsSummary(): string {
+  const labels = CONNECTOR_IDS.map((id) => CONNECTORS[id].label);
+  return labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}` : labels.join('');
 }
 
 export type ConnectorCardState = 'available' | 'connecting' | 'on' | 'off' | 'reconnect';

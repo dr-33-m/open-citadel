@@ -2,6 +2,7 @@ import React from 'react';
 import { CREDIT_PLANS, parseCloudVoiceKey } from 'samwell-shared';
 
 import { ACCOUNT_ENABLED } from '@/constants/logto';
+import { appsSummary } from '@/features/connectors/utils/connector-view';
 import type { SettingsPane } from '@/features/settings/utils/panes';
 import { podcastSummary, profileSummary, samwellSummary, voiceSummary } from '@/features/settings/utils/summaries';
 import { useCloudIdentity } from '@/hooks/use-cloud-identity';
@@ -55,7 +56,7 @@ export function useSettingsSummaries(): Record<SettingsPane, string> {
       voice: voiceSummary({ mode, name: voice }),
       podcasts: podcastSummary({ skipBackSec, skipForwardSec }),
       memory: 'Your story, as Samwell tells it',
-      connectors: 'Apps Samwell can use for you',
+      connectors: appsSummary(),
     };
   }, [samwellMode, ttsVoice, brain, plan, signedIn, email, isGuest, skipBackSec, skipForwardSec]);
 }

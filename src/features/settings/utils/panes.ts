@@ -15,7 +15,7 @@ export const PANE_TITLES: Record<SettingsPane, string> = {
   voice: 'Reading voice',
   podcasts: 'Podcasts',
   memory: 'Biography',
-  connectors: 'Connectors',
+  connectors: 'Apps',
 };
 
 export function isSettingsPane(value: unknown): value is SettingsPane {

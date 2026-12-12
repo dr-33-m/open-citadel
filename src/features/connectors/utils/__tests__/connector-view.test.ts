@@ -1,7 +1,10 @@
 import { CONNECTORS, CONNECTOR_IDS } from 'samwell-shared';
 import { describe, expect, it } from 'vitest';
 
+import { PANE_TITLES } from '@/features/settings/utils/panes';
+
 import {
+  appsSummary,
   cardState,
   connectFailedMessage,
   connectorCard,
@@ -51,6 +54,20 @@ describe('how a card stands', () => {
   it('says what it does until it is connected, then how it stands', () => {
     expect(connectorCard(status({ connected: false }), null).line).toBe(CONNECTORS.buffer.summary);
     expect(connectorCard(status({ needsReconnect: true }), null).line).toContain('stopped letting Samwell in');
+  });
+});
+
+describe('Apps in Settings', () => {
+  it('is called Apps, and names the ones there are', () => {
+    expect(PANE_TITLES.connectors).toBe('Apps');
+    expect(appsSummary()).toBe('Buffer, Notion and Readwise');
+  });
+
+  it('says apps and linking, not connectors, wherever a reader reads', () => {
+    for (const id of CONNECTOR_IDS) {
+      const words = JSON.stringify([consentCopy(id), disconnectCopy(id), connectorCard({ ...status(), id }, null)]);
+      expect(words).not.toMatch(/connectors/i);
+    }
   });
 });
 
