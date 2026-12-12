@@ -16,6 +16,7 @@ import { availableConnectors } from './config.js';
 import { connectorStore as store } from './default-store.js';
 import { disconnect } from './disconnect.js';
 import { beginSignIn, finishSignIn, handleCallback, isReturnScheme } from './sign-in.js';
+import { returnPage } from './return-page.js';
 
 export const connectorRoutes = new Hono();
 
@@ -67,7 +68,8 @@ connectorRoutes.get('/callback', async (c) => {
   c.header('Cache-Control', 'no-store');
   c.header('Referrer-Policy', 'no-referrer');
   const next = await handleCallback(store, { state, code, iss, error });
-  return next ? c.redirect(next, 302) : c.html(EXPIRED_PAGE, 400);
+  // A page and not a redirect: see `return-page.ts`.
+  return next ? c.html(returnPage(next), 200) : c.html(EXPIRED_PAGE, 400);
 });
 
 connectorRoutes.post('/finish', async (c) => {

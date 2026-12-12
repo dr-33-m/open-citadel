@@ -29,6 +29,7 @@ const { db, deleteAccountData, initDb } = await import('../db.js');
 const { connectorRoutes, redactSignInQuery } = await import('../connectors/routes.js');
 const { authorizationRequest } = await import('../connectors/oauth.js');
 const { PROVIDERS } = await import('../connectors/config.js');
+const { appUrlIn, returnPage } = await import('../connectors/return-page.js');
 const { connectorStore } = await import('../connectors/default-store.js');
 
 let buffer: ReturnType<typeof stubBuffer>;
@@ -77,9 +78,16 @@ function comeBack(callbackUrl: string) {
 
 /** Start, approve, come back: where the app is sent, with its ticket. */
 async function approveInBrowser(identity?: string): Promise<URL> {
-  const response = await comeBack(buffer.approve(await start(identity)));
-  expect(response.status).toBe(302);
-  return new URL(response.headers.get('location')!);
+  return appUrl(await comeBack(buffer.approve(await start(identity))));
+}
+
+/** The page we answer the browser with: it must hold the app's address. */
+async function appUrl(response: Response): Promise<URL> {
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('text/html');
+  const address = appUrlIn(await response.text());
+  expect(address).not.toBeNull();
+  return new URL(address!);
 }
 
 async function connect(identity?: string) {
@@ -181,14 +189,39 @@ describe('signing in', () => {
 
     expect(response.status).toBe(400);
     expect(response.headers.get('location')).toBeNull();
+    expect(await response.text()).toContain('This sign-in has expired');
     expect(buffer.log.tokenRequests).toHaveLength(0);
     expect((await list())[0]!.connected).toBe(false);
   });
 
-  it('takes a state once', async () => {
+  it('spends the code once, and a repeat of the same return address gets the same link', async () => {
     const callback = buffer.approve(await start());
-    expect((await comeBack(callback)).status).toBe(302);
-    expect((await comeBack(callback)).status).toBe(400);
+    const first = await appUrl(await comeBack(callback));
+    const again = await appUrl(await comeBack(callback));
+
+    // The same sign-in, not a new one: one exchange, and the same ticket.
+    expect(again.toString()).toBe(first.toString());
+    expect(buffer.log.tokenRequests).toHaveLength(1);
+    // The ticket itself is still good once.
+    const ticket = first.searchParams.get('ticket');
+    expect((await send('POST', '/finish', { ticket })).status).toBe(200);
+    expect((await send('POST', '/finish', { ticket })).status).toBe(400);
+  });
+
+  it('treats two requests at once as one sign-in', async () => {
+    const callback = buffer.approve(await start());
+    const [a, b] = await Promise.all([comeBack(callback), comeBack(callback)]);
+    expect((await appUrl(a)).toString()).toBe((await appUrl(b)).toString());
+    expect(buffer.log.tokenRequests).toHaveLength(1);
+  });
+
+  it('answers with a page that opens the app, and a button for when it will not', async () => {
+    const response = await comeBack(buffer.approve(await start()));
+    const page = await response.text();
+    expect(response.headers.get('location')).toBeNull();
+    expect(page).toContain('id="open"');
+    expect(page).toContain('location.href=');
+    expect(appUrlIn(page)).toMatch(/^opencitadel-dev:\/\/callback\/connectors\?connector=buffer&ticket=/);
   });
 
   it.each(['https', 'evil', 'opencitadel-dev://x', 'OPENCITADEL'])(
@@ -204,7 +237,7 @@ describe('signing in', () => {
   it('tells the app when they said no', async () => {
     const state = new URL(await start()).searchParams.get('state')!;
     const response = await connectorRoutes.request(`/callback?error=access_denied&state=${state}`);
-    expect(response.headers.get('location')).toBe(
+    expect((await appUrl(response)).toString()).toBe(
       'opencitadel-dev://callback/connectors?connector=buffer&error=denied',
     );
   });
@@ -213,7 +246,7 @@ describe('signing in', () => {
     const callback = new URL(buffer.approve(await start()));
     callback.searchParams.set('code', 'forged');
     const response = await comeBack(callback.toString());
-    expect(response.headers.get('location')).toContain('error=failed');
+    expect((await appUrl(response)).search).toContain('error=failed');
   });
 
   it('gives back a sign-in that another account tries to collect', async () => {
