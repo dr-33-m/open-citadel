@@ -22,7 +22,7 @@ export function ConnectorsPane({ onRequestAccount }: { onRequestAccount: () => v
     <>
       <ConnectorList {...list} />
       <ConnectorConsentSheet {...consent} />
-      <ConfirmRemoveSheet {...removal} />
+      <ConfirmRemoveSheet {...removal} compact />
     </>
   );
 }
