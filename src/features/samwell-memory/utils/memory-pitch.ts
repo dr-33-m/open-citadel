@@ -36,14 +36,14 @@ export function memoryView({
 }
 
 export const MEMORY_PITCH = {
-  title: 'He remembers you.',
-  line: 'Talk with Samwell and he keeps what is worth knowing, so each chat starts where the last one ended.',
+  title: 'Let him get to know you.',
+  line: 'Talk with Samwell in the cloud and he jots down what matters to you, so each chat picks up where the last one left off.',
   points: [
     'Your goals, and what you meant to do',
     'What you read, and what stayed with you',
-    'Kept on this phone. Read it, correct it, or have him forget it',
+    'The notes stay on this phone. Read them, correct them, or have him forget them',
   ],
   action: 'GET SAMWELL CLOUD',
   /** Said under the plans' headline when this page raises them. */
-  wall: 'His memory of you needs Samwell Cloud.',
+  wall: 'Getting to know you needs Samwell Cloud.',
 } as const;
