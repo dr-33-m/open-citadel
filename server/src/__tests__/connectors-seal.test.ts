@@ -72,13 +72,17 @@ describe('what a deployment offers', () => {
     expect(availableConnectors({ CONNECTOR_PUBLIC_URL: 'https://cloud.test' })).toEqual([]);
   });
 
-  it('offers every connector once it has both, since each registers itself', () => {
-    expect(availableConnectors(base)).toEqual(['buffer', 'notion', 'readwise']);
+  it('offers Notion and Readwise once it has both, since each registers itself', () => {
+    expect(availableConnectors(base)).toEqual(['notion', 'readwise']);
   });
 
-  it('no longer knows Google Calendar, which needed a client made by hand', () => {
+  it('offers Buffer only with a client made by hand in Buffer', () => {
+    expect(availableConnectors({ ...base, BUFFER_CLIENT_ID: '  ' })).toEqual(['notion', 'readwise']);
+    expect(availableConnectors({ ...base, BUFFER_CLIENT_ID: 'abc' })).toEqual(['buffer', 'notion', 'readwise']);
+  });
+
+  it('no longer knows Google Calendar', () => {
     expect(availableConnectors({ ...base, GOOGLE_CALENDAR_CLIENT_ID: 'id', GOOGLE_CALENDAR_CLIENT_SECRET: 's' })).toEqual([
-      'buffer',
       'notion',
       'readwise',
     ]);

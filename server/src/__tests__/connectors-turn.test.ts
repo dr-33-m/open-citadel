@@ -16,6 +16,7 @@ const dir = mkdtempSync(join(tmpdir(), 'samwell-connector-turn-'));
 process.env.DATABASE_URL = `file:${join(dir, 'test.db')}`;
 process.env.CONNECTOR_TOKEN_KEY = randomBytes(32).toString('base64');
 process.env.CONNECTOR_PUBLIC_URL = 'https://cloud.test';
+process.env.BUFFER_CLIENT_ID = 'client-1';
 
 const { db, initDb } = await import('../db.js');
 const { assembleTools } = await import('../chat/tools.js');

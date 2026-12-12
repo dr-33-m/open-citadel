@@ -15,6 +15,8 @@ const dir = mkdtempSync(join(tmpdir(), 'samwell-connectors-'));
 process.env.DATABASE_URL = `file:${join(dir, 'test.db')}`;
 process.env.CONNECTOR_TOKEN_KEY = randomBytes(32).toString('base64');
 process.env.CONNECTOR_PUBLIC_URL = 'https://cloud.test';
+// Buffer is offered only with a client made by hand in Buffer.
+process.env.BUFFER_CLIENT_ID = 'client-1';
 
 vi.mock('../identity.js', () => ({
   readIdentity: async (c: { req: { header: (name: string) => string | undefined } }) => {
@@ -25,6 +27,9 @@ vi.mock('../identity.js', () => ({
 
 const { db, deleteAccountData, initDb } = await import('../db.js');
 const { connectorRoutes, redactSignInQuery } = await import('../connectors/routes.js');
+const { authorizationRequest } = await import('../connectors/oauth.js');
+const { PROVIDERS } = await import('../connectors/config.js');
+const { connectorStore } = await import('../connectors/default-store.js');
 
 let buffer: ReturnType<typeof stubBuffer>;
 
@@ -122,9 +127,24 @@ describe('signing in', () => {
     expect(asked.searchParams.get('scope')).toContain('posts:write');
   });
 
-  it('registers itself once, not once a reader', async () => {
-    await start('account:one');
-    await start('account:two');
+  it('signs in as the client made by hand, and registers nothing', async () => {
+    const asked = new URL(await start());
+    expect(asked.searchParams.get('client_id')).toBe('client-1');
+    expect(buffer.log.registrations).toBe(0);
+  });
+
+  it('registers itself once, not once a reader, for a provider with no client made by hand', async () => {
+    // Notion and Readwise are such providers; the pretend one is Buffer with
+    // its client made by hand set aside for this test.
+    const made = PROVIDERS.buffer.staticClient;
+    PROVIDERS.buffer.staticClient = undefined;
+    try {
+      const back = 'https://cloud.test/connectors/callback';
+      await authorizationRequest(connectorStore, 'buffer', back, 'state-one');
+      await authorizationRequest(connectorStore, 'buffer', back, 'state-two');
+    } finally {
+      PROVIDERS.buffer.staticClient = made;
+    }
     expect(buffer.log.registrations).toBe(1);
     expect(buffer.log.registeredNames).toEqual(['Open Citadel']);
   });
