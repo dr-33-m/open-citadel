@@ -22,6 +22,8 @@ export function stubBuffer() {
     /** Requests of any kind to the MCP server. */
     mcpRequests: 0,
     registrations: 0,
+    /** The name each registration gave. */
+    registeredNames: [] as string[],
     tokenRequests: [] as Record<string, string>[],
     revoked: [] as string[],
   };
@@ -115,6 +117,7 @@ export function stubBuffer() {
     if (url.origin === AUTH && url.pathname === '/reg') {
       log.registrations += 1;
       const metadata = (await request.json()) as Record<string, unknown>;
+      log.registeredNames.push(String(metadata.client_name));
       return Response.json({ ...metadata, client_id: 'client-1' }, { status: 201 });
     }
     if (url.origin === AUTH && url.pathname === '/token') return token(await form());

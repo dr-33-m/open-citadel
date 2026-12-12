@@ -56,6 +56,20 @@ export const PROVIDERS: Record<ConnectorId, Provider> = {
   },
 };
 
+/** What a provider's consent screen calls us. */
+const DEFAULT_CLIENT_NAME = 'Open Citadel';
+
+/**
+ * The name we register under, so a preview deployment can be told from the
+ * real one on a provider's consent screen: `CONNECTOR_CLIENT_NAME`, or ours.
+ * Read when a client is registered, which is once per provider and address.
+ */
+export function clientName(env: Env = process.env): string {
+  // Printable, one line, and short: it is shown to readers by somebody else.
+  const given = (env.CONNECTOR_CLIENT_NAME ?? '').replace(/[^\p{L}\p{N} ().,'-]/gu, '').trim().slice(0, 60);
+  return given || DEFAULT_CLIENT_NAME;
+}
+
 /** Where a provider sends the browser back to, or null without a public address. */
 export function redirectUri(env: Env = process.env): string | null {
   const base = env.CONNECTOR_PUBLIC_URL?.trim().replace(/\/+$/, '');

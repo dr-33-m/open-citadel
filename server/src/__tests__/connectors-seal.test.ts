@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { availableConnectors } from '../connectors/config.js';
+import { availableConnectors, clientName } from '../connectors/config.js';
 import { open, readTokenKeys, seal } from '../connectors/seal.js';
 
 const key = () => randomBytes(32).toString('base64');
@@ -50,6 +50,16 @@ describe('sealing a token', () => {
     expect(readTokenKeys({})).toBeNull();
     expect(readTokenKeys({ CONNECTOR_TOKEN_KEY: Buffer.from('short').toString('base64') })).toBeNull();
     expect(readTokenKeys({ CONNECTOR_TOKEN_KEY: `2:${NEW},broken` })).toBeNull();
+  });
+});
+
+describe('the name we register under', () => {
+  it('is Open Citadel, or what the deployment says, kept short and plain', () => {
+    expect(clientName({})).toBe('Open Citadel');
+    expect(clientName({ CONNECTOR_CLIENT_NAME: '   ' })).toBe('Open Citadel');
+    expect(clientName({ CONNECTOR_CLIENT_NAME: 'Open Citadel (preview)' })).toBe('Open Citadel (preview)');
+    expect(clientName({ CONNECTOR_CLIENT_NAME: 'Open <b>Citadel</b>\n(preview)' })).toBe('Open bCitadelb(preview)');
+    expect(clientName({ CONNECTOR_CLIENT_NAME: 'x'.repeat(200) })).toHaveLength(60);
   });
 });
 

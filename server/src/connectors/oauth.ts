@@ -16,7 +16,7 @@ import {
 } from '@modelcontextprotocol/client';
 import { CONNECTORS, type ConnectorId } from 'samwell-shared';
 
-import { PROVIDERS, type OAuthClient } from './config.js';
+import { PROVIDERS, clientName, type OAuthClient } from './config.js';
 import type { ConnectorStore, StoredTokens } from './store.js';
 
 const TIMEOUT_MS = 15_000;
@@ -58,7 +58,7 @@ async function clientFor(
   const registered = await registerClient(authorizationServer, {
     metadata,
     clientMetadata: {
-      client_name: 'Open Citadel',
+      client_name: clientName(),
       redirect_uris: [redirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],

@@ -126,6 +126,7 @@ describe('signing in', () => {
     await start('account:one');
     await start('account:two');
     expect(buffer.log.registrations).toBe(1);
+    expect(buffer.log.registeredNames).toEqual(['Open Citadel']);
   });
 
   it('sends the app back to its own scheme with a ticket, and connects on the ticket', async () => {
