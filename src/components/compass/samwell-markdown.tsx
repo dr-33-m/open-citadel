@@ -2,6 +2,7 @@ import React from 'react';
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
 
 import { useMarkdownStyle } from '@/hooks/use-markdown-style';
+import { normalizeMath } from '@/utils/math-markup';
 
 type SamwellMarkdownProps = {
   content: string;
@@ -28,8 +29,7 @@ export function SamwellMarkdown({
   color,
 }: SamwellMarkdownProps) {
   const markdownStyle = useMarkdownStyle({ voice: 'serif', fontSize, lineHeight, color });
+  const markdown = React.useMemo(() => normalizeMath(content), [content]);
 
-  return (
-    <EnrichedMarkdownText markdown={content} markdownStyle={markdownStyle} flavor="commonmark" />
-  );
+  return <EnrichedMarkdownText markdown={markdown} markdownStyle={markdownStyle} flavor="commonmark" />;
 }

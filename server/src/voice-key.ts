@@ -10,6 +10,6 @@
  * `OPENROUTER_VOICE_API_KEY` is optional: without it voices use
  * `OPENROUTER_API_KEY` as before, and nothing about them changes.
  */
-export function voiceApiKey(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function voiceApiKey(env: Record<string, string | undefined> = process.env): string | undefined {
   return env.OPENROUTER_VOICE_API_KEY?.trim() || env.OPENROUTER_API_KEY || undefined;
 }
