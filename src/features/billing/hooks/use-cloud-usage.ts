@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { PurchasesPackage } from 'react-native-purchases';
 import type { PlanId } from 'samwell-shared';
@@ -7,8 +6,8 @@ import { showToast } from '@/components/toast/toast-provider';
 import { tierName } from '@/features/billing/utils/plan-reader';
 import { storePrices } from '@/features/billing/utils/price';
 import { usageSummary } from '@/features/billing/utils/usage-summary';
+import { useCloudVoiceInUse } from '@/features/tts/hooks/use-cloud-voice-in-use';
 import { hoursOn } from '@/features/tts/utils/cloud-voice-cards';
-import { createCloudVoicesQueryOptions } from '@/query-manager/cloud-voices';
 import { useSettingsStore } from '@/stores/settings';
 import { useSubscriptionStore } from '@/stores/subscription';
 
@@ -20,7 +19,7 @@ export function useCloudUsage(plan: PlanId | null, packages: Partial<Record<Plan
   const error = useSubscriptionStore((s) => s.error);
   const depth = useSettingsStore((s) => s.depth);
   const setDepth = useSettingsStore((s) => s.setDepth);
-  const voices = useQuery(createCloudVoicesQueryOptions()).data ?? null;
+  const { selection } = useCloudVoiceInUse();
 
   useEffect(() => {
     if (error) showToast({ message: error, key: 'billing' });
@@ -28,8 +27,8 @@ export function useCloudUsage(plan: PlanId | null, packages: Partial<Record<Plan
 
   if (!plan) return null;
   const price = storePrices(packages)[plan];
-  // The most listening the month can be: the voice that goes furthest.
-  const hours = (voices?.models ?? []).map((model) => hoursOn(model, plan)).filter((value): value is number => value != null);
+  // What the month buys on the voice they listen in, not the one that goes furthest.
+  const listeningHours = selection ? hoursOn(selection.model, plan) : null;
 
   return {
     plan: {
@@ -37,6 +36,6 @@ export function useCloudUsage(plan: PlanId | null, packages: Partial<Record<Plan
       detail: balance.source === 'insider' ? 'Given to you, nothing is charged' : price ? `${price} a month` : null,
     },
     depth: { value: depth, onChange: setDepth },
-    usage: usageSummary({ balance, spend, lifecycle, depth, listeningHours: hours.length ? Math.max(...hours) : null }),
+    usage: usageSummary({ balance, spend, lifecycle, depth, listeningHours }),
   };
 }

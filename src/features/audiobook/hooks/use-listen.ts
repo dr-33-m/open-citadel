@@ -9,12 +9,12 @@ import { bookVoice } from '@/features/audiobook/utils/book-voice';
 import { listenInfo, listenPlansLine } from '@/features/audiobook/utils/listen-info';
 import { listenEstimate, listenStats } from '@/features/audiobook/utils/listen-estimate';
 import { whyNotListening } from '@/features/audiobook/utils/listen-way';
+import { useCloudVoiceInUse } from '@/features/tts/hooks/use-cloud-voice-in-use';
 import { landOnCloud } from '@/features/tts/hooks/use-voice-source';
 import { cloudVoiceLabel } from '@/features/tts/utils/cloud-voice-names';
 import { whenSheetsClosed } from '@/lib/sheets-closing';
 import { PLAYER_OPEN } from '@/navigation/transitions';
 import { createListenFiguresQueryOptions } from '@/query-manager/audiobook';
-import { createCloudVoicesQueryOptions } from '@/query-manager/cloud-voices';
 import { currentBookVoice, showBook, startBook, type StartResult } from '@/services/audiobook';
 import { readHeardVoice, readPace } from '@/services/audiobook/settings';
 import type { BookInfo } from '@/services/audiobook/session';
@@ -44,10 +44,8 @@ export function useListen() {
   const [choosingVoice, setChoosingVoice] = React.useState(false);
   const [infoOpen, setInfoOpen] = React.useState(false);
 
-  const plan = useSubscriptionStore((s) => (s.status === 'active' ? s.plan : null));
-  const stored = useSettingsStore((s) => s.ttsCloudVoice);
+  const { figures, plan, stored } = useCloudVoiceInUse();
   const rate = useSettingsStore((s) => s.ttsRate);
-  const figures = useQuery(createCloudVoicesQueryOptions()).data;
   const voice = bookVoice(stored, figures, plan);
   const figuresQuery = useQuery(createListenFiguresQueryOptions(book?.id ?? '', { enabled: open && book !== null }));
   const left = figuresQuery.data;

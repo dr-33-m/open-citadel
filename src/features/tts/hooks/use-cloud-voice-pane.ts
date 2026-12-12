@@ -1,18 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
 import { cloudVoiceKey } from 'samwell-shared';
 
+import { useCloudVoiceInUse } from '@/features/tts/hooks/use-cloud-voice-in-use';
 import { boxContents, versionInfo } from '@/features/tts/utils/cloud-voice-cards';
-import {
-  landingForMaker,
-  landingForModel,
-  resolveCloudSelection,
-  selectionKey,
-} from '@/features/tts/utils/cloud-voices';
+import { landingForMaker, landingForModel, selectionKey } from '@/features/tts/utils/cloud-voices';
 import { voiceTiers } from '@/features/tts/utils/voice-tiers';
-import { createCloudVoicesQueryOptions } from '@/query-manager/cloud-voices';
-import { isCloudVoice } from '@/services/device-tts/catalogue';
 import { useSettingsStore } from '@/stores/settings';
-import { useSubscriptionStore } from '@/stores/subscription';
 
 /**
  * The cloud pane's state and its choices: kind of voice, version, voice.
@@ -34,10 +26,7 @@ export function useCloudVoicePane({
   /** Chosen for a book being heard: the cloud choice, never pulling a reader's read-aloud off the phone (`setTtsCloudVoice`). */
   cloudOnly?: boolean;
 } = {}) {
-  const figures = useQuery(createCloudVoicesQueryOptions()).data ?? null;
-  const plan = useSubscriptionStore((s) => (s.status === 'active' ? s.plan : null));
-  const ttsVoice = useSettingsStore((s) => s.ttsVoice);
-  const ttsCloudVoice = useSettingsStore((s) => s.ttsCloudVoice);
+  const { figures, plan, selection } = useCloudVoiceInUse();
   const picks = useSettingsStore((s) => s.ttsCloudPicks);
   const setTtsVoice = useSettingsStore((s) => s.setTtsVoice);
   const setTtsCloudVoice = useSettingsStore((s) => s.setTtsCloudVoice);
@@ -45,8 +34,6 @@ export function useCloudVoicePane({
   // Without a plan there is nothing to choose.
   const models = plan ? (figures?.models ?? []) : [];
   const defaultModelId = plan ? (figures?.byPlan[plan]?.defaultModelId ?? null) : null;
-  const stored = isCloudVoice(ttsVoice) ? ttsVoice : ttsCloudVoice;
-  const selection = resolveCloudSelection(stored, models, defaultModelId);
   const choose = (key: string) => void (cloudOnly ? setTtsCloudVoice(key) : setTtsVoice(key));
 
   // Plain functions: the React Compiler memoises them, and hand-written

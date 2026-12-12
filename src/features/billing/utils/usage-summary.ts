@@ -70,7 +70,7 @@ export function usageSummary({
   lifecycle: SubscriptionLifecycle | null;
   /** How hard he thinks: Deep makes a message cost more, so the same neurons make fewer. */
   depth?: Depth;
-  /** Hours the plan's whole month buys on the longest-lasting voice. */
+  /** Hours the plan's whole month buys on the voice the reader listens in. */
   listeningHours: number | null;
 }): UsageSummary {
   const available = Math.max(0, balance.available);
