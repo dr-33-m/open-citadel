@@ -16,9 +16,10 @@ import { listedVoices, SPEECH_FORMATS, type SpeechFormat } from 'samwell-shared'
 import { z } from 'zod';
 
 import { parseByteRange } from './byte-range.js';
-import { requireAdminKey, requireOpenRouterKey } from './http-helpers.js';
+import { requireAdminKey } from './http-helpers.js';
 import { rateLimit } from './rate-limit.js';
 import { voiceCatalog } from './voice-catalog.js';
+import { voiceApiKey } from './voice-key.js';
 import { fetchOpenRouterVoiceModel, toVoiceModel, type VoiceModelInput } from './voice-metadata.js';
 import { generateSamples, readSample, type SampleRun } from './voice-samples.js';
 
@@ -86,7 +87,10 @@ let sampleRun: { running: boolean; startedAt: string; result: SampleRun | null; 
 
 voiceAdminRoutes.post('/samples', async (c) => {
   requireAdminKey(c);
-  requireOpenRouterKey();
+  const apiKey = voiceApiKey();
+  if (!apiKey) {
+    throw new HTTPException(500, { message: 'No OpenRouter key is configured for voices on the server.' });
+  }
   if (sampleRun?.running) return c.json(sampleRun, 202);
 
   const run: NonNullable<typeof sampleRun> = {
@@ -98,7 +102,7 @@ voiceAdminRoutes.post('/samples', async (c) => {
   sampleRun = run;
   void generateSamples({
     models: await voiceCatalog.list(),
-    apiKey: process.env.OPENROUTER_API_KEY as string,
+    apiKey,
     force: c.req.query('force') === '1',
     voicesFor: listedVoices,
   })

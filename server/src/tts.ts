@@ -74,7 +74,7 @@ export function createTtsRoutes(deps: TtsDeps): Hono {
   routes.post('/speak', async (c) => {
     const apiKey = deps.apiKey();
     if (!apiKey) {
-      throw new HTTPException(500, { message: 'OPENROUTER_API_KEY is not configured on the server.' });
+      throw new HTTPException(500, { message: 'No OpenRouter key is configured for voices on the server.' });
     }
     const { id: accountId } = await deps.identify(c);
 
