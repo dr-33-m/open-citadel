@@ -61,11 +61,6 @@ export function connectorCard(status: ConnectorStatus, connecting: ConnectorId |
 }
 
 const POINTS: Record<ConnectorId, string[]> = {
-  buffer: [
-    'He can read your channels, posts and ideas, and how they did.',
-    'He can write posts and ideas. You see each one and say yes first.',
-    'You can switch it off or disconnect it here at any time.',
-  ],
   notion: [
     'He can search and read the pages you can open.',
     'He can save a note as a new page. You see it and say yes first.',

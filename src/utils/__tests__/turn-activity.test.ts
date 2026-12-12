@@ -144,11 +144,11 @@ describe('connector steps', () => {
   it('does not show the lookup of what a tool takes', () => {
     const activity = turnActivity(
       conversation([
-        call('a', '__lazy__tool__discovery__', { toolNames: ['buffer_list_posts'] }, { output: { tools: [] } }),
-        call('b', 'buffer_list_posts', { organizationId: 'o' }, { output: { source: 'Buffer', data: 'x' } }),
+        call('a', '__lazy__tool__discovery__', { toolNames: ['notion_notion-search'] }, { output: { tools: [] } }),
+        call('b', 'notion_notion-search', { query: 'plans' }, { output: { source: 'Notion', data: 'x' } }),
       ]),
     );
-    expect(activity.steps.map((step) => step.title)).toEqual(['Looked through your Buffer posts']);
+    expect(activity.steps.map((step) => step.title)).toEqual(['Searched your Notion']);
   });
 
   it('names the service for every tool there is, running and done, without an em dash', () => {
@@ -156,18 +156,19 @@ describe('connector steps', () => {
       for (const tool of CONNECTORS[id].tools) {
         const name = connectorToolName(id, tool.name);
         for (const title of [titleOf(name), titleOf(name, { output: {} })]) {
-          expect(title, name).toMatch(/Buffer|Notion|Readwise|Reader/);
+          expect(title, name).toMatch(/Notion|Readwise|Reader/);
           expect(title, name).not.toContain('—');
         }
       }
     }
   });
 
-  it('never says a post was sent before it was', () => {
-    expect(titleOf('buffer_create_post')).toBe('Preparing a post for Buffer');
-    expect(titleOf('buffer_create_post', { output: {} })).toBe('Sent a post to Buffer');
-    expect(titleOf('buffer_create_post', { approval: { approved: false } })).toBe('A post for Buffer');
-    expect(titleOf('buffer_create_idea', { output: { error: 'Buffer did not answer' } })).toBe('An idea for Buffer');
+  it('never says a note was saved before it was', () => {
+    const write = 'notion_notion-create-pages';
+    expect(titleOf(write)).toBe('Preparing a note for Notion');
+    expect(titleOf(write, { output: {} })).toBe('Saved a note to Notion');
+    expect(titleOf(write, { approval: { approved: false } })).toBe('A note for Notion');
+    expect(titleOf(write, { output: { error: 'Notion did not answer' } })).toBe('A note for Notion');
   });
 
   it('says when a service could not do it', () => {

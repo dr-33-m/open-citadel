@@ -1,21 +1,22 @@
 /**
- * Buffer, pretend: its authorization server and its MCP server, behind a
- * `fetch` a test can put in place of the real one. The MCP side is the SDK's
- * own server, so the protocol is real and only the provider is not.
+ * Notion, pretend: its authorization server and its MCP server (one origin, as
+ * the real one is), behind a `fetch` a test can put in place of the real one.
+ * The MCP side is the SDK's own server, so the protocol is real and only the
+ * provider is not.
  */
 import { createHash, randomUUID } from 'node:crypto';
 
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 
-const MCP = 'https://mcp.buffer.com/mcp';
-const AUTH = 'https://auth.buffer.com';
+const AUTH = 'https://mcp.notion.com';
+const MCP = `${AUTH}/mcp`;
 
 const text = (value: unknown) => ({
   content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }],
 });
 
-export function stubBuffer() {
+export function stubNotion() {
   const log = {
     /** Every tool call that reached the MCP server, in order. */
     calls: [] as { name: string; args: unknown }[],
@@ -34,8 +35,8 @@ export function stubBuffer() {
     down: false,
     /** The provider no longer honours any token it gave out. */
     revokedUs: false,
-    /** What `list_posts` returns. */
-    posts: 'Two posts are scheduled.' as unknown,
+    /** What `notion-search` returns. */
+    pages: 'Two pages match.' as unknown,
   };
 
   function issue() {
@@ -47,7 +48,7 @@ export function stubBuffer() {
   }
 
   const mcp = createMcpHandler(() => {
-    const server = new McpServer({ name: 'stub-buffer', version: '1.0.0' });
+    const server = new McpServer({ name: 'stub-notion', version: '1.0.0' });
     const tool = (name: string, shape: z.ZodRawShape, answer: (args: Record<string, unknown>) => ReturnType<typeof text>) =>
       server.registerTool(
         name,
@@ -58,13 +59,16 @@ export function stubBuffer() {
           return answer(args);
         },
       );
-    tool('get_account', {}, () => text({ organizations: [{ id: 'org-1' }] }));
-    tool('list_posts', { organizationId: z.string() }, () => text(behaviour.posts));
-    tool('get_channel', { channelId: z.string() }, () => text({ id: 'ch-1', name: 'opencitadel', service: 'x' }));
+    tool('notion-search', { query: z.string() }, () => text(behaviour.pages));
+    tool('notion-fetch', { id: z.string() }, () => text({ id: 'page-1', title: 'A page' }));
+    tool('notion-list-pages', { source: z.string().optional(), limit: z.number().optional() }, () => text(['Plans', 'Notes']));
     tool(
-      'create_post',
-      { channelId: z.string(), text: z.string(), mode: z.string(), schedulingType: z.string() },
-      () => text({ id: 'post-1' }),
+      'notion-create-pages',
+      {
+        parent: z.object({ page_id: z.string() }).optional(),
+        pages: z.array(z.object({ properties: z.object({ title: z.string() }), content: z.string() })),
+      },
+      () => text({ pages: [{ id: 'page-2' }] }),
     );
     // On the server, not in our catalogue.
     tool('delete_everything', {}, () => text('gone'));
@@ -106,27 +110,32 @@ export function stubBuffer() {
     if (url.origin === AUTH && url.pathname === '/.well-known/oauth-authorization-server') {
       return Response.json({
         issuer: AUTH,
-        authorization_endpoint: `${AUTH}/auth`,
+        authorization_endpoint: `${AUTH}/authorize`,
         token_endpoint: `${AUTH}/token`,
-        registration_endpoint: `${AUTH}/reg`,
+        registration_endpoint: `${AUTH}/register`,
+        // Notion's own metadata names its token endpoint for revoking too.
+        revocation_endpoint: `${AUTH}/token`,
         response_types_supported: ['code'],
         code_challenge_methods_supported: ['S256'],
         token_endpoint_auth_methods_supported: ['none'],
       });
     }
-    if (url.origin === AUTH && url.pathname === '/reg') {
+    if (url.origin === AUTH && url.pathname === '/register') {
       log.registrations += 1;
       const metadata = (await request.json()) as Record<string, unknown>;
       log.registeredNames.push(String(metadata.client_name));
       return Response.json({ ...metadata, client_id: 'client-1' }, { status: 201 });
     }
-    if (url.origin === AUTH && url.pathname === '/token') return token(await form());
-    if (url.origin === AUTH && url.pathname === '/token/revocation') {
-      const { token: spent = '' } = await form();
-      log.revoked.push(spent);
-      live.access.delete(spent);
-      live.refresh.delete(spent);
-      return new Response(null, { status: 200 });
+    if (url.origin === AUTH && url.pathname === '/token') {
+      const sent = await form();
+      // The same address takes a revocation, which is a token and no grant.
+      if (sent.grant_type === undefined && sent.token !== undefined) {
+        log.revoked.push(sent.token);
+        live.access.delete(sent.token);
+        live.refresh.delete(sent.token);
+        return new Response(null, { status: 200 });
+      }
+      return token(sent);
     }
     return new Response('Not found', { status: 404 });
   }

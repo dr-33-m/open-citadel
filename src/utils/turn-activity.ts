@@ -214,14 +214,6 @@ const GOAL_TITLES: Record<string, [string, string]> = {
  * reader's yes, when nothing has been sent.
  */
 const CONNECTOR_TITLES: Record<string, [string, string]> = {
-  buffer_get_account: ['Opening your Buffer account', 'Opened your Buffer account'],
-  buffer_list_channels: ['Looking over your Buffer channels', 'Looked over your Buffer channels'],
-  buffer_list_posts: ['Looking through your Buffer posts', 'Looked through your Buffer posts'],
-  buffer_get_post: ['Reading a Buffer post', 'Read a Buffer post'],
-  buffer_get_aggregated_post_metrics: ['Checking how your Buffer posts did', 'Checked how your Buffer posts did'],
-  buffer_list_ideas: ['Looking through your Buffer ideas', 'Looked through your Buffer ideas'],
-  buffer_create_post: ['Preparing a post for Buffer', 'Sent a post to Buffer'],
-  buffer_create_idea: ['Preparing an idea for Buffer', 'Saved an idea to Buffer'],
   'notion_notion-search': ['Searching your Notion', 'Searched your Notion'],
   'notion_notion-fetch': ['Reading a Notion page', 'Read a Notion page'],
   'notion_notion-list-pages': ['Looking through your Notion pages', 'Looked through your Notion pages'],
@@ -238,8 +230,6 @@ const CONNECTOR_TITLES: Record<string, [string, string]> = {
 
 /** What a write that did not happen is called: never "Sent", when nothing was. */
 const UNSENT_TITLES: Record<string, string> = {
-  buffer_create_post: 'A post for Buffer',
-  buffer_create_idea: 'An idea for Buffer',
   'notion_notion-create-pages': 'A note for Notion',
 };
 

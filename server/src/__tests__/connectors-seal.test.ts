@@ -76,15 +76,14 @@ describe('what a deployment offers', () => {
     expect(availableConnectors(base)).toEqual(['notion', 'readwise']);
   });
 
-  it('offers Buffer only with a client made by hand in Buffer', () => {
-    expect(availableConnectors({ ...base, BUFFER_CLIENT_ID: '  ' })).toEqual(['notion', 'readwise']);
-    expect(availableConnectors({ ...base, BUFFER_CLIENT_ID: 'abc' })).toEqual(['buffer', 'notion', 'readwise']);
-  });
-
-  it('no longer knows Google Calendar', () => {
-    expect(availableConnectors({ ...base, GOOGLE_CALENDAR_CLIENT_ID: 'id', GOOGLE_CALENDAR_CLIENT_SECRET: 's' })).toEqual([
-      'notion',
-      'readwise',
-    ]);
+  it('does not know the two that were taken out for this release', () => {
+    expect(
+      availableConnectors({
+        ...base,
+        BUFFER_CLIENT_ID: 'abc',
+        GOOGLE_CALENDAR_CLIENT_ID: 'id',
+        GOOGLE_CALENDAR_CLIENT_SECRET: 's',
+      }),
+    ).toEqual(['notion', 'readwise']);
   });
 });

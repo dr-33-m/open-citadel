@@ -26,33 +26,20 @@ export interface Provider {
    * provider that moves is a change we make, not one it makes for us.
    */
   issuer: string;
-  /** Used when the discovered metadata names no revocation endpoint (Buffer's does not). */
+  /** Used when the discovered metadata names no revocation endpoint. */
   revocationUrl: string;
   /** Added to the sign-in address. */
   authorizeParams?: Record<string, string>;
   /**
    * A client registered by hand and kept in the environment, for a provider
-   * that does not let a client register itself: Buffer, and Google Calendar
-   * when it was here. Without one that provider is not offered. A provider with
-   * none registers itself the first time somebody connects.
+   * that does not let a client register itself (Buffer and Google Calendar
+   * were two). Without one that provider is not offered. No provider has one
+   * today: each registers itself the first time somebody connects.
    */
   staticClient?: (env: Env) => OAuthClient | null;
 }
 
 export const PROVIDERS: Record<ConnectorId, Provider> = {
-  buffer: {
-    issuer: 'https://auth.buffer.com',
-    revocationUrl: 'https://auth.buffer.com/token/revocation',
-    // Buffer's own registration only takes a loopback return address (an
-    // https one is refused with invalid_client_metadata), so an app with a
-    // server of its own uses a client made by hand in Buffer, under Settings,
-    // API, App Clients. A public one: Buffer's token endpoint names no
-    // method but PKCE ("none"), so a secret would not be sent.
-    staticClient: (env) => {
-      const client_id = env.BUFFER_CLIENT_ID?.trim();
-      return client_id ? { client_id } : null;
-    },
-  },
   // Both advertise their own sign-in and take clients that register themselves.
   notion: {
     issuer: 'https://mcp.notion.com',

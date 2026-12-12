@@ -6,6 +6,7 @@ import { ACCOUNT_ENABLED } from '@/constants/logto';
 import { SAMWELL_CLOUD_BASE_URL } from '@/constants/samwell-cloud';
 import { useConnectFlow } from '@/features/connectors/hooks/use-connect-flow';
 import { CONNECTORS_TOAST, useConnectors } from '@/features/connectors/hooks/use-connectors';
+import { useRequestApp } from '@/features/connectors/hooks/use-request-app';
 import {
   connectorCard,
   connectorsView,
@@ -33,6 +34,7 @@ export function useConnectorsPane() {
   const { connect, connecting } = useConnectFlow(put);
   const consent = useConnectorSheet();
   const removal = useConnectorSheet();
+  const request = useRequestApp();
 
   const view = connectorsView({
     built: ACCOUNT_ENABLED && SAMWELL_CLOUD_BASE_URL.length > 0,
@@ -42,7 +44,7 @@ export function useConnectorsPane() {
   });
 
   React.useEffect(() => {
-    if (query.isError) showToast({ key: CONNECTORS_TOAST, message: 'Your connectors did not load.' });
+    if (query.isError) showToast({ key: CONNECTORS_TOAST, message: 'Your apps did not load.' });
   }, [query.isError]);
 
   const cards = (query.data ?? []).map((status) => connectorCard(status, connecting));
@@ -63,7 +65,7 @@ export function useConnectorsPane() {
     view,
     retry,
     retrying: query.isFetching,
-    list: { cards, busy: connecting !== null, onConnect: consent.open, onToggle, onDisconnect: removal.open },
+    list: { cards, busy: connecting !== null, onConnect: consent.open, onToggle, onDisconnect: removal.open, onRequest: request },
     consent: {
       visible: consent.visible,
       copy: consent.id ? consentCopy(consent.id) : null,

@@ -5,18 +5,16 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectorStatus } from 'samwell-shared';
 
-import { stubBuffer } from './stub-connector.js';
+import { stubNotion } from './stub-connector.js';
 
 /*
  * The whole sign-in, through the real routes and a real SQLite file, against a
- * pretend Buffer. Only who is asking is faked.
+ * pretend Notion. Only who is asking is faked.
  */
 const dir = mkdtempSync(join(tmpdir(), 'samwell-connectors-'));
 process.env.DATABASE_URL = `file:${join(dir, 'test.db')}`;
 process.env.CONNECTOR_TOKEN_KEY = randomBytes(32).toString('base64');
 process.env.CONNECTOR_PUBLIC_URL = 'https://cloud.test';
-// Buffer is offered only with a client made by hand in Buffer.
-process.env.BUFFER_CLIENT_ID = 'client-1';
 
 vi.mock('../identity.js', () => ({
   readIdentity: async (c: { req: { header: (name: string) => string | undefined } }) => {
@@ -27,18 +25,15 @@ vi.mock('../identity.js', () => ({
 
 const { db, deleteAccountData, initDb } = await import('../db.js');
 const { connectorRoutes, redactSignInQuery } = await import('../connectors/routes.js');
-const { authorizationRequest } = await import('../connectors/oauth.js');
-const { PROVIDERS } = await import('../connectors/config.js');
-const { appUrlIn, returnPage } = await import('../connectors/return-page.js');
-const { connectorStore } = await import('../connectors/default-store.js');
+const { appUrlIn } = await import('../connectors/return-page.js');
 
-let buffer: ReturnType<typeof stubBuffer>;
+let notion: ReturnType<typeof stubNotion>;
 
 beforeAll(initDb);
 
 beforeEach(async () => {
-  buffer = stubBuffer();
-  vi.stubGlobal('fetch', buffer.fetch);
+  notion = stubNotion();
+  vi.stubGlobal('fetch', notion.fetch);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   await db.batch(
@@ -66,11 +61,11 @@ async function list(identity?: string): Promise<ConnectorStatus[]> {
 }
 
 async function start(identity?: string, returnScheme = 'opencitadel-dev') {
-  const response = await send('POST', '/buffer/start', { returnScheme }, identity);
+  const response = await send('POST', '/notion/start', { returnScheme }, identity);
   return ((await response.json()) as { url: string }).url;
 }
 
-/** The browser coming back from Buffer to our callback. */
+/** The browser coming back from Notion to our callback. */
 function comeBack(callbackUrl: string) {
   const url = new URL(callbackUrl);
   return connectorRoutes.request(`/callback${url.search}`);
@@ -78,7 +73,7 @@ function comeBack(callbackUrl: string) {
 
 /** Start, approve, come back: where the app is sent, with its ticket. */
 async function approveInBrowser(identity?: string): Promise<URL> {
-  return appUrl(await comeBack(buffer.approve(await start(identity))));
+  return appUrl(await comeBack(notion.approve(await start(identity))));
 }
 
 /** The page we answer the browser with: it must hold the app's address. */
@@ -101,10 +96,9 @@ async function count(table: string): Promise<number> {
 }
 
 describe('who may connect', () => {
-  it('lists Buffer, Notion and Readwise, none of them connected', async () => {
+  it('lists Notion and Readwise, neither of them connected', async () => {
     const none = { connected: false, enabled: false, needsReconnect: false };
     expect(await list()).toEqual([
-      { id: 'buffer', ...none },
       { id: 'notion', ...none },
       { id: 'readwise', ...none },
     ]);
@@ -114,11 +108,13 @@ describe('who may connect', () => {
     const response = await send('GET', '/', undefined, 'guest:abc');
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: 'sign_in_required' });
-    expect((await send('POST', '/buffer/start', { returnScheme: 'opencitadel' }, 'guest:abc')).status).toBe(403);
+    expect((await send('POST', '/notion/start', { returnScheme: 'opencitadel' }, 'guest:abc')).status).toBe(403);
   });
 
   it('will not start a connector it does not offer', async () => {
+    // Two that were built and taken out for this release.
     expect((await send('POST', '/google_calendar/start', { returnScheme: 'opencitadel' })).status).toBe(404);
+    expect((await send('POST', '/buffer/start', { returnScheme: 'opencitadel' })).status).toBe(404);
     expect((await send('POST', '/nonsense/start', { returnScheme: 'opencitadel' })).status).toBe(404);
   });
 });
@@ -126,41 +122,26 @@ describe('who may connect', () => {
 describe('signing in', () => {
   it('asks with PKCE, a state and the resource', async () => {
     const asked = new URL(await start());
-    expect(asked.origin + asked.pathname).toBe('https://auth.buffer.com/auth');
+    expect(asked.origin + asked.pathname).toBe('https://mcp.notion.com/authorize');
     expect(asked.searchParams.get('code_challenge_method')).toBe('S256');
     expect(asked.searchParams.get('code_challenge')).toBeTruthy();
     expect(asked.searchParams.get('state')!.length).toBeGreaterThan(20);
-    expect(asked.searchParams.get('resource')).toBe('https://mcp.buffer.com/mcp');
+    expect(asked.searchParams.get('resource')).toBe('https://mcp.notion.com/mcp');
     expect(asked.searchParams.get('redirect_uri')).toBe('https://cloud.test/connectors/callback');
-    expect(asked.searchParams.get('scope')).toContain('posts:write');
+    expect(asked.searchParams.get('scope')).toBe('default');
   });
 
-  it('signs in as the client made by hand, and registers nothing', async () => {
-    const asked = new URL(await start());
-    expect(asked.searchParams.get('client_id')).toBe('client-1');
-    expect(buffer.log.registrations).toBe(0);
-  });
-
-  it('registers itself once, not once a reader, for a provider with no client made by hand', async () => {
-    // Notion and Readwise are such providers; the pretend one is Buffer with
-    // its client made by hand set aside for this test.
-    const made = PROVIDERS.buffer.staticClient;
-    PROVIDERS.buffer.staticClient = undefined;
-    try {
-      const back = 'https://cloud.test/connectors/callback';
-      await authorizationRequest(connectorStore, 'buffer', back, 'state-one');
-      await authorizationRequest(connectorStore, 'buffer', back, 'state-two');
-    } finally {
-      PROVIDERS.buffer.staticClient = made;
-    }
-    expect(buffer.log.registrations).toBe(1);
-    expect(buffer.log.registeredNames).toEqual(['Open Citadel']);
+  it('registers itself once, not once a reader, under the name the deployment gives it', async () => {
+    await start('account:one');
+    await start('account:two');
+    expect(notion.log.registrations).toBe(1);
+    expect(notion.log.registeredNames).toEqual(['Open Citadel']);
   });
 
   it('sends the app back to its own scheme with a ticket, and connects on the ticket', async () => {
     const back = await approveInBrowser();
     expect(`${back.protocol}//${back.host}${back.pathname}`).toBe('opencitadel-dev://callback/connectors');
-    expect(back.searchParams.get('connector')).toBe('buffer');
+    expect(back.searchParams.get('connector')).toBe('notion');
     // No token on the way to the phone.
     expect(back.toString()).not.toContain('access-');
     // Not connected until the app says so.
@@ -168,11 +149,11 @@ describe('signing in', () => {
 
     await send('POST', '/finish', { ticket: back.searchParams.get('ticket') });
     expect((await list()).filter((one) => one.connected)).toEqual([
-      { id: 'buffer', connected: true, enabled: true, needsReconnect: false },
+      { id: 'notion', connected: true, enabled: true, needsReconnect: false },
     ]);
-    expect(buffer.log.tokenRequests[0]).toMatchObject({
+    expect(notion.log.tokenRequests[0]).toMatchObject({
       grant_type: 'authorization_code',
-      resource: 'https://mcp.buffer.com/mcp',
+      resource: 'https://mcp.notion.com/mcp',
     });
   });
 
@@ -183,25 +164,25 @@ describe('signing in', () => {
   });
 
   it('refuses a state it is not waiting on, without spending the code', async () => {
-    const callback = new URL(buffer.approve(await start()));
+    const callback = new URL(notion.approve(await start()));
     callback.searchParams.set('state', 'made-up');
     const response = await comeBack(callback.toString());
 
     expect(response.status).toBe(400);
     expect(response.headers.get('location')).toBeNull();
     expect(await response.text()).toContain('This sign-in has expired');
-    expect(buffer.log.tokenRequests).toHaveLength(0);
+    expect(notion.log.tokenRequests).toHaveLength(0);
     expect((await list())[0]!.connected).toBe(false);
   });
 
   it('spends the code once, and a repeat of the same return address gets the same link', async () => {
-    const callback = buffer.approve(await start());
+    const callback = notion.approve(await start());
     const first = await appUrl(await comeBack(callback));
     const again = await appUrl(await comeBack(callback));
 
     // The same sign-in, not a new one: one exchange, and the same ticket.
     expect(again.toString()).toBe(first.toString());
-    expect(buffer.log.tokenRequests).toHaveLength(1);
+    expect(notion.log.tokenRequests).toHaveLength(1);
     // The ticket itself is still good once.
     const ticket = first.searchParams.get('ticket');
     expect((await send('POST', '/finish', { ticket })).status).toBe(200);
@@ -209,25 +190,25 @@ describe('signing in', () => {
   });
 
   it('treats two requests at once as one sign-in', async () => {
-    const callback = buffer.approve(await start());
+    const callback = notion.approve(await start());
     const [a, b] = await Promise.all([comeBack(callback), comeBack(callback)]);
     expect((await appUrl(a)).toString()).toBe((await appUrl(b)).toString());
-    expect(buffer.log.tokenRequests).toHaveLength(1);
+    expect(notion.log.tokenRequests).toHaveLength(1);
   });
 
   it('answers with a page that opens the app, and a button for when it will not', async () => {
-    const response = await comeBack(buffer.approve(await start()));
+    const response = await comeBack(notion.approve(await start()));
     const page = await response.text();
     expect(response.headers.get('location')).toBeNull();
     expect(page).toContain('id="open"');
     expect(page).toContain('location.href=');
-    expect(appUrlIn(page)).toMatch(/^opencitadel-dev:\/\/callback\/connectors\?connector=buffer&ticket=/);
+    expect(appUrlIn(page)).toMatch(/^opencitadel-dev:\/\/callback\/connectors\?connector=notion&ticket=/);
   });
 
   it.each(['https', 'evil', 'opencitadel-dev://x', 'OPENCITADEL'])(
     'refuses to send the reader back to %s',
     async (returnScheme) => {
-      const response = await send('POST', '/buffer/start', { returnScheme });
+      const response = await send('POST', '/notion/start', { returnScheme });
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: 'bad_return_scheme' });
       expect(await count('connector_sign_ins')).toBe(0);
@@ -238,12 +219,12 @@ describe('signing in', () => {
     const state = new URL(await start()).searchParams.get('state')!;
     const response = await connectorRoutes.request(`/callback?error=access_denied&state=${state}`);
     expect((await appUrl(response)).toString()).toBe(
-      'opencitadel-dev://callback/connectors?connector=buffer&error=denied',
+      'opencitadel-dev://callback/connectors?connector=notion&error=denied',
     );
   });
 
   it('tells the app when the code is no good', async () => {
-    const callback = new URL(buffer.approve(await start()));
+    const callback = new URL(notion.approve(await start()));
     callback.searchParams.set('code', 'forged');
     const response = await comeBack(callback.toString());
     expect((await appUrl(response)).search).toContain('error=failed');
@@ -255,7 +236,7 @@ describe('signing in', () => {
     const response = await send('POST', '/finish', { ticket: back.searchParams.get('ticket') }, 'account:victim');
 
     expect(response.status).toBe(400);
-    expect(buffer.log.revoked.length).toBeGreaterThan(0);
+    expect(notion.log.revoked.length).toBeGreaterThan(0);
     expect((await list('account:attacker'))[0]!.connected).toBe(false);
     expect((await list('account:victim'))[0]!.connected).toBe(false);
   });
@@ -264,7 +245,7 @@ describe('signing in', () => {
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('fetch failed');
     });
-    const response = await send('POST', '/buffer/start', { returnScheme: 'opencitadel' });
+    const response = await send('POST', '/notion/start', { returnScheme: 'opencitadel' });
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: 'provider_unavailable' });
   });
@@ -278,19 +259,19 @@ describe('signing in', () => {
 describe('switching off and disconnecting', () => {
   it('switches a connection off and on', async () => {
     await connect();
-    await send('PATCH', '/buffer', { enabled: false });
+    await send('PATCH', '/notion', { enabled: false });
     expect((await list())[0]).toMatchObject({ connected: true, enabled: false });
-    await send('PATCH', '/buffer', { enabled: true });
+    await send('PATCH', '/notion', { enabled: true });
     expect((await list())[0]).toMatchObject({ enabled: true });
   });
 
   it('revokes at the provider, then forgets', async () => {
     await connect();
-    const response = await send('DELETE', '/buffer');
+    const response = await send('DELETE', '/notion');
 
     expect(await response.json()).toMatchObject({ revoked: true });
-    expect(buffer.log.revoked[0]).toMatch(/^refresh-/);
-    expect(buffer.log.revoked[1]).toMatch(/^access-/);
+    expect(notion.log.revoked[0]).toMatch(/^refresh-/);
+    expect(notion.log.revoked[1]).toMatch(/^access-/);
     expect(await count('connector_connections')).toBe(0);
   });
 
@@ -299,7 +280,7 @@ describe('switching off and disconnecting', () => {
     vi.stubGlobal('fetch', async () => {
       throw new TypeError('fetch failed');
     });
-    expect(await (await send('DELETE', '/buffer')).json()).toMatchObject({ revoked: false });
+    expect(await (await send('DELETE', '/notion')).json()).toMatchObject({ revoked: false });
     expect(await count('connector_connections')).toBe(0);
   });
 });
@@ -310,12 +291,12 @@ describe('deleting the account', () => {
     await connect('account:staying');
     // A second sign-in approved but never collected.
     await approveInBrowser('account:leaving');
-    buffer.log.revoked.length = 0;
+    notion.log.revoked.length = 0;
 
     await deleteAccountData('account:leaving');
 
     // A refresh and an access token for each of the two.
-    expect(buffer.log.revoked).toHaveLength(4);
+    expect(notion.log.revoked).toHaveLength(4);
     expect(await count('connector_connections')).toBe(1);
     expect(await count('connector_sign_ins')).toBe(0);
     expect((await list('account:staying'))[0]!.connected).toBe(true);

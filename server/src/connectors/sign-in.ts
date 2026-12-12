@@ -9,7 +9,7 @@
  *
  * Step 3 is what stops a borrowed link. Without it, somebody could start a
  * sign-in on their own account, send the address to another person, and have
- * that person's Buffer attached to the sender. The ticket lands on the phone
+ * that person's Notion attached to the sender. The ticket lands on the phone
  * that approved, and that phone is not signed in as the sender.
  */
 import { createHash, randomBytes } from 'node:crypto';

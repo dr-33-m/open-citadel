@@ -9,7 +9,6 @@ import { Card } from '@/components/ui/card';
 import { PrefixIcon } from '@/components/ui/prefix-icon';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { BufferLogo } from '@/features/connectors/components/buffer-logo';
 import { NotionLogo } from '@/features/connectors/components/notion-logo';
 import { ReadwiseLogo } from '@/features/connectors/components/readwise-logo';
 import type { ConnectorCardData } from '@/features/connectors/utils/connector-view';
@@ -19,7 +18,6 @@ import { useCSSVariable } from 'uniwind';
 
 /** Each connector's own mark. */
 const ICONS: Record<ConnectorId, ComponentProps<typeof PrefixIcon>['icon']> = {
-  buffer: BufferLogo,
   notion: NotionLogo,
   readwise: ReadwiseLogo,
 };

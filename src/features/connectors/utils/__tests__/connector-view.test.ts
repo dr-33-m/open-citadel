@@ -15,7 +15,7 @@ import {
 } from '../connector-view';
 
 const status = (over = {}) => ({
-  id: 'buffer' as const,
+  id: 'notion' as const,
   connected: true,
   enabled: true,
   needsReconnect: false,
@@ -44,14 +44,14 @@ describe('which page to draw', () => {
 describe('how a card stands', () => {
   it('draws each state', () => {
     expect(cardState(status({ connected: false }), null)).toBe('available');
-    expect(cardState(status({ connected: false }), 'buffer')).toBe('connecting');
+    expect(cardState(status({ connected: false }), 'notion')).toBe('connecting');
     expect(cardState(status(), null)).toBe('on');
     expect(cardState(status({ enabled: false }), null)).toBe('off');
     expect(cardState(status({ needsReconnect: true }), null)).toBe('reconnect');
   });
 
   it('says what it does until it is connected, then how it stands', () => {
-    expect(connectorCard(status({ connected: false }), null).line).toBe(CONNECTORS.buffer.summary);
+    expect(connectorCard(status({ connected: false }), null).line).toBe(CONNECTORS.notion.summary);
     expect(connectorCard(status({ needsReconnect: true }), null).line).toContain('stopped letting Samwell in');
   });
 });
@@ -71,10 +71,9 @@ describe('Apps in Settings', () => {
 
 describe('what is said before connecting', () => {
   it('says plainly that the data leaves, and who keeps it', () => {
-    expect(consentCopy('buffer').privacy).toBe(
-      "Samwell's thinking stays private. What he sends to Buffer is kept by Buffer.",
+    expect(consentCopy('notion').privacy).toBe(
+      "Samwell's thinking stays private. What he asks Notion for, and anything he saves there, is kept by Notion.",
     );
-    expect(consentCopy('notion').privacy).toContain('kept by Notion');
     expect(consentCopy('readwise').privacy).toContain('kept by Readwise');
   });
 
@@ -94,13 +93,13 @@ describe('what is said before connecting', () => {
 
 describe('coming back from the browser', () => {
   it('reads the ticket', () => {
-    expect(readSignInReturn('opencitadel://callback/connectors?connector=buffer&ticket=ab_c-1')).toEqual({
+    expect(readSignInReturn('opencitadel://callback/connectors?connector=notion&ticket=ab_c-1')).toEqual({
       ticket: 'ab_c-1',
     });
   });
 
   it('tells a no from a failure', () => {
-    expect(readSignInReturn('opencitadel://callback/connectors?connector=buffer&error=denied')).toEqual({
+    expect(readSignInReturn('opencitadel://callback/connectors?connector=notion&error=denied')).toEqual({
       problem: 'denied',
     });
     expect(readSignInReturn('opencitadel://callback/connectors?error=failed')).toEqual({ problem: 'failed' });
@@ -109,7 +108,7 @@ describe('coming back from the browser', () => {
 
   it('has a sentence for every way it can go wrong', () => {
     for (const failure of ['offline', 'signedOut', 'expired', 'denied', 'providerDown', 'failed'] as const) {
-      expect(connectFailedMessage(failure, 'buffer').length).toBeGreaterThan(10);
+      expect(connectFailedMessage(failure, 'notion').length).toBeGreaterThan(10);
     }
   });
 });

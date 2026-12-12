@@ -11,9 +11,7 @@
  * Both sides read it. The server turns each entry into a tool; the app draws
  * the cards from it and words the question it asks before a write.
  *
- * Checked against each provider's docs on 2026-12-10 (Buffer) and 2026-12-13
- * (Notion, Readwise):
- * https://developers.buffer.com/guides/integrations/mcp.html
+ * Checked against each provider's docs on 2026-12-13:
  * https://developers.notion.com/guides/mcp/get-started-with-mcp
  * https://readwise.io/mcp
  *
@@ -23,13 +21,16 @@
  * `tools/list` (2026-12-13): every property pinned exists, and the two it
  * requires (`vector_search_term`, `query`) are required here.
  *
- * Google Calendar was built here and taken out until the Google client exists:
- * its entry is in git history (read-only, three calendar scopes).
+ * Two connectors were built here and taken out for this release, and are in
+ * git history. Google Calendar waits for a Google OAuth client (read-only,
+ * three calendar scopes). Buffer waits on Buffer: its own sign-in registration
+ * refuses our return address, and an app client made by hand in its settings is
+ * not known to work against its MCP server (see the commit that removed it).
  */
 import { toolDefinition } from '@tanstack/ai/client';
 import { z } from 'zod';
 
-export const CONNECTOR_IDS = ['buffer', 'notion', 'readwise'] as const;
+export const CONNECTOR_IDS = ['notion', 'readwise'] as const;
 
 export type ConnectorId = (typeof CONNECTOR_IDS)[number];
 
@@ -64,119 +65,6 @@ export interface ConnectorSpec {
 const id = (what: string) => z.string().min(1).max(200).describe(what);
 const when = (what: string) => z.string().min(1).max(40).describe(what);
 const pageToken = z.string().max(2_000).optional().describe('The cursor an earlier page returned.');
-
-const BUFFER_POST_STATUSES = ['draft', 'needs_approval', 'scheduled', 'sending', 'sent', 'error'] as const;
-
-export const BUFFER_POST_MODES = ['addToQueue', 'shareNext', 'shareNow', 'customScheduled'] as const;
-export type BufferPostMode = (typeof BUFFER_POST_MODES)[number];
-
-/**
- * The longest post or idea the reader is asked to approve. Past this nobody
- * reads it all, and no network Buffer posts to takes it.
- */
-const MAX_POST_CHARACTERS = 10_000;
-
-const buffer: ConnectorSpec = {
-  id: 'buffer',
-  label: 'Buffer',
-  url: 'https://mcp.buffer.com/mcp',
-  scopes: ['offline_access', 'account:read', 'posts:read', 'posts:write', 'ideas:read', 'ideas:write', 'insights:read'],
-  summary: 'Draft, schedule and check your social posts.',
-  privacy: "Samwell's thinking stays private. What he sends to Buffer is kept by Buffer.",
-  tools: [
-    {
-      name: 'get_account',
-      description:
-        "Reads the user's Buffer account and its organizations. Start here: the other Buffer tools need an organization id from it.",
-      inputSchema: z.object({}),
-      writes: false,
-    },
-    {
-      name: 'list_channels',
-      description: 'Lists the social channels connected to a Buffer organization, with their ids and names.',
-      inputSchema: z.object({ organizationId: id('From get_account.') }),
-      writes: false,
-    },
-    {
-      name: 'list_posts',
-      description:
-        'Lists posts in a Buffer organization: drafts, scheduled and sent. Can be narrowed to channels or statuses, with metrics for sent posts.',
-      inputSchema: z.object({
-        organizationId: id('From get_account.'),
-        channelIds: z.array(z.string()).max(50).optional().describe('Only these channels.'),
-        status: z.array(z.enum(BUFFER_POST_STATUSES)).optional().describe('Only posts in these states.'),
-        includeMetrics: z.boolean().optional(),
-        first: z.number().int().min(1).max(50).optional().describe('How many to return. 20 if left out.'),
-        after: pageToken,
-      }),
-      writes: false,
-    },
-    {
-      name: 'get_post',
-      description: 'Reads one Buffer post by its id, with its metrics if asked.',
-      inputSchema: z.object({ postId: id('From list_posts.'), includeMetrics: z.boolean().optional() }),
-      writes: false,
-    },
-    {
-      name: 'get_aggregated_post_metrics',
-      description: "Totals how the user's sent posts did between two dates.",
-      inputSchema: z.object({
-        organizationId: id('From get_account.'),
-        startDateTime: when('ISO 8601 with an offset, for example 2026-01-01T00:00:00Z.'),
-        endDateTime: when('ISO 8601 with an offset. At most 365 days after the start.'),
-        channelIds: z.array(z.string()).min(1).max(50).optional().describe('Only these channels.'),
-      }),
-      writes: false,
-    },
-    {
-      name: 'list_ideas',
-      description: 'Lists the post ideas saved in a Buffer organization.',
-      inputSchema: z.object({
-        organizationId: id('From get_account.'),
-        first: z.number().int().min(1).max(50).optional(),
-        after: pageToken,
-      }),
-      writes: false,
-    },
-    {
-      name: 'create_post',
-      description:
-        'Creates a text post on one Buffer channel: added to the queue, shared next, shared now, scheduled for a time, or saved as a draft. The user is asked before it is sent. Text only: no images or video.',
-      inputSchema: z.object({
-        channelId: id('From list_channels.'),
-        // Ours, not Buffer's: it is what the reader is shown, and the server
-        // checks it against the channel before anything is posted.
-        channelName: z
-          .string()
-          .min(1)
-          .max(200)
-          .describe("That channel's name exactly as list_channels gives it. The user is shown it."),
-        text: z.string().min(1).max(MAX_POST_CHARACTERS).describe('The post, exactly as it should read.'),
-        mode: z
-          .enum(BUFFER_POST_MODES)
-          .describe('When it goes out. customScheduled needs dueAt. shareNow publishes at once.'),
-        schedulingType: z
-          .enum(['automatic', 'notification'])
-          .describe('automatic unless the user wants a reminder to post it themselves.'),
-        dueAt: when('ISO 8601 with an offset, in the future. Only with customScheduled.').optional(),
-        saveToDraft: z.boolean().optional().describe('True to keep it as a draft instead of scheduling it.'),
-      }),
-      writes: true,
-    },
-    {
-      name: 'create_idea',
-      description: 'Saves a post idea in Buffer to work on later. Nothing is published. The user is asked first.',
-      inputSchema: z.object({
-        organizationId: id('From get_account.'),
-        content: z.object({
-          title: z.string().max(300).optional(),
-          text: z.string().min(1).max(MAX_POST_CHARACTERS),
-        }),
-      }),
-      writes: true,
-    },
-  ],
-};
 
 /** The longest note the reader is asked to approve as a Notion page. */
 const MAX_NOTE_CHARACTERS = 10_000;
@@ -334,9 +222,9 @@ const readwise: ConnectorSpec = {
   ],
 };
 
-export const CONNECTORS: Record<ConnectorId, ConnectorSpec> = { buffer, notion, readwise };
+export const CONNECTORS: Record<ConnectorId, ConnectorSpec> = { notion, readwise };
 
-/** What a connector's tool is called in a turn: `buffer_create_post`. */
+/** What a connector's tool is called in a turn: `notion_notion-search`. */
 export function connectorToolName(connectorId: ConnectorId, tool: string): string {
   return `${connectorId}_${tool}`;
 }

@@ -11,7 +11,7 @@ import { replyThought } from '@/utils/reply-thought';
 import { NO_ACTIVITY, parseActivity, serializeActivity, withBrain, withThought, type TurnActivity } from '@/utils/turn-activity';
 
 import { fakeCloud } from '../../../server/src/__tests__/fake-cloud';
-import { stubBuffer } from '../../../server/src/__tests__/stub-connector';
+import { stubNotion } from '../../../server/src/__tests__/stub-connector';
 import type { ConnectorStore } from '../../../server/src/connectors/store';
 import { connectorToolsFor } from '../../../server/src/connectors/tools';
 
@@ -237,54 +237,43 @@ describe('a turn that needs the reader’s go-ahead', () => {
 /*
  * A connector's write runs on the server, so the question reaches the app as a
  * `server-tool-approval`: a tool it has no definition of. The server's side is
- * the real connector tools against a pretend Buffer.
+ * the real connector tools against a pretend Notion.
  */
 describe('a write to a connected service', () => {
-  let buffer: ReturnType<typeof stubBuffer>;
-  const post = {
-    channelId: 'ch-1',
-    channelName: 'opencitadel',
-    text: 'Reading is the whole point.',
-    mode: 'addToQueue',
-    schedulingType: 'automatic',
-  };
-  const find = call('__lazy__tool__discovery__', { toolNames: ['buffer_create_post'] });
-  const write = (input: unknown) => ({ text: 'May I? ', ...call('buffer_create_post', input) });
+  let notion: ReturnType<typeof stubNotion>;
+  const post = { pages: [{ properties: { title: 'Slow reading' }, content: 'Reading is the whole point.' }] };
+  const find = call('__lazy__tool__discovery__', { toolNames: ['notion_notion-create-pages'] });
+  const write = (input: unknown) => ({ text: 'May I? ', ...call('notion_notion-create-pages', input) });
 
   function connected(responses: Parameters<typeof fakeCloud>[0]) {
-    const { access_token } = buffer.issue();
+    const { access_token } = notion.issue();
     const store = {
       connection: async () => ({ tokens: { accessToken: access_token, clientId: 'c' }, needsReconnect: false }),
       markNeedsReconnect: async () => {},
     } as unknown as ConnectorStore;
-    cloud = fakeCloud(responses, connectorToolsFor(store, 'account:a', ['buffer']).tools);
+    cloud = fakeCloud(responses, connectorToolsFor(store, 'account:a', ['notion']).tools);
   }
 
   beforeEach(() => {
-    buffer = stubBuffer();
+    notion = stubNotion();
     vi.stubGlobal('fetch', (input: RequestInfo, init?: RequestInit) =>
-      String(input).endsWith('/health') ? Promise.resolve({ ok: true, status: 200 }) : buffer.fetch(input, init),
+      String(input).endsWith('/health') ? Promise.resolve({ ok: true, status: 200 }) : notion.fetch(input, init),
     );
   });
 
   it('shows what will be sent, and sends it once they allow it', async () => {
-    connected([find, write(post), { text: 'It is in your queue.' }]);
+    connected([find, write(post), { text: 'It is saved.' }]);
     const statuses: (string | null)[] = [];
     const done = turn({ onToolStatus: (status) => statuses.push(status) });
 
-    expect(await card()).toMatchObject({ toolName: 'buffer_create_post', input: post });
-    expect(buffer.log.calls).toEqual([]);
+    expect(await card()).toMatchObject({ toolName: 'notion_notion-create-pages', input: post });
+    expect(notion.log.calls).toEqual([]);
     answer(true);
 
-    await expect(done).resolves.toContain('It is in your queue.');
-    // The channel is checked first, and its name stays with us.
-    const { channelName: _, ...sent } = post;
-    expect(buffer.log.calls).toEqual([
-      { name: 'get_channel', args: { channelId: 'ch-1' } },
-      { name: 'create_post', args: sent },
-    ]);
+    await expect(done).resolves.toContain('It is saved.');
+    expect(notion.log.calls).toEqual([{ name: 'notion-create-pages', args: post }]);
     expect(statuses).toContain('Waiting for your OK…');
-    expect(statuses).toContain('Sending it to Buffer…');
+    expect(statuses).toContain('Sending it to Notion…');
   });
 
   it('sends nothing when they say no, and he carries on', async () => {
@@ -294,18 +283,18 @@ describe('a write to a connected service', () => {
     answer(false);
 
     await expect(done).resolves.toContain('Left it alone.');
-    expect(buffer.log.mcpRequests).toBe(0);
+    expect(notion.log.mcpRequests).toBe(0);
   });
 
   it('keeps the write among the steps once it is sent, and says when they said no', async () => {
-    connected([find, write(post), { text: 'It is in your queue.' }]);
+    connected([find, write(post), { text: 'It is saved.' }]);
     let sent: TurnActivity = NO_ACTIVITY;
     const done = turn({ onActivity: (activity) => (sent = activity) });
     await card();
     answer(true);
     await done;
     expect(sent.steps.map((step) => [step.tool, step.status, step.title])).toEqual([
-      ['buffer_create_post', 'done', 'Sent a post to Buffer'],
+      ['notion_notion-create-pages', 'done', 'Saved a note to Notion'],
     ]);
 
     connected([find, write(post), { text: 'Left it alone.' }]);
@@ -315,22 +304,22 @@ describe('a write to a connected service', () => {
     answer(false);
     await declined;
     expect(refused.steps.map((step) => [step.tool, step.status, step.title, step.detail])).toEqual([
-      ['buffer_create_post', 'declined', 'A post for Buffer', 'You said no'],
+      ['notion_notion-create-pages', 'declined', 'A note for Notion', 'You said no'],
     ]);
   });
 
   it('keeps the write among the steps when he looked something up first', async () => {
-    const both = call('__lazy__tool__discovery__', { toolNames: ['buffer_get_account', 'buffer_create_post'] });
+    const both = call('__lazy__tool__discovery__', { toolNames: ['notion_notion-list-pages', 'notion_notion-create-pages'] });
     for (const answerIs of [true, false]) {
-      connected([both, call('buffer_get_account', {}), write(post), { text: 'Done.' }]);
+      connected([both, call('notion_notion-list-pages', {}), write(post), { text: 'Done.' }]);
       let last: TurnActivity = NO_ACTIVITY;
       const done = turn({ onActivity: (activity) => (last = activity) });
       await card();
       answer(answerIs);
       await done;
       expect(last.steps.map((step) => [step.tool, step.status])).toEqual([
-        ['buffer_get_account', 'done'],
-        ['buffer_create_post', answerIs ? 'done' : 'declined'],
+        ['notion_notion-list-pages', 'done'],
+        ['notion_notion-create-pages', answerIs ? 'done' : 'declined'],
       ]);
     }
   });
@@ -339,31 +328,27 @@ describe('a write to a connected service', () => {
     connected([
       find,
       write(post),
-      { ...call('buffer_create_post', { ...post, text: 'And another.' }, 'second') },
-      { text: 'Both queued.' },
+      {
+        ...call(
+          'notion_notion-create-pages',
+          { pages: [{ properties: { title: 'Another' }, content: 'And another.' }] },
+          'second',
+        ),
+      },
+      { text: 'Both saved.' },
     ]);
     const done = turn();
     await card();
     answer(true);
     await vi.waitFor(() =>
       expect(useApprovalStore.getState().pendingBySession.get('s1')?.request.input).toMatchObject({
-        text: 'And another.',
+        pages: [{ properties: { title: 'Another' }, content: 'And another.' }],
       }),
     );
     answer(false);
 
-    await expect(done).resolves.toContain('Both queued.');
-    expect(buffer.log.calls.filter((c) => c.name === 'create_post')).toHaveLength(1);
-  });
-
-  it('posts nothing when the name they approved is not that channel', async () => {
-    connected([find, write({ ...post, channelName: 'somebody else' }), { text: 'That was the wrong channel.' }]);
-    const done = turn();
-    await card();
-    answer(true);
-
-    await expect(done).resolves.toContain('wrong channel');
-    expect(buffer.log.calls.map((c) => c.name)).toEqual(['get_channel']);
+    await expect(done).resolves.toContain('Both saved.');
+    expect(notion.log.calls.filter((c) => c.name === 'notion-create-pages')).toHaveLength(1);
   });
 });
 

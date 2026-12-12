@@ -91,6 +91,7 @@ export { default as Lock } from 'lucide-react-native/icons/lock';
 export { default as LogIn } from 'lucide-react-native/icons/log-in';
 export { default as LogOut } from 'lucide-react-native/icons/log-out';
 export { default as MemoryStick } from 'lucide-react-native/icons/memory-stick';
+export { default as Mail } from 'lucide-react-native/icons/mail';
 export { default as MessageCircleHeart } from 'lucide-react-native/icons/message-circle-heart';
 export { default as MessageSquare } from 'lucide-react-native/icons/message-square';
 export { default as MessageSquarePlus } from 'lucide-react-native/icons/message-square-plus';

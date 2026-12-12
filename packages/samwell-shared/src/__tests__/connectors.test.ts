@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { CONNECTORS, CONNECTOR_IDS, connectorToolName, findConnectorTool, isConnectorId } from '../connectors';
 
 describe('the connectors', () => {
-  it('are Buffer, Notion and Readwise, and not Google Calendar until it is back', () => {
-    expect([...CONNECTOR_IDS]).toEqual(['buffer', 'notion', 'readwise']);
+  it('are Notion and Readwise, and not the two taken out for this release', () => {
+    expect([...CONNECTOR_IDS]).toEqual(['notion', 'readwise']);
     expect(isConnectorId('google_calendar')).toBe(false);
+    expect(isConnectorId('buffer')).toBe(false);
     expect(Object.keys(CONNECTORS).sort()).toEqual([...CONNECTOR_IDS].sort());
   });
 
@@ -30,7 +31,7 @@ describe('the connectors', () => {
     const writers = CONNECTOR_IDS.flatMap((id) =>
       CONNECTORS[id].tools.filter((tool) => tool.writes).map((tool) => connectorToolName(id, tool.name)),
     ).sort();
-    expect(writers).toEqual(['buffer_create_idea', 'buffer_create_post', 'notion_notion-create-pages']);
+    expect(writers).toEqual(['notion_notion-create-pages']);
     for (const id of CONNECTOR_IDS) {
       for (const tool of CONNECTORS[id].tools) expect(tool.name, `${id} ${tool.name}`).not.toMatch(/delete|remove|trash|restore|move|update/);
     }

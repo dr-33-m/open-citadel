@@ -5,7 +5,6 @@
 import type { StreamChunk } from '@tanstack/ai';
 import { CONNECTORS, connectorToolDefinition, type ConnectorId, type ConnectorSpec, type ConnectorTool } from 'samwell-shared';
 
-import { Refused, confirmChannel } from './buffer-channel.js';
 import { connectorProblem, connectorResult, type ConnectorOutput } from './results.js';
 import { createConnectorSession, type ConnectorSession } from './session.js';
 import type { ConnectorStore } from './store.js';
@@ -18,14 +17,9 @@ function runTool(session: ConnectorSession, connector: ConnectorSpec, tool: Conn
     if (!parsed.success) return connectorProblem(label, `Those were not the right arguments: ${parsed.error.message}`);
     const signal = context?.abortSignal;
     try {
-      const args =
-        id === 'buffer' && tool.name === 'create_post'
-          ? await confirmChannel(session, parsed.data, signal)
-          : parsed.data;
-      return connectorResult(label, await session.call(id, tool.name, args, signal));
+      return connectorResult(label, await session.call(id, tool.name, parsed.data, signal));
     } catch (error) {
       if (signal?.aborted) throw error;
-      if (error instanceof Refused) return connectorProblem(label, error.message);
       if (session.needsReconnect(id)) {
         return connectorProblem(
           label,
