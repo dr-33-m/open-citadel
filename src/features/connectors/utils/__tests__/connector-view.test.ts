@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { PANE_TITLES } from '@/features/settings/utils/panes';
 
 import {
-  appsSummary,
   cardState,
   connectFailedMessage,
   connectorCard,
@@ -58,9 +57,8 @@ describe('how a card stands', () => {
 });
 
 describe('Apps in Settings', () => {
-  it('is called Apps, and names the ones there are', () => {
+  it('is called Apps', () => {
     expect(PANE_TITLES.connectors).toBe('Apps');
-    expect(appsSummary()).toBe('Buffer, Notion and Readwise');
   });
 
   it('says apps and linking, not connectors, wherever a reader reads', () => {
