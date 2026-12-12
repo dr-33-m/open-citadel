@@ -85,6 +85,22 @@ function bufferIdea(input: unknown): ApprovalCopy {
   };
 }
 
+function notionPage(input: unknown): ApprovalCopy {
+  const pages = field(input, 'pages');
+  const page = Array.isArray(pages) ? pages[0] : undefined;
+  return {
+    title: 'Save this note to Notion?',
+    body: 'Notion gets exactly this, and keeps it. Nothing already in Notion is changed.',
+    fields: [
+      { label: 'TITLE', value: stringField(field(page, 'properties'), 'title') ?? '' },
+      { label: 'NOTE', value: stringField(page, 'content') ?? '' },
+    ],
+    confirmLabel: 'SAVE IT',
+    destructive: false,
+    once: true,
+  };
+}
+
 /** Every argument as it will be sent, for a write with no wording of its own yet. */
 function allFields(input: unknown): ApprovalField[] {
   if (!input || typeof input !== 'object') return [];
@@ -99,6 +115,7 @@ export function connectorApprovalCopy(toolName: string, input: unknown): Approva
   if (!found) return null;
   if (toolName === 'buffer_create_post') return bufferPost(input);
   if (toolName === 'buffer_create_idea') return bufferIdea(input);
+  if (toolName === 'notion_notion-create-pages') return notionPage(input);
   const { label } = found.connector;
   return {
     title: `Change something in ${label}?`,

@@ -66,8 +66,13 @@ const POINTS: Record<ConnectorId, string[]> = {
     'He can write posts and ideas. You see each one and say yes first.',
     'You can switch it off or disconnect it here at any time.',
   ],
-  google_calendar: [
-    'He can read your calendars and events, and find free time.',
+  notion: [
+    'He can search and read the pages you can open.',
+    'He can save a note as a new page. You see it and say yes first.',
+    'You can switch it off or disconnect it here at any time.',
+  ],
+  readwise: [
+    'He can search your highlights, notes and reading list.',
     'He cannot add, change or delete anything.',
     'You can switch it off or disconnect it here at any time.',
   ],

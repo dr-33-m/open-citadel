@@ -15,8 +15,6 @@ const dir = mkdtempSync(join(tmpdir(), 'samwell-connectors-'));
 process.env.DATABASE_URL = `file:${join(dir, 'test.db')}`;
 process.env.CONNECTOR_TOKEN_KEY = randomBytes(32).toString('base64');
 process.env.CONNECTOR_PUBLIC_URL = 'https://cloud.test';
-delete process.env.GOOGLE_CALENDAR_CLIENT_ID;
-delete process.env.GOOGLE_CALENDAR_CLIENT_SECRET;
 
 vi.mock('../identity.js', () => ({
   readIdentity: async (c: { req: { header: (name: string) => string | undefined } }) => {
@@ -90,8 +88,13 @@ async function count(table: string): Promise<number> {
 }
 
 describe('who may connect', () => {
-  it('lists Buffer, not connected, and no Google Calendar without a client', async () => {
-    expect(await list()).toEqual([{ id: 'buffer', connected: false, enabled: false, needsReconnect: false }]);
+  it('lists Buffer, Notion and Readwise, none of them connected', async () => {
+    const none = { connected: false, enabled: false, needsReconnect: false };
+    expect(await list()).toEqual([
+      { id: 'buffer', ...none },
+      { id: 'notion', ...none },
+      { id: 'readwise', ...none },
+    ]);
   });
 
   it('turns a guest away', async () => {
@@ -135,7 +138,9 @@ describe('signing in', () => {
     expect((await list())[0]!.connected).toBe(false);
 
     await send('POST', '/finish', { ticket: back.searchParams.get('ticket') });
-    expect(await list()).toEqual([{ id: 'buffer', connected: true, enabled: true, needsReconnect: false }]);
+    expect((await list()).filter((one) => one.connected)).toEqual([
+      { id: 'buffer', connected: true, enabled: true, needsReconnect: false },
+    ]);
     expect(buffer.log.tokenRequests[0]).toMatchObject({
       grant_type: 'authorization_code',
       resource: 'https://mcp.buffer.com/mcp',

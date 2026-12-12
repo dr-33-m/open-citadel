@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import type { ConnectorId } from 'samwell-shared';
 
 import { ActionButton, ActionButtonRow } from '@/components/action-button';
-import { CalendarDays, Plug, RefreshCw, Send, X, type LucideIcon } from '@/components/icons';
+import { Highlighter, Plug, RefreshCw, Send, StickyNote, X, type LucideIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { PrefixIcon } from '@/components/ui/prefix-icon';
@@ -12,7 +12,7 @@ import { Switch } from '@/components/ui/switch';
 import type { ConnectorCardData } from '@/features/connectors/utils/connector-view';
 import { useThemeTokens } from '@/hooks/use-theme-tokens';
 
-const ICONS: Record<ConnectorId, LucideIcon> = { buffer: Send, google_calendar: CalendarDays };
+const ICONS: Record<ConnectorId, LucideIcon> = { buffer: Send, notion: StickyNote, readwise: Highlighter };
 
 type ConnectorCardProps = ConnectorCardData & {
   /** A sign-in is under way, here or on another card, so no second one starts. */

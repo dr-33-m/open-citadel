@@ -101,7 +101,7 @@ const said = (chunks: StreamChunk[]) =>
 const errored = (chunks: StreamChunk[]) => chunks.some((c) => c.type === 'RUN_ERROR');
 
 describe('a reader without connectors', () => {
-  const connectorNames = (names: string[]) => names.filter((n) => /^(buffer|google_calendar)_/.test(n));
+  const connectorNames = (names: string[]) => names.filter((n) => /^(buffer|notion|readwise)_/.test(n));
 
   it('sees no connector tools and hears nothing of them', async () => {
     const { requests, toolbox } = await turn([{ text: 'Nothing.' }]);

@@ -62,11 +62,15 @@ describe('what a deployment offers', () => {
     expect(availableConnectors({ CONNECTOR_PUBLIC_URL: 'https://cloud.test' })).toEqual([]);
   });
 
-  it('hides Google Calendar until it has a client id and secret', () => {
-    expect(availableConnectors(base)).toEqual(['buffer']);
-    expect(availableConnectors({ ...base, GOOGLE_CALENDAR_CLIENT_ID: 'id' })).toEqual(['buffer']);
-    expect(
-      availableConnectors({ ...base, GOOGLE_CALENDAR_CLIENT_ID: 'id', GOOGLE_CALENDAR_CLIENT_SECRET: 's' }),
-    ).toEqual(['buffer', 'google_calendar']);
+  it('offers every connector once it has both, since each registers itself', () => {
+    expect(availableConnectors(base)).toEqual(['buffer', 'notion', 'readwise']);
+  });
+
+  it('no longer knows Google Calendar, which needed a client made by hand', () => {
+    expect(availableConnectors({ ...base, GOOGLE_CALENDAR_CLIENT_ID: 'id', GOOGLE_CALENDAR_CLIENT_SECRET: 's' })).toEqual([
+      'buffer',
+      'notion',
+      'readwise',
+    ]);
   });
 });

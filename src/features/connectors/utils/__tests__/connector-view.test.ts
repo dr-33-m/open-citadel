@@ -59,7 +59,8 @@ describe('what is said before connecting', () => {
     expect(consentCopy('buffer').privacy).toBe(
       "Samwell's thinking stays private. What he sends to Buffer is kept by Buffer.",
     );
-    expect(consentCopy('google_calendar').privacy).toContain('kept by Google');
+    expect(consentCopy('notion').privacy).toContain('kept by Notion');
+    expect(consentCopy('readwise').privacy).toContain('kept by Readwise');
   });
 
   it('uses no em dashes anywhere a reader looks', () => {

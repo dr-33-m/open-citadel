@@ -11,14 +11,24 @@
  * Both sides read it. The server turns each entry into a tool; the app draws
  * the cards from it and words the question it asks before a write.
  *
- * Checked against each provider's docs on 2026-12-10:
+ * Checked against each provider's docs on 2026-12-10 (Buffer) and 2026-12-13
+ * (Notion, Readwise):
  * https://developers.buffer.com/guides/integrations/mcp.html
- * https://developers.google.com/workspace/calendar/api/guides/configure-mcp-server
+ * https://developers.notion.com/guides/mcp/get-started-with-mcp
+ * https://readwise.io/mcp
+ *
+ * Notion and Readwise publish tool names and descriptions but no parameter
+ * schemas, so the parameters pinned below are the ones their docs and examples
+ * name. Each is optional unless the docs make it plain it is needed. Check them
+ * against a real connection's `tools/list` before trusting them.
+ *
+ * Google Calendar was built here and taken out until the Google client exists:
+ * its entry is in git history (read-only, three calendar scopes).
  */
 import { toolDefinition } from '@tanstack/ai/client';
 import { z } from 'zod';
 
-export const CONNECTOR_IDS = ['buffer', 'google_calendar'] as const;
+export const CONNECTOR_IDS = ['buffer', 'notion', 'readwise'] as const;
 
 export type ConnectorId = (typeof CONNECTOR_IDS)[number];
 
@@ -167,86 +177,158 @@ const buffer: ConnectorSpec = {
   ],
 };
 
-/* Google asks for local time with no offset unless the reader named one. */
-const localTime = (what: string) =>
-  when(`${what} ISO 8601 local time with no offset and no Z, unless the user named a time zone.`);
-const timeZone = z.string().max(60).optional().describe('IANA name, only when the user names a time zone.');
-const calendarId = z.string().max(300).optional().describe('From list_calendars. Their main calendar if left out.');
+/** The longest note the reader is asked to approve as a Notion page. */
+const MAX_NOTE_CHARACTERS = 10_000;
 
-const googleCalendar: ConnectorSpec = {
-  id: 'google_calendar',
-  label: 'Google Calendar',
-  url: 'https://calendarmcp.googleapis.com/mcp/v1',
-  scopes: [
-    'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
-    'https://www.googleapis.com/auth/calendar.events.readonly',
-    'https://www.googleapis.com/auth/calendar.events.freebusy',
-  ],
-  summary: 'See what is on your calendar and find free time. He cannot change it.',
-  privacy: "Samwell's thinking stays private. What he asks Google Calendar for is kept by Google.",
+const notion: ConnectorSpec = {
+  id: 'notion',
+  label: 'Notion',
+  url: 'https://mcp.notion.com/mcp',
+  scopes: ['default'],
+  summary: 'Find your pages and save notes to them.',
+  privacy: "Samwell's thinking stays private. What he asks Notion for, and anything he saves there, is kept by Notion.",
   tools: [
     {
-      name: 'list_calendars',
-      description: "Lists the user's calendars and their ids.",
-      inputSchema: z.object({ pageSize: z.number().int().min(1).max(100).optional(), pageToken }),
+      name: 'notion-search',
+      description: 'Searches the pages and databases the user can open in Notion, by keywords or a title.',
+      inputSchema: z.object({ query: z.string().min(1).max(500).describe('Short keywords or a title.') }),
       writes: false,
     },
     {
-      name: 'list_events',
-      description:
-        'Lists events on a calendar between two times. Without times it covers the next seven days from now.',
+      name: 'notion-fetch',
+      description: 'Reads one Notion page, database or data source in full, by its address or id.',
+      inputSchema: z.object({ id: id('A Notion address or id, from notion-search.') }),
+      writes: false,
+    },
+    {
+      name: 'notion-list-pages',
+      description: "Lists pages from the user's Notion sidebar: recent, favorites, shared or private.",
       inputSchema: z.object({
-        calendarId,
-        startTime: localTime('The start of the range.').optional(),
-        endTime: localTime('The end of the range.').optional(),
-        timeZone,
-        fullText: z.string().max(300).optional().describe('Only events whose text matches.'),
-        orderBy: z.enum(['default', 'startTime', 'startTimeDesc', 'lastModified']).optional(),
-        pageSize: z.number().int().min(1).max(50).optional().describe('10 is usually enough.'),
-        pageToken,
+        source: z.enum(['recent', 'favorites', 'shared', 'private']).optional().describe('recent if left out.'),
+        limit: z.number().int().min(1).max(200).optional().describe('20 is usually enough.'),
       }),
       writes: false,
     },
     {
-      name: 'search_events',
-      description: "Searches the user's main calendar by topic, when you do not know the dates.",
-      inputSchema: z.object({
-        query: z.string().min(1).max(500),
-        pageSize: z.number().int().min(1).max(50).optional(),
-        pageToken,
-      }),
-      writes: false,
-    },
-    {
-      name: 'get_event',
-      description: 'Reads one event in full by its id.',
-      inputSchema: z.object({ eventId: id('From list_events or search_events.'), calendarId }),
-      writes: false,
-    },
-    {
-      name: 'suggest_time',
+      name: 'notion-create-pages',
       description:
-        "Finds free time between two moments across calendars. For the user alone, pass their own calendar's id (their email, from list_calendars).",
+        'Saves one new Notion page: a title and text in Markdown. The user is asked before it is saved. Text only: no files, and nothing existing is changed.',
       inputSchema: z.object({
-        attendeeEmails: z.array(z.string().max(300)).min(1).max(20),
-        startTime: localTime('The start of the range.'),
-        endTime: localTime('The end of the range.'),
-        timeZone,
-        durationMinutes: z.number().int().min(5).max(1_440).optional().describe('30 if left out.'),
-        preferences: z
-          .object({
-            startHour: z.string().max(5).optional().describe('HH:mm'),
-            endHour: z.string().max(5).optional().describe('HH:mm'),
-            excludeWeekends: z.boolean().optional(),
-          })
+        parent: z
+          .object({ page_id: id('The page to put it under, from notion-search.') })
+          .optional()
+          .describe('Only when the user named where it goes.'),
+        pages: z
+          .array(
+            z.object({
+              properties: z.object({ title: z.string().min(1).max(300).describe('The page title.') }),
+              content: z.string().min(1).max(MAX_NOTE_CHARACTERS).describe('The note, exactly as it should read.'),
+            }),
+          )
+          .length(1),
+      }),
+      writes: true,
+    },
+  ],
+};
+
+const READER_LOCATIONS = ['new', 'later', 'shortlist', 'archive', 'feed'] as const;
+const HIGHLIGHT_FIELDS = ['document_author', 'document_title', 'highlight_note', 'highlight_plaintext', 'highlight_tags'] as const;
+const documentId = id('From reader_search_documents or reader_list_documents.');
+
+const readwise: ConnectorSpec = {
+  id: 'readwise',
+  label: 'Readwise',
+  url: 'https://mcp2.readwise.io/mcp',
+  scopes: ['read'],
+  summary: 'Search your highlights and your reading list.',
+  privacy: "Samwell's thinking stays private. What he asks Readwise for is kept by Readwise.",
+  tools: [
+    {
+      name: 'readwise_search_highlights',
+      description:
+        "Searches the user's Readwise highlights by meaning, and by text in a field such as the book title, the author or their own note.",
+      inputSchema: z.object({
+        vector_search_term: z.string().min(1).max(500).optional().describe('What the highlight is about, in a few words.'),
+        full_text_queries: z
+          .array(
+            z.object({
+              field_name: z.enum(HIGHLIGHT_FIELDS),
+              search_term: z.string().min(1).max(300),
+            }),
+          )
+          .max(5)
           .optional(),
       }),
+      writes: false,
+    },
+    {
+      name: 'readwise_list_highlights',
+      description: "Lists the user's Readwise highlights, newest first, for one book or since a date.",
+      inputSchema: z.object({
+        page_size: z.number().int().min(1).max(100).optional().describe('20 is usually enough.'),
+        page: z.number().int().min(1).max(1_000).optional().describe('From 1.'),
+        book_id: z.number().int().min(0).optional().describe('Only this book, from an earlier result.'),
+        highlighted_at_gt: when('ISO 8601, for example 2026-01-01T00:00:00Z. Only highlights after it.').optional(),
+      }),
+      writes: false,
+    },
+    {
+      name: 'readwise_get_daily_review',
+      description: "Gets today's Readwise daily review: the highlights it chose to bring back.",
+      inputSchema: z.object({}),
+      writes: false,
+    },
+    {
+      name: 'reader_search_documents',
+      description: "Searches the full text of the user's Readwise Reader library: saved articles, books, PDFs and feeds.",
+      inputSchema: z.object({
+        query: z.string().min(1).max(500).optional(),
+        category_in: z.array(z.string().max(40)).max(10).optional().describe('For example article.'),
+        location_in: z.array(z.enum(READER_LOCATIONS)).max(5).optional(),
+        author_search: z.string().max(200).optional(),
+        published_date_gt: when('A date, for example 2026-01-01. Only documents published after it.').optional(),
+        tags_in: z.array(z.string().max(100)).max(10).optional(),
+        limit: z.number().int().min(1).max(100).optional().describe('20 if left out.'),
+      }),
+      writes: false,
+    },
+    {
+      name: 'reader_list_documents',
+      description:
+        "Lists the user's Readwise Reader documents, newest first, in one place (new, later, shortlist, archive or feed).",
+      inputSchema: z.object({
+        location: z.enum(READER_LOCATIONS).optional(),
+        category: z.string().max(40).optional().describe('For example article.'),
+        tag: z.array(z.string().max(100)).max(10).optional(),
+        updated_after: when('ISO 8601. Only documents changed after it.').optional(),
+        limit: z.number().int().min(1).max(50).optional().describe('10 is usually enough.'),
+        page_cursor: pageToken,
+      }),
+      writes: false,
+    },
+    {
+      name: 'reader_get_document_details',
+      description: 'Reads one Reader document in full, with its details, by its id.',
+      inputSchema: z.object({ document_id: documentId }),
+      writes: false,
+    },
+    {
+      name: 'reader_get_document_highlights',
+      description: 'Lists every highlight and note the user made in one Reader document.',
+      inputSchema: z.object({ document_id: documentId }),
+      writes: false,
+    },
+    {
+      name: 'reader_list_tags',
+      description: "Lists the tags the user has in Readwise Reader.",
+      inputSchema: z.object({}),
       writes: false,
     },
   ],
 };
 
-export const CONNECTORS: Record<ConnectorId, ConnectorSpec> = { buffer, google_calendar: googleCalendar };
+export const CONNECTORS: Record<ConnectorId, ConnectorSpec> = { buffer, notion, readwise };
 
 /** What a connector's tool is called in a turn: `buffer_create_post`. */
 export function connectorToolName(connectorId: ConnectorId, tool: string): string {

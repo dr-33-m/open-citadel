@@ -53,6 +53,19 @@ describe('asking before a connector writes', () => {
     ]);
   });
 
+  it('shows a Notion note with its title and its words, and says nothing existing is changed', () => {
+    const copy = connectorApprovalCopy('notion_notion-create-pages', {
+      pages: [{ properties: { title: 'On slow reading' }, content: 'Notes from today.' }],
+    })!;
+    expect(copy.title).toBe('Save this note to Notion?');
+    expect(copy.body).toContain('Nothing already in Notion is changed');
+    expect(copy.fields).toEqual([
+      { label: 'TITLE', value: 'On slow reading' },
+      { label: 'NOTE', value: 'Notes from today.' },
+    ]);
+    expect(copy.once).toBe(true);
+  });
+
   it('leaves every other tool to the usual wording', () => {
     expect(connectorApprovalCopy('delete_highlight', { id: '1' })).toBeNull();
   });
@@ -61,7 +74,8 @@ describe('asking before a connector writes', () => {
 describe('the line while a connector is in hand', () => {
   it('names the service, and says when it is waiting on them', () => {
     expect(connectorToolStatus('buffer_list_posts')).toBe('Asking Buffer…');
-    expect(connectorToolStatus('google_calendar_list_events')).toBe('Asking Google Calendar…');
+    expect(connectorToolStatus('readwise_reader_list_tags')).toBe('Asking Readwise…');
+    expect(connectorToolStatus('notion_notion-create-pages')).toBe('Waiting for your OK…');
     expect(connectorToolStatus('buffer_create_post')).toBe('Waiting for your OK…');
     expect(connectorToolStatus('buffer_create_post', { allowed: true })).toBe('Sending it to Buffer…');
     expect(connectorToolStatus('search_library')).toBeNull();

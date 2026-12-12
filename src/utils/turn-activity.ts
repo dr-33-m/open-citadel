@@ -222,17 +222,25 @@ const CONNECTOR_TITLES: Record<string, [string, string]> = {
   buffer_list_ideas: ['Looking through your Buffer ideas', 'Looked through your Buffer ideas'],
   buffer_create_post: ['Preparing a post for Buffer', 'Sent a post to Buffer'],
   buffer_create_idea: ['Preparing an idea for Buffer', 'Saved an idea to Buffer'],
-  google_calendar_list_calendars: ['Looking over your Google calendars', 'Looked over your Google calendars'],
-  google_calendar_list_events: ['Checking your Google Calendar', 'Checked your Google Calendar'],
-  google_calendar_search_events: ['Searching your Google Calendar', 'Searched your Google Calendar'],
-  google_calendar_get_event: ['Reading a Google Calendar event', 'Read a Google Calendar event'],
-  google_calendar_suggest_time: ['Looking for free time in Google Calendar', 'Looked for free time in Google Calendar'],
+  'notion_notion-search': ['Searching your Notion', 'Searched your Notion'],
+  'notion_notion-fetch': ['Reading a Notion page', 'Read a Notion page'],
+  'notion_notion-list-pages': ['Looking through your Notion pages', 'Looked through your Notion pages'],
+  'notion_notion-create-pages': ['Preparing a note for Notion', 'Saved a note to Notion'],
+  readwise_readwise_search_highlights: ['Searching your Readwise highlights', 'Searched your Readwise highlights'],
+  readwise_readwise_list_highlights: ['Looking through your Readwise highlights', 'Looked through your Readwise highlights'],
+  readwise_readwise_get_daily_review: ['Opening your Readwise daily review', 'Opened your Readwise daily review'],
+  readwise_reader_search_documents: ['Searching your Reader library', 'Searched your Reader library'],
+  readwise_reader_list_documents: ['Looking through your Reader library', 'Looked through your Reader library'],
+  readwise_reader_get_document_details: ['Reading a Reader document', 'Read a Reader document'],
+  readwise_reader_get_document_highlights: ['Reading the highlights in a Reader document', 'Read the highlights in a Reader document'],
+  readwise_reader_list_tags: ['Looking over your Reader tags', 'Looked over your Reader tags'],
 };
 
 /** What a write that did not happen is called: never "Sent", when nothing was. */
 const UNSENT_TITLES: Record<string, string> = {
   buffer_create_post: 'A post for Buffer',
   buffer_create_idea: 'An idea for Buffer',
+  'notion_notion-create-pages': 'A note for Notion',
 };
 
 /** A connector call's titles, or null if it is not one. A tool with no wording yet still names its service. */

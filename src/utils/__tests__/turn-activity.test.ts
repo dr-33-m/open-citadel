@@ -156,7 +156,7 @@ describe('connector steps', () => {
       for (const tool of CONNECTORS[id].tools) {
         const name = connectorToolName(id, tool.name);
         for (const title of [titleOf(name), titleOf(name, { output: {} })]) {
-          expect(title, name).toMatch(/Buffer|Google/);
+          expect(title, name).toMatch(/Buffer|Notion|Readwise|Reader/);
           expect(title, name).not.toContain('—');
         }
       }
@@ -172,8 +172,8 @@ describe('connector steps', () => {
 
   it('says when a service could not do it', () => {
     const [step] = turnActivity(
-      conversation([call('a', 'google_calendar_list_events', {}, { output: { error: 'not reachable' } })]),
+      conversation([call('a', 'readwise_reader_search_documents', {}, { output: { error: 'not reachable' } })]),
     ).steps;
-    expect(step).toMatchObject({ title: 'Checked your Google Calendar', status: 'failed', detail: 'Could not be done' });
+    expect(step).toMatchObject({ title: 'Searched your Reader library', status: 'failed', detail: 'Could not be done' });
   });
 });

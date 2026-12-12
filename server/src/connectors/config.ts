@@ -31,8 +31,10 @@ export interface Provider {
   /** Added to the sign-in address. */
   authorizeParams?: Record<string, string>;
   /**
-   * A client registered by hand and kept in the environment. Without it the
-   * server registers itself with the provider the first time somebody connects.
+   * A client registered by hand and kept in the environment, for a provider
+   * that does not let a client register itself (Google Calendar was one). No
+   * provider uses it today. Without it the server registers itself with the
+   * provider the first time somebody connects.
    */
   staticClient?: (env: Env) => OAuthClient | null;
 }
@@ -42,17 +44,15 @@ export const PROVIDERS: Record<ConnectorId, Provider> = {
     issuer: 'https://auth.buffer.com',
     revocationUrl: 'https://auth.buffer.com/token/revocation',
   },
-  google_calendar: {
-    issuer: 'https://accounts.google.com',
-    revocationUrl: 'https://oauth2.googleapis.com/revoke',
-    // Without these Google gives no refresh token, and the connection would
-    // be dead within the hour.
-    authorizeParams: { access_type: 'offline', prompt: 'consent' },
-    staticClient: (env) => {
-      const client_id = env.GOOGLE_CALENDAR_CLIENT_ID?.trim();
-      const client_secret = env.GOOGLE_CALENDAR_CLIENT_SECRET?.trim();
-      return client_id && client_secret ? { client_id, client_secret } : null;
-    },
+  // Both advertise their own sign-in and take clients that register themselves.
+  notion: {
+    issuer: 'https://mcp.notion.com',
+    // The revocation endpoint Notion's own metadata names.
+    revocationUrl: 'https://mcp.notion.com/token',
+  },
+  readwise: {
+    issuer: 'https://readwise.io/o/',
+    revocationUrl: 'https://readwise.io/o/revoke-token/',
   },
 };
 
