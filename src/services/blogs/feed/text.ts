@@ -3,6 +3,8 @@
  * first picture worth showing. Pure; the reader itself never sees this, it
  * gets the HTML.
  */
+import { stripMarkup } from 'samwell-shared';
+
 import { decodeEntities } from '@/utils/html-entities';
 import { resolveUrl } from '@/utils/urls';
 
@@ -10,18 +12,14 @@ import { resolveUrl } from '@/utils/urls';
 export const SUMMARY_LENGTH = 280;
 
 /** Tags whose content is never prose. */
-const HIDDEN = /<(script|style|noscript|template|svg|iframe|figcaption)\b[\s\S]*?<\/\1\s*>/gi;
+const HIDDEN = new Set(['script', 'style', 'noscript', 'template', 'svg', 'iframe', 'figcaption']);
 /** Tags that end a line of text, so words either side of them do not run together. */
-const BREAKS = /<\/?(p|div|br|li|ul|ol|h[1-6]|blockquote|tr|td|th|section|article|figure|pre|hr)\b[^>]*>/gi;
+const BREAKS = new Set(['p', 'div', 'br', 'li', 'ul', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'tr', 'td', 'th', 'section', 'article', 'figure', 'pre', 'hr']);
 
 /** A fragment of HTML as one line of plain text. */
 export function htmlToText(html: string): string {
   return decodeEntities(
-    html
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(HIDDEN, ' ')
-      .replace(BREAKS, ' ')
-      .replace(/<[^>]+>/g, ''),
+    stripMarkup(html, { skip: HIDDEN, tagText: (name) => (BREAKS.has(name) ? ' ' : undefined), otherText: '', removedText: ' ' }),
   )
     .replace(/\s+/g, ' ')
     .trim();
@@ -38,7 +36,9 @@ export function summarize(text: string, max = SUMMARY_LENGTH): string | null {
   return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).replace(/[\s.,;:!?-]+$/, '')}…`;
 }
 
-const IMG_SRC = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/i;
+const IMG_SRC = /\bsrc\s*=\s*(["'])(.*?)\1/i;
+/** An `<img>` longer than this is not a picture tag. */
+const MAX_IMG_TAG = 4_000;
 
 /**
  * The first image in a post, as an absolute address. Never an inline `data:`
@@ -47,12 +47,22 @@ const IMG_SRC = /<img\b[^>]*?\bsrc\s*=\s*(["'])(.*?)\1/i;
  */
 export function firstImage(html: string | null, base: string | null): string | null {
   if (!html) return null;
-  let rest = html;
-  for (let i = 0; i < 5; i++) {
-    const match = rest.match(IMG_SRC);
-    if (!match || match.index == null) return null;
-    const tag = rest.slice(match.index, rest.indexOf('>', match.index) + 1);
-    rest = rest.slice(match.index + match[0].length);
+  // Tag by tag, each looked at once: a pattern for "an img with a src" started again from each
+  // `<img` and ran to the end of the post when there was none.
+  const lower = html.toLowerCase();
+  let at = 0;
+  for (let seen = 0; seen < 5; ) {
+    const open = lower.indexOf('<img', at);
+    if (open === -1) return null;
+    at = open + 4;
+    if (/\w/.test(lower.charAt(at))) continue;
+    const close = html.indexOf('>', open);
+    if (close === -1) return null;
+    at = close + 1;
+    const tag = html.slice(open, close + 1);
+    const match = tag.length <= MAX_IMG_TAG ? IMG_SRC.exec(tag) : null;
+    if (!match) continue;
+    seen += 1;
     const src = decodeEntities(match[2]);
     if (src.startsWith('data:')) continue;
     if (/\b(width|height)\s*=\s*["']?1["'\s>]/i.test(tag)) continue;

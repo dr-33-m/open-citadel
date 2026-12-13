@@ -30,3 +30,4 @@ export * from './time-map';
 export * from './transcripts';
 export * from './voices';
 export * from './web-search';
+export * from './html-text';

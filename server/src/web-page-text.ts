@@ -4,6 +4,8 @@
  */
 import { isIP } from 'node:net';
 
+import { firstElementText, stripMarkup } from 'samwell-shared';
+
 /** Whether an address is one the public can reach, rather than this server's own network. */
 export function isPublicAddress(address: string): boolean {
   const lower = address.toLowerCase().replace(/^\[|\]$/g, '');
@@ -72,16 +74,23 @@ function decodeEntities(text: string): string {
   });
 }
 
+/** Elements whose contents are not the page's words. */
+const SKIPPED = new Set(['script', 'style', 'noscript', 'svg', 'template', 'nav', 'footer', 'head', 'form', 'title']);
+/** Elements whose end is a line break. */
+const BLOCK_END = new Set(['p', 'div', 'section', 'article', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr', 'blockquote']);
+
+/** The words of a page, in one pass (`stripMarkup`): never a pattern that starts again from each `<`. */
+const readableText = (html: string): string =>
+  stripMarkup(html, {
+    skip: SKIPPED,
+    tagText: (name, closing) => (name === 'br' || (closing && BLOCK_END.has(name)) ? '\n' : undefined),
+    otherText: ' ',
+  });
+
 /** A page's title and its readable words, up to `maxChars`. */
 export function pageText(html: string, maxChars: number): { title: string | null; text: string; cut: boolean } {
-  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  const words = decodeEntities(
-    html
-      .replace(/<!--[\s\S]*?-->/g, ' ')
-      .replace(/<(script|style|noscript|svg|template|nav|footer|head|form|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-      .replace(/<\/(p|div|section|article|h[1-6]|li|tr|blockquote)\s*>|<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]+>/g, ' '),
-  )
+  const title = firstElementText(html, 'title');
+  const words = decodeEntities(readableText(html))
     .replace(/[ \t\r\f]+/g, ' ')
     .replace(/\n\s*/g, '\n')
     .replace(/\n{2,}/g, '\n')

@@ -55,6 +55,28 @@ function tidy(blocks: NoteBlock[]): NoteBlock[] {
   return result;
 }
 
+/**
+ * `source.split(/(<[^>]*>)/)`, in one pass. That pattern starts again from each
+ * `<` and runs to the end of the notes when there is no `>`, and a feed
+ * decides what the notes are: the same tokens, without the square.
+ */
+function splitTags(source: string): string[] {
+  const tokens: string[] = [];
+  let at = 0;
+  while (at < source.length) {
+    const open = source.indexOf("<", at);
+    const close = open === -1 ? -1 : source.indexOf(">", open + 1);
+    if (close === -1) {
+      tokens.push(source.slice(at));
+      break;
+    }
+    if (open > at) tokens.push(source.slice(at, open));
+    tokens.push(source.slice(open, close + 1));
+    at = close + 1;
+  }
+  return tokens;
+}
+
 export function parseShowNotes(input: string | null | undefined): NoteBlock[] {
   if (!input) return [];
   const source = input.trim();
@@ -79,7 +101,7 @@ export function parseShowNotes(input: string | null | undefined): NoteBlock[] {
     current = { kind, spans: [] };
   };
 
-  for (const token of source.split(/(<[^>]*>)/)) {
+  for (const token of splitTags(source)) {
     if (!token) continue;
     if (token[0] !== "<") {
       if (dropping > 0) continue;
