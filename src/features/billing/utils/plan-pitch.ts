@@ -14,7 +14,7 @@ export type Pitch = 'mentor' | 'voices';
 export const PITCH_COPY: Record<Pitch, { title: string; line: string; sheetTitle: string }> = {
   mentor: {
     title: 'Personal mentor.',
-    line: 'Samwell guides you with the best AI brains.',
+    line: 'Samwell guides you, and picks the right brain for every question.',
     sheetTitle: '+ Personal Mentor',
   },
   voices: {

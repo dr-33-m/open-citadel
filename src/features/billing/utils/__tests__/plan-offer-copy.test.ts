@@ -66,7 +66,7 @@ describe('a first-time buyer', () => {
       line: 'Your books and blogs read lively.',
     });
     expect(planScreen(NEW, { view: 'offer', selected: 'maester', price: '$6' }).line).toBe(
-      'Samwell guides you with the best AI brains.',
+      'Samwell guides you, and picks the right brain for every question.',
     );
   });
 
