@@ -13,6 +13,7 @@
  *
  * Everything here is pure and platform-free so it can be unit tested.
  */
+import { IMAGE_TOKEN_ESTIMATE, imagesIn } from 'samwell-shared';
 
 /**
  * Conservative chars-per-token divisor. English prose averages ~4 chars per
@@ -35,9 +36,25 @@ export const MESSAGE_OVERHEAD_TOKENS = 6;
  */
 export const COMPACT_AT_RATIO = 0.75;
 
-export function estimateTokens(text: string): number {
-  if (!text) return MESSAGE_OVERHEAD_TOKENS;
-  return Math.ceil(text.length / CHARS_PER_TOKEN) + MESSAGE_OVERHEAD_TOKENS;
+/**
+ * A message's cost in tokens: its words by length, and a flat figure for each
+ * image, whose encoded bytes are not words. See `IMAGE_TOKEN_ESTIMATE`.
+ */
+export function estimateTokens(content: string | readonly unknown[]): number {
+  const text = typeof content === 'string' ? content : wordsIn(content);
+  const images = imagesIn(content).length * IMAGE_TOKEN_ESTIMATE;
+  return Math.ceil(text.length / CHARS_PER_TOKEN) + images + MESSAGE_OVERHEAD_TOKENS;
+}
+
+/** The text parts of a message's content, run together. */
+function wordsIn(parts: readonly unknown[]): string {
+  return parts
+    .map((part) => {
+      const { content, text } = (part ?? {}) as { content?: unknown; text?: unknown };
+      if (typeof content === 'string') return content;
+      return typeof text === 'string' ? text : '';
+    })
+    .join('');
 }
 
 /**

@@ -67,7 +67,7 @@ export async function suggestTags(input: SuggestTagsInput): Promise<string[]> {
     goal: clamp(goal ?? undefined, 200),
   };
 
-  const { samwellMode, cloudBaseUrl, cloudModelId } = useSettingsStore.getState();
+  const { samwellMode, cloudBaseUrl } = useSettingsStore.getState();
 
   if (samwellMode === 'cloud') {
     if (!cloudBaseUrl) {
@@ -83,7 +83,7 @@ export async function suggestTags(input: SuggestTagsInput): Promise<string[]> {
       res = await fetch(`${cloudBaseUrl}/tags/suggest`, {
         method: 'POST',
         headers: await cloudJsonHeaders(),
-        body: JSON.stringify({ ...payload, modelId: cloudModelId }),
+        body: JSON.stringify(payload),
         signal: controller.signal,
       });
     } catch {

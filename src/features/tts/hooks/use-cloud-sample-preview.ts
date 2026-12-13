@@ -35,11 +35,12 @@ export function useCloudSamplePreview(modelId: string | null) {
   }, [stopPlayer]);
 
   const preview = useCallback(
-    async (voice: string) => {
+    /** `model` for a list that mixes voices from several, as the paywall's does. */
+    async (voice: string, model: string | null = modelId) => {
       stopPlayer();
       setPreviewError(null);
       setAudible(false);
-      const url = modelId ? sampleUrl(modelId, voice) : null;
+      const url = model ? sampleUrl(model, voice) : null;
       if (!url) {
         setPreviewError('Samples are not available in this build.');
         return;

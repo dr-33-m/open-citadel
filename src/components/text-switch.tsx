@@ -12,6 +12,9 @@ import { useThemeTokens } from '@/hooks/use-theme-tokens';
 /** `base` (180ms): the same travel as the app's other switches. */
 const TIMING = { duration: motion.base, easing };
 
+/** The caption under a label: the label's face, a step smaller. */
+const CAPTION = { fontSize: 9, lineHeight: 12 } as const;
+
 export type TextSwitchOption<T extends string> = {
   value: T;
   /** As drawn: a short word, in the label face. */
@@ -22,6 +25,11 @@ export type TextSwitchOption<T extends string> = {
    * lock (a plan, say) is the caller's to offer.
    */
   locked?: boolean;
+  /**
+   * A second, smaller line under the label, for what is worth knowing before
+   * switching (how long a voice lasts). A switch with any is drawn taller.
+   */
+  caption?: string | null;
   /** What a screen reader says in place of the label. */
   accessibilityLabel?: string;
   /**
@@ -96,6 +104,7 @@ export function TextSwitch<T extends string>({ options, value, onChange }: TextS
   }));
 
   const cellWidth = { width: `${100 / count}%` as const };
+  const captioned = options.some((option) => option.caption);
 
   const measure = (event: LayoutChangeEvent) => {
     row.set(event.nativeEvent.layout.width);
@@ -129,17 +138,35 @@ export function TextSwitch<T extends string>({ options, value, onChange }: TextS
             // "i" outside. Room at the end for the mark, so a label never runs
             // under it.
             style={cellWidth}
-            className={cn('h-10 flex-row items-center justify-center px-1', (option.onInfo || option.locked) && 'pr-8')}
+            className={cn(
+              'flex-row items-center justify-center px-1',
+              captioned ? 'h-12' : 'h-10',
+              (option.onInfo || option.locked) && 'pr-8',
+            )}
             onPress={selected ? undefined : press}
             haptic="select"
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={option.accessibilityLabel ?? option.label}
           >
-            {/* One line whatever the type size: three long names share a row. */}
-            <ThemedText type="labelSm" color={color} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} className="shrink">
-              {option.label}
-            </ThemedText>
+            {/* One line each whatever the type size: three long names share a row. */}
+            <View className="shrink items-center">
+              <ThemedText type="labelSm" color={color} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {option.label}
+              </ThemedText>
+              {option.caption ? (
+                <ThemedText
+                  type="labelSm"
+                  color={tokens['--color-muted-foreground']}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                  style={CAPTION}
+                >
+                  {option.caption}
+                </ThemedText>
+              ) : null}
+            </View>
             {/* A padlock and an "i" sit in the same place, at the cell's end,
                 so a tab's mark is always where the eye expects it. */}
             {option.locked ? (

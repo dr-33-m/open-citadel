@@ -27,7 +27,7 @@ export function TtsSettingsSheet({ visible, onClose, nested = false, cloudOnly =
     <Sheet visible={visible} onClose={onClose} maxHeightRatio={0.9} scrollable stackBehavior={nested ? 'push' : undefined}>
       <PageFade edges="both" surface="popover">
         <Sheet.ScrollView contentContainerClassName="px-6 pb-6 pt-2">
-          <TtsSettingsPanel onDone={onClose} surface="popover" cloudOnly={cloudOnly} />
+          <TtsSettingsPanel onDone={onClose} cloudOnly={cloudOnly} />
         </Sheet.ScrollView>
       </PageFade>
     </Sheet>

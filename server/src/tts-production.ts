@@ -11,6 +11,7 @@ import { canEncodeMp3, pcmToMp3 } from './tts-encode.js';
 import { speechCharging } from './tts-billing.js';
 import { createSpeechGuards } from './tts-guards.js';
 import { voiceCatalog } from './voice-catalog.js';
+import { voiceApiKey } from './voice-key.js';
 
 export const ttsRoutes = createTtsRoutes({
   identify: readIdentity,
@@ -20,7 +21,7 @@ export const ttsRoutes = createTtsRoutes({
   recordUsageEvent,
   updateUsageEvent,
   guards: createSpeechGuards(),
-  apiKey: () => process.env.OPENROUTER_API_KEY,
+  apiKey: () => voiceApiKey(),
   // Gemini makes PCM alone; the app is sent MP3 all the same where ffmpeg is here.
   encodeMp3: canEncodeMp3() ? (source, shape, onSourceBytes) => pcmToMp3(source, shape, { onSourceBytes }) : null,
 });

@@ -3,6 +3,7 @@ import { useNavigation, useRouter } from 'expo-router';
 import React from 'react';
 
 import type { SleepChoice } from '@/features/podcasts/utils/setting-choices';
+import { withoutRoute } from '@/features/podcasts/utils/without-route';
 import { seekTo, setSleepTimer, setSpeed, skipBy, togglePlayback } from '@/services/player';
 import { usePlayer, type SleepTimer } from '@/stores/player';
 
@@ -31,10 +32,8 @@ export function usePlayerControls({ skipBackSec, skipForwardSec, sleep }: { skip
     // stopped there): `back` would close that screen instead. The player
     // leaves the stack from under it, so going back from it lands where the
     // player was opened from rather than on an empty player.
-    navigation.dispatch((state) => {
-      const routes = state.routes.filter((r) => r.key !== route.key);
-      return CommonActions.reset({ ...state, routes, index: routes.length - 1 });
-    });
+    const state = navigation.getState();
+    if (state) navigation.dispatch(CommonActions.reset(withoutRoute(state, route.key)));
   }, [hasSomething, navigation, route.key, router]);
 
   const sleepChoice: SleepChoice = sleep?.kind === 'end' ? 'end' : sleep?.kind === 'time' ? sleep.minutes : 'off';

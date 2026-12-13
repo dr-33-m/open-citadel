@@ -5,12 +5,11 @@ import {
   JournalModelSchema,
   JournalRequestSchema,
   JournalResponseSchema,
-  modelsForPlan,
   normalizeJournalWriteUp,
 } from 'samwell-shared';
 
 import { readEntitlement } from './billing.js';
-import { listCloudModels, recordUsageEvent, resolveModelId } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
 import { runStructuredAnalysis } from './structured-analysis.js';
@@ -44,13 +43,7 @@ journalRoutes.post('/notes', async (c) => {
     return c.json({ error: 'no_subscription' }, 402);
   }
 
-  // The plan's own models, so a stale client asking for one above its plan
-  // lands on the plan's default rather than a model the house pays more for.
-  const planModels = modelsForPlan(await listCloudModels(), entitlement.plan);
-  const modelId = resolveModelId(
-    parsed.data.modelId,
-    planModels.map((model) => model.id),
-  );
+  const modelId = await getUtilityModelId();
   const usageEventId = `journal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   await recordUsageEvent({
@@ -61,11 +54,10 @@ journalRoutes.post('/notes', async (c) => {
     kind: 'journal_notes',
   });
 
-  const { modelId: _requestedModel, ...payload } = parsed.data;
   const result = await runStructuredAnalysis({
     modelId,
     systemPrompts: [JOURNAL_PROMPT],
-    messages: [{ role: 'user', content: JSON.stringify(payload) }],
+    messages: [{ role: 'user', content: JSON.stringify(parsed.data) }],
     schema: JournalModelSchema,
     usageEventId,
     failureCode: 'journal_notes_failed',

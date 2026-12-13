@@ -1,4 +1,5 @@
 import { SAMWELL_CLOUD_BASE_URL } from '@/constants/samwell-cloud';
+import { isCloudUrl } from '@/lib/network/cloud-url';
 
 type Fetch = typeof globalThis.fetch;
 type Options = {
@@ -40,7 +41,7 @@ export function identifyCloudFetches({ headers, onUpgradeRequired }: Options): v
   if (original[WRAPPED] || SAMWELL_CLOUD_BASE_URL.length === 0) return;
 
   const identifying: Fetch & { [WRAPPED]?: true } = (input, init) => {
-    if (!urlOf(input).startsWith(SAMWELL_CLOUD_BASE_URL)) return original(input, init);
+    if (!isCloudUrl(urlOf(input), SAMWELL_CLOUD_BASE_URL)) return original(input, init);
     return original(input, withHeaders(input, init, headers)).then((response) => {
       if (response.status === 426) onUpgradeRequired(response.clone());
       return response;

@@ -194,11 +194,13 @@ describe('POST /tts/speak', () => {
     expect(speechCalls).toHaveLength(0);
   });
 
-  it('names the plan a locked voice needs', async () => {
+  it('reads in the dearest voice on the cheapest plan', async () => {
     await seedPlan('maester');
     const response = await speak({ modelId: 'elevenlabs/eleven-v4', voice: 'george', text: 'Hello.' });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: 'plan_required', plan: 'archmaester' });
+    expect(response.status).toBe(200);
+    expect(speechCalls).toHaveLength(1);
+    await response.arrayBuffer();
+    await Promise.all(settles);
   });
 
   it('refuses an empty balance with the numbers, and closes the event', async () => {

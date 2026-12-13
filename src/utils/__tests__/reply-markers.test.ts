@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { plainReply, replyMarkerPattern } from '../reply-markers';
+import { plainReply, replyMarkerPattern, replyPreview } from '../reply-markers';
 
 describe('plainReply', () => {
   it('drops the cards and closes the gaps they leave', () => {
@@ -39,5 +39,25 @@ describe('replyMarkerPattern', () => {
 
   it('copies a reply without its show and episode cards', () => {
     expect(plainReply('Try this one:\n\n[[episode:ep-2]]\n\nfrom [[podcast:pod-1]].')).toBe('Try this one:\n\nfrom .');
+  });
+});
+
+describe('replyPreview', () => {
+  it('drops markers and the space before a full stop', () => {
+    expect(replyPreview('Yes, you have *Dune* [[book:bk-1]]. Enjoy.')).toBe('Yes, you have Dune. Enjoy.');
+  });
+
+  it('shows markdown as the words it wraps', () => {
+    expect(replyPreview('The latest is **v26 (LTS)**, see [the notes](https://x.test/a).')).toBe(
+      'The latest is v26 (LTS), see the notes.',
+    );
+  });
+
+  it('makes one line of a list', () => {
+    expect(replyPreview('## Your books\n\n- _Dune_\n- `Walden`\n1. Emma')).toBe('Your books Dune Walden Emma');
+  });
+
+  it('leaves underscores and stars that are not markdown', () => {
+    expect(replyPreview('set snake_case_name to 2 * 3 * 4')).toBe('set snake_case_name to 2 * 3 * 4');
   });
 });

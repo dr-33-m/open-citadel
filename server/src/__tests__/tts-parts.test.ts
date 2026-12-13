@@ -130,12 +130,11 @@ describe('voice metadata', () => {
         pricing: { prompt: '0.0000005', completion: '0.000009' },
         supported_voices: ['Zephyr', 'Kore'],
       },
-      { minPlan: 'grand_maester', defaultVoice: 'Kore' },
+      { defaultVoice: 'Kore' },
     );
     expect(model).toMatchObject({
       label: 'Gemini 3.8 Flash',
       maker: 'Google',
-      minPlan: 'grand_maester',
       maxCharacters: 1_500,
       speedSupported: false,
       // OpenRouter does not say which formats a maker takes: PCM until told.
@@ -145,10 +144,10 @@ describe('voice metadata', () => {
     });
     const told = toVoiceModel(
       { id: 'hexgrad/kokoro-82m', name: 'Kokoro', supported_voices: ['af_heart'] },
-      { minPlan: 'maester', formats: ['mp3'] },
+      { formats: ['mp3'] },
     );
     expect(told?.formats).toEqual(['pcm', 'mp3']);
-    expect(toVoiceModel({ id: 'fish-audio/s2-pro', name: 'Fish', supported_voices: null }, { minPlan: 'archmaester' })).toBeNull();
+    expect(toVoiceModel({ id: 'fish-audio/s2-pro', name: 'Fish', supported_voices: null }, {})).toBeNull();
   });
 
   it('refreshes prices and voices without ever blanking them', async () => {
@@ -172,6 +171,52 @@ describe('voice metadata', () => {
       const eleven = await catalog.find('elevenlabs/eleven-v4');
       expect(eleven?.pricePerMillionCharacters).toBe(40);
       expect(eleven?.voices.length).toBe(21);
+    } finally {
+      client.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('opens every voice to every plan on the next boot, whatever its row said', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'samwell-voices-'));
+    const client = createClient({ url: `file:${join(dir, 'test.db')}` });
+    try {
+      // The table as production has it: voices gated by plan.
+      await client.execute(VOICE_MODELS_DDL);
+      for (const [index, [id, minPlan]] of [
+        ['hexgrad/kokoro-82m', 'maester'],
+        ['google/gemini-3.8-flash-tts', 'grand_maester'],
+        ['elevenlabs/eleven-v4', 'archmaester'],
+      ].entries()) {
+        await client.execute({
+          sql: `INSERT INTO cloud_voice_models (id, label, maker, description, min_plan, sort_order,
+                  max_characters, voices, default_voice, created_at_ms, updated_at_ms)
+                VALUES (?, 'L', 'M', 'D', ?, ?, 1500, '["Kore"]', 'Kore', 0, 0)`,
+          args: [id, minPlan, index],
+        });
+      }
+      const plans = async () =>
+        (await client.execute('SELECT min_plan FROM cloud_voice_models ORDER BY sort_order')).rows.map((row) => row.min_plan);
+      const catalog = createVoiceCatalog(client);
+      await catalog.ensureSchema();
+      expect(await plans()).toEqual(['maester', 'maester', 'maester']);
+      await catalog.ensureSchema();
+      expect(await plans()).toEqual(['maester', 'maester', 'maester']);
+    } finally {
+      client.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('writes a new voice open to every plan', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'samwell-voices-'));
+    const client = createClient({ url: `file:${join(dir, 'test.db')}` });
+    try {
+      const catalog = createVoiceCatalog(client);
+      await catalog.ensureSchema();
+      await catalog.insert({ ...CLOUD_VOICE_CATALOG[0], id: 'someone/added-by-hand' });
+      const rows = (await client.execute('SELECT DISTINCT min_plan FROM cloud_voice_models')).rows;
+      expect(rows.map((row) => row.min_plan)).toEqual(['maester']);
     } finally {
       client.close();
       rmSync(dir, { recursive: true, force: true });
@@ -213,32 +258,31 @@ describe('voice figures', () => {
   it('sends Neurons and hours, never a price', () => {
     const figures = voiceFigures(CLOUD_VOICE_CATALOG, 'grand_maester');
     expect(JSON.stringify(figures)).not.toMatch(/price/i);
-    expect(figures.defaultModelId).toBe('google/gemini-3.8-flash-lite-tts');
+    expect(figures.defaultModelId).toBe('hexgrad/kokoro-82m');
     const lite = figures.models.find((m) => m.id === 'google/gemini-3.8-flash-lite-tts');
     expect(lite?.hours).toBe(14.6);
     expect(lite?.chapterCredits).toBeGreaterThan(0);
   });
 
-  it('counts a locked voice on the plan that opens it', () => {
+  it('counts every voice on the reader’s own plan, however dear', () => {
     const figures = voiceFigures(CLOUD_VOICE_CATALOG, 'maester');
-    expect(figures.models.find((m) => m.id === 'elevenlabs/eleven-v4-turbo')?.hours).toBe(22.2);
+    expect(figures.models.find((m) => m.id === 'elevenlabs/eleven-v4')?.hours).toBe(0.9);
     expect(figures.models.find((m) => m.id === 'hexgrad/kokoro-82m')?.hours).toBe(59.7);
   });
 
-  it('gives each voice its hours on every plan that reaches it, and none it does not', () => {
-    const kokoro = voiceFigures(CLOUD_VOICE_CATALOG, null).models[0];
-    expect(Object.keys(kokoro.hoursByPlan)).toEqual(['maester', 'grand_maester', 'archmaester']);
-    // The same voice lasts longer on a bigger grant.
-    expect(kokoro.hoursByPlan.archmaester).toBeGreaterThan(kokoro.hoursByPlan.maester as number);
-    const eleven = voiceFigures(CLOUD_VOICE_CATALOG, null).models.find((m) => m.id === 'elevenlabs/eleven-v4');
-    expect(Object.keys(eleven?.hoursByPlan ?? {})).toEqual(['archmaester']);
+  it('gives each voice its hours on every plan, and asks none of them', () => {
+    for (const model of voiceFigures(CLOUD_VOICE_CATALOG, null).models) {
+      expect(Object.keys(model.hoursByPlan)).toEqual(['maester', 'grand_maester', 'archmaester']);
+      expect(model.hoursByPlan.archmaester).toBeGreaterThan(model.hoursByPlan.maester as number);
+      expect(model).not.toHaveProperty('minPlan');
+    }
   });
 
-  it('describes every plan for the plan cards, with or without a reader', () => {
+  it('describes every plan for the plan sheets, with or without a reader', () => {
     const figures = voiceFigures(CLOUD_VOICE_CATALOG, null);
     expect(figures.defaultModelId).toBeNull();
-    expect(figures.byPlan.maester).toEqual({ makers: ['Kokoro'], defaultModelId: 'hexgrad/kokoro-82m', hours: 59.7 });
-    expect(figures.byPlan.archmaester.makers).toEqual(['Kokoro', 'Google', 'ElevenLabs']);
+    expect(figures.byPlan.maester).toEqual({ defaultModelId: 'hexgrad/kokoro-82m', hours: 59.7 });
+    expect(figures.byPlan.archmaester.defaultModelId).toBe('hexgrad/kokoro-82m');
   });
 
   it('lists Kokoro in English accents only', () => {

@@ -9,12 +9,10 @@ import {
     TrendingDown,
     TrendingUp,
 } from "@/components/icons";
-import { PageFade } from "@/components/scroll-fades";
 import { ThemedText } from "@/components/themed-text";
 import { Badge } from "@/components/ui/badge";
 import { GoldButton } from "@/components/ui/gold-button";
 import { PrefixIcon } from "@/components/ui/prefix-icon";
-import { Sheet } from "@/components/ui/sheet";
 import { ManagementRow } from "@/features/billing/components/management-row";
 import { PLAN_ICON } from "@/features/billing/utils/plan-icon";
 import type { PlanStanding } from "@/features/billing/utils/plan-standing";
@@ -39,8 +37,9 @@ export type PlanManageViewProps = {
 };
 
 /**
- * The plan somebody is on, and what can be done about it: the first face of
- * the management sheet, before a plan change takes its place.
+ * The plan somebody is on, and what can be done about it: the body of the
+ * management sheet, under its pinned title. A fragment, so the sheet's own
+ * spacing runs between these blocks.
  *
  * A bought plan has the store's rows under it (downgrade, restore, manage or
  * cancel). An insider plan has no store behind it, so none of those: nothing
@@ -66,15 +65,7 @@ export function PlanManageView({
   const buyingReplaces = standing.insider && canUpgrade;
 
   return (
-    <PageFade edges="both" surface="popover">
-      <Sheet.ScrollView contentContainerClassName="gap-5 px-6 pb-2 pt-2">
-        <View className="gap-1">
-          <ThemedText type="headlineSm">{standing.title}</ThemedText>
-          <ThemedText type="bodySm" color={mutedForeground}>
-            {standing.subtitle}
-          </ThemedText>
-        </View>
-
+    <>
         <View className="gap-2 bg-muted p-4">
           <View className="flex-row items-center justify-between gap-3">
             <ThemedText type="labelSm" color={mutedForeground}>
@@ -95,7 +86,7 @@ export function PlanManageView({
 
         {canUpgrade ? (
           <GoldButton
-            label="UPGRADE PLAN"
+            label="MORE NEURONS"
             icon={TrendingUp}
             size="compact"
             disabled={controlsDisabled}
@@ -103,7 +94,7 @@ export function PlanManageView({
           />
         ) : (
           <ThemedText type="bodySm" color={mutedForeground}>
-            You are on the highest plan.
+            You are on the largest plan.
           </ThemedText>
         )}
 
@@ -129,7 +120,7 @@ export function PlanManageView({
               <ManagementRow
                 icon={TrendingDown}
                 label="Downgrade plan"
-                detail="Choose a lower plan for your next renewal"
+                detail="Choose a smaller plan for your next renewal"
                 busy={false}
                 disabled={controlsDisabled}
                 onPress={onDowngrade}
@@ -161,7 +152,6 @@ export function PlanManageView({
             automatically after the fifth renewal.
           </ThemedText>
         ) : null}
-      </Sheet.ScrollView>
-    </PageFade>
+    </>
   );
 }

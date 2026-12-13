@@ -25,10 +25,8 @@ import { categoryLabel } from '@/utils/goal-category';
  * missing takeaway is worth telling the reader about, and for a goal that has
  * already been archived successfully, it is not.
  */
-export async function requestGoalTakeaway(
-  payload: Omit<GoalTakeawayRequest, 'modelId'>,
-): Promise<string> {
-  const { cloudBaseUrl, cloudModelId } = useSettingsStore.getState();
+export async function requestGoalTakeaway(payload: GoalTakeawayRequest): Promise<string> {
+  const { cloudBaseUrl } = useSettingsStore.getState();
   if (!cloudBaseUrl) {
     throw new Error('Grand Maester Samwell is not set up in this build.');
   }
@@ -40,7 +38,7 @@ export async function requestGoalTakeaway(
     res = await fetch(`${cloudBaseUrl}/compass/takeaway`, {
       method: 'POST',
       headers: await cloudJsonHeaders(),
-      body: JSON.stringify({ ...payload, modelId: cloudModelId }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
   } catch {

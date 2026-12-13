@@ -59,6 +59,9 @@ export async function runStructuredAnalysis<TSchema extends z.ZodType>(args: {
       messages: args.messages,
       systemPrompts: args.systemPrompts,
       outputSchema: args.schema,
+      // Required by `chat()`; a one-shot job has no thread but its own.
+      threadId: args.usageEventId,
+      promptCache: 'none',
       middleware: [
         {
           onUsage: (_ctx, reported) => {

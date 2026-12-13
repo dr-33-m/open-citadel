@@ -227,6 +227,31 @@ export const chatMessages = sqliteTable("chat_messages", {
 });
 
 /**
+ * The photos on a reader's message. The files are on the phone
+ * (`services/chat-image-files.ts`); this says which message each went with.
+ *
+ * No foreign keys, on purpose: a message being sent again is deleted and
+ * written back under the same id, and its photos have to still be here. A
+ * deleted chat takes them with it (`removeSession`).
+ */
+export const chatImages = sqliteTable(
+  "chat_images",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id").notNull(),
+    messageId: text("message_id").notNull(),
+    /** Under the app's documents folder. */
+    path: text("path").notNull(),
+    mimeType: text("mime_type").$type<"image/jpeg" | "image/png" | "image/webp">().notNull(),
+    width: integer("width").notNull(),
+    height: integer("height").notNull(),
+    /** Its place among the message's photos. */
+    position: integer("position").notNull(),
+  },
+  (t) => [index("chat_images_session_idx").on(t.sessionId)],
+);
+
+/**
  * A highlight/thought Samwell proposed mid-chat via suggest_highlight /
  * suggest_thought. Rendered inline as a [[suggest:kind:id]] marker in the
  * assistant's reply; nothing is saved to the user's real library until they

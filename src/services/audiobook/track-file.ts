@@ -53,7 +53,7 @@ async function wavFrom(key: string, piece: PieceFile): Promise<TrackFile> {
     const joined = new Uint8Array(44 + pcm.length);
     joined.set(wavHeader(pcm.length, piece.sampleRate, piece.channels), 0);
     joined.set(pcm, 44);
-    wav.write(joined);
+    wav.writeSync(joined);
   }
   return { uri: wav.uri, mimeType: 'audio/wav', seconds: piece.bytes / (piece.sampleRate * piece.channels * 2) };
 }
@@ -67,7 +67,7 @@ export async function trackFile(key: string): Promise<TrackFile | null> {
   const { mended, seconds } = mp3Track(await file.bytes());
   // Once per piece, kept pieces too: MP3s joined made one, so the player reads
   // the whole sentence rather than stopping where the first part says it ends.
-  if (mended) file.write(mended);
+  if (mended) file.writeSync(mended);
   return { uri: piece.uri, mimeType: 'audio/mpeg', seconds };
 }
 

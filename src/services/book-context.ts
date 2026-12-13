@@ -1,3 +1,5 @@
+import { stripMarkup } from 'samwell-shared';
+
 import { findEntry, openEpub, opfFolder, opfPathOf, type EpubArchive } from '@/services/book-text/archive';
 import { parseOpfMetadata, type EpubMetadata } from '@/services/epub-metadata';
 import {
@@ -19,9 +21,7 @@ interface Locator {
 
 function stripHtml(html: string): string {
   // Remove script/style blocks first, then all tags
-  return html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<[^>]+>/g, ' ')
+  return stripMarkup(html, { skip: new Set(['script', 'style']), otherText: ' ', removedText: '' })
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')

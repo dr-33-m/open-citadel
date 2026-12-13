@@ -9,26 +9,28 @@ import {
 } from 'samwell-shared';
 
 import { runStructuredAnalysis } from './structured-analysis.js';
-import { listCloudModels, recordUsageEvent, resolveModelId } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
+import { requestBodyLimit } from './run-request.js';
+import { admitUtilityCall } from './utility-admission.js';
+
+/** A request for one of these is a few kilobytes of text; anything larger is not one. */
+const BODY_LIMIT_BYTES = 64 * 1024;
 
 export const tagsRoutes = new Hono();
 
-tagsRoutes.post('/suggest', async (c) => {
+tagsRoutes.post('/suggest', requestBodyLimit(BODY_LIMIT_BYTES), async (c) => {
   requireOpenRouterKey();
   const { id: accountId } = await readIdentity(c);
+  await admitUtilityCall(accountId);
 
-  const parsed = SuggestTagsRequestSchema.safeParse(await c.req.json());
+  const parsed = SuggestTagsRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     throw new HTTPException(400, { message: parsed.error.message });
   }
 
-  const knownModels = await listCloudModels();
-  const modelId = resolveModelId(
-    parsed.data.modelId,
-    knownModels.map((model) => model.id),
-  );
+  const modelId = await getUtilityModelId();
   const usageEventId = `tags-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   await recordUsageEvent({
@@ -39,14 +41,13 @@ tagsRoutes.post('/suggest', async (c) => {
     kind: 'tag_suggest',
   });
 
-  const { modelId: _requestedModel, ...payload } = parsed.data;
   // No tight token cap here: reasoning-capable models spend completion tokens on
   // reasoning before they emit the JSON, so a small budget gets exhausted first and
   // the structured output never validates. The reply is a handful of tokens anyway.
   const result = await runStructuredAnalysis({
     modelId,
     systemPrompts: [SUGGEST_TAGS_PROMPT],
-    messages: [{ role: 'user', content: JSON.stringify(payload) }],
+    messages: [{ role: 'user', content: JSON.stringify(parsed.data) }],
     // Validated loosely, then normalized down to the contract — see
     // SuggestTagsModelSchema.
     schema: SuggestTagsModelSchema,

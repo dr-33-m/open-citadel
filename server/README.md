@@ -1,8 +1,8 @@
 # Samwell Cloud Server
 
 Hono + TanStack AI endpoint for Samwell Cloud. The mobile app streams to this
-server; this server owns the OpenRouter API key, model allow-list, and rolling
-message limits.
+server; this server owns the OpenRouter API key, decides how each request is
+routed, and charges neurons for what it cost.
 
 ## Environment
 
@@ -171,7 +171,8 @@ Every route below that spends money or counts against an allowance takes
 - `GET /health` — reports `chatReady` and `accountsReady`, which are just
   "is `OPENROUTER_API_KEY` set" and "is `LOGTO_ENDPOINT` set". Worth curling
   after a deploy: without the second one every metered route answers 500, and
-  nothing else says so.
+  nothing else says so. Also `routerModel`, `utilityModel` and
+  `onboardingModel`.
 - `GET /models`
 - `GET /usage`
 - `POST /chat/http`
@@ -182,16 +183,38 @@ Every route below that spends money or counts against an allowance takes
 `POST /chat/http` returns TanStack AI's newline-delimited AG-UI event stream for
 `xhrHttpStream()`.
 
-Admin routes, all guarded by `x-admin-key` against `ADMIN_API_KEY`. Model
-changes take effect immediately, need no deploy, and survive restarts: the
-catalog lives in the database, code only seeds a fresh one. Labels, providers,
-context windows, and capabilities are pulled from OpenRouter's model metadata,
-so the admin sends only an identifier.
+## Routing
 
-- `POST /admin/models` with `{"id": "z-ai/glm-5.3-flash", "makeDefault": true}`
+A chat turn goes to OpenRouter's Auto Router (`openrouter/auto`), which picks a
+model and a reasoning effort for every request. Nobody chooses a model, and
+every plan gets the same ones; plans differ in how many neurons they give. Each
+request asks for zero data retention and carries a price ceiling worked out
+from the reader's balance. If nothing qualifies under the ceiling, the request
+is sent once to the server's own model. A turn is charged what OpenRouter says
+it cost. See `src/chat/`.
+
+The OpenRouter account itself has to be set up too:
+
+- Privacy: **ZDR only** (https://openrouter.ai/settings/privacy).
+- Routing page, Auto Router section: cost preference `medium`
+  (https://openrouter.ai/settings/routing). The SDK cannot send it with a
+  request.
+
+Every turn logs a `[Router]` line (served model, candidates, reason, cost), and
+a `price_retry` line when the ceiling was refused. Neither logs what was said.
+
+The server's own jobs (chat titles, tags, takeaways, the journal, compaction
+summaries, speaker names) run on one fixed model: `UTILITY_MODEL_ID`, or a
+`utility_model_id` row in `server_settings`, or `z-ai/glm-5.3-flash`.
+
+## Admin
+
+Admin routes are guarded by `x-admin-key` against `ADMIN_API_KEY`. The server
+keeps a row per model it needs a price or a name for before OpenRouter's list
+has been read; the dearest of them is what an unpriced answer is charged at.
+Labels, context windows, capabilities and prices are pulled from OpenRouter, so
+the admin sends only an identifier.
+
+- `POST /admin/models` with `{"id": "z-ai/glm-5.3-flash"}`
 - `PATCH /admin/models/:id` re-pulls a stored model's metadata
-- `DELETE /admin/models/:id` retires a model (the default auto-promotes)
-- `PUT /admin/models/default` with `{"id": "..."}` switches the default
-
-A model ID OpenRouter does not know is rejected, so a typo can never enter
-the request fallback chain.
+- `DELETE /admin/models/:id` retires a model

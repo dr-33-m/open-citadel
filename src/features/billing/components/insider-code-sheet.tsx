@@ -21,6 +21,8 @@ export type InsiderCodeSheetProps = {
   welcome: InsiderCodeDoneProps['welcome'] | null;
   onSignedIn: () => void;
   onClose: () => void;
+  /** Opened from inside another sheet: it rises over that one instead of replacing it. */
+  nested?: boolean;
 };
 
 /**
@@ -30,7 +32,7 @@ export type InsiderCodeSheetProps = {
  * first, and the same sheet carries on to the code once they are in, rather
  * than closing on them and leaving them to find the link again.
  */
-export function InsiderCodeSheet({ visible, step, form, welcome, onSignedIn, onClose }: InsiderCodeSheetProps) {
+export function InsiderCodeSheet({ visible, step, form, welcome, onSignedIn, onClose, nested = false }: InsiderCodeSheetProps) {
   // The form is what is left when it is neither of the others, so a `done`
   // with nothing to show for it cannot draw an empty sheet.
   let body = <InsiderCodeForm {...form} />;
@@ -41,7 +43,7 @@ export function InsiderCodeSheet({ visible, step, form, welcome, onSignedIn, onC
   }
 
   return (
-    <Sheet visible={visible} onClose={onClose}>
+    <Sheet visible={visible} onClose={onClose} stackBehavior={nested ? 'push' : undefined}>
       {body}
     </Sheet>
   );

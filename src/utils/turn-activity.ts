@@ -9,12 +9,12 @@
  * reader is shown: the steps, in order, and the web pages any search found.
  *
  * Kept with the message once the turn is over (`chat_messages.activity`), so
- * scrolling back shows what he did and where the facts came from, not only
- * what he said.
+ * scrolling back shows what he did, where the facts came from and which brain
+ * answered, not only what he said.
  *
- * Pure: types only from the outside, so it is tested on its own.
+ * Pure: nothing from outside but the shared contract, so it is tested on its own.
  */
-import type { WebSource } from 'samwell-shared';
+import { findConnectorTool, readSamwellBrain, type SamwellBrain, type WebSource } from 'samwell-shared';
 
 export type StepStatus = 'running' | 'done' | 'failed' | 'declined';
 
@@ -41,6 +41,8 @@ export interface TurnActivity {
   sources: WebSource[];
   /** Kept with the reply it led to, so every reply keeps its own, not only the last. */
   thought?: TurnThought;
+  /** The brain that answered, on a reply from the cloud. */
+  brain?: SamwellBrain;
 }
 
 export const NO_ACTIVITY: TurnActivity = { steps: [], sources: [] };
@@ -63,6 +65,13 @@ export interface ActivityMessage {
 
 /** How many sources are kept for a turn. Enough to check against; more is a list nobody opens. */
 const MAX_SOURCES = 10;
+
+/**
+ * `@tanstack/ai` asking what a lazy tool takes, before using it. Connector
+ * tools are lazy. It is plumbing, not something he did for the reader, so it
+ * is never a step.
+ */
+const LAZY_DISCOVERY_TOOL = '__lazy__tool__discovery__';
 
 function parseArgs(raw: string | undefined): Record<string, unknown> {
   if (!raw) return {};
@@ -199,6 +208,41 @@ const GOAL_TITLES: Record<string, [string, string]> = {
   resume_trackable: ['Picking it back up', 'Picked it back up'],
 };
 
+/**
+ * The connector tools, as [while running, once done], each naming the service.
+ * A write's first says "preparing": it also shows while he waits for the
+ * reader's yes, when nothing has been sent.
+ */
+const CONNECTOR_TITLES: Record<string, [string, string]> = {
+  'notion_notion-search': ['Searching your Notion', 'Searched your Notion'],
+  'notion_notion-fetch': ['Reading a Notion page', 'Read a Notion page'],
+  'notion_notion-list-pages': ['Looking through your Notion pages', 'Looked through your Notion pages'],
+  'notion_notion-create-pages': ['Preparing a note for Notion', 'Saved a note to Notion'],
+  readwise_readwise_search_highlights: ['Searching your Readwise highlights', 'Searched your Readwise highlights'],
+  readwise_readwise_list_highlights: ['Looking through your Readwise highlights', 'Looked through your Readwise highlights'],
+  readwise_readwise_get_daily_review: ['Opening your Readwise daily review', 'Opened your Readwise daily review'],
+  readwise_reader_search_documents: ['Searching your Reader library', 'Searched your Reader library'],
+  readwise_reader_list_documents: ['Looking through your Reader library', 'Looked through your Reader library'],
+  readwise_reader_get_document_details: ['Reading a Reader document', 'Read a Reader document'],
+  readwise_reader_get_document_highlights: ['Reading the highlights in a Reader document', 'Read the highlights in a Reader document'],
+  readwise_reader_list_tags: ['Looking over your Reader tags', 'Looked over your Reader tags'],
+};
+
+/** What a write that did not happen is called: never "Sent", when nothing was. */
+const UNSENT_TITLES: Record<string, string> = {
+  'notion_notion-create-pages': 'A note for Notion',
+};
+
+/** A connector call's titles, or null if it is not one. A tool with no wording yet still names its service. */
+function connectorTitles(tool: string, status: StepStatus): [string, string] | null {
+  const found = findConnectorTool(tool);
+  if (!found) return null;
+  const { label } = found.connector;
+  const [running, done] = CONNECTOR_TITLES[tool] ?? [`Using ${label}`, `Used ${label}`];
+  const unsent = found.tool.writes && (status === 'declined' || status === 'failed');
+  return [running, unsent ? (UNSENT_TITLES[tool] ?? `A change for ${label}`) : done];
+}
+
 /** Whether a step is goal work, so the trail can draw it as such. */
 export function isGoalTool(tool: string): boolean {
   return tool in GOAL_TITLES;
@@ -302,9 +346,9 @@ export function turnActivity(messages: readonly ActivityMessage[]): TurnActivity
   for (const message of messages.slice(start)) {
     if (message.role !== 'assistant') continue;
     for (const part of message.parts) {
-      if (part.type !== 'tool-call' || !part.name) continue;
+      if (part.type !== 'tool-call' || !part.name || part.name === LAZY_DISCOVERY_TOOL) continue;
       const status = statusOf(part);
-      const [running, done] = titles(part.name, parseArgs(part.arguments));
+      const [running, done] = connectorTitles(part.name, status) ?? titles(part.name, parseArgs(part.arguments));
       steps.push({
         id: part.id ?? `${part.name}-${steps.length}`,
         tool: part.name,
@@ -336,6 +380,10 @@ export function sameActivity(a: TurnActivity, b: TurnActivity): boolean {
   );
 }
 
+function isEmpty({ steps, sources, thought, brain }: TurnActivity): boolean {
+  return steps.length === 0 && sources.length === 0 && !thought && !brain;
+}
+
 /**
  * A turn's activity as it stands once the turn is over: null when there is
  * nothing to show, and no step left running. A step still running when the
@@ -344,7 +392,7 @@ export function sameActivity(a: TurnActivity, b: TurnActivity): boolean {
  * under a reply that is long done.
  */
 export function settleActivity(activity: TurnActivity | null | undefined): TurnActivity | null {
-  if (!activity || (activity.steps.length === 0 && activity.sources.length === 0 && !activity.thought)) return null;
+  if (!activity || isEmpty(activity)) return null;
   if (!activity.steps.some((step) => step.status === 'running')) return activity;
   return {
     ...activity,
@@ -360,6 +408,11 @@ export function withThought(activity: TurnActivity | null, text: string, seconds
   const thought = text.trim();
   if (!thought) return activity;
   return { ...(activity ?? NO_ACTIVITY), thought: { text: thought, seconds: seconds ?? null } };
+}
+
+/** The turn's activity with the brain that answered, as a reply is kept. */
+export function withBrain(activity: TurnActivity | null, brain: SamwellBrain | null): TurnActivity | null {
+  return brain ? { ...(activity ?? NO_ACTIVITY), brain } : activity;
 }
 
 /** For `chat_messages.activity`: null when there is nothing to keep. */
@@ -379,8 +432,9 @@ export function parseActivity(raw: string | null | undefined): TurnActivity | nu
       parsed.thought && typeof parsed.thought.text === 'string' && parsed.thought.text.trim()
         ? { text: parsed.thought.text, seconds: typeof parsed.thought.seconds === 'number' ? parsed.thought.seconds : null }
         : undefined;
-    if (steps.length === 0 && sources.length === 0 && !thought) return null;
-    return thought ? { steps, sources, thought } : { steps, sources };
+    const brain = readSamwellBrain(parsed.brain);
+    const activity = { steps, sources, ...(thought && { thought }), ...(brain && { brain }) };
+    return isEmpty(activity) ? null : activity;
   } catch {
     return null;
   }

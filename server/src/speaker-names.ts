@@ -9,7 +9,7 @@
  * and answers with a name per speaker, or none when nothing says. "Speaker 1"
  * becomes "Lex Fridman"; a guest nothing names stays "Speaker 3".
  *
- * One structured call on the Maester default model, a few thousand tokens.
+ * One structured call on the server's own model, a few thousand tokens.
  * Its cost joins the job's settle. A failure here never fails the job: the
  * transcript is the thing paid for, and default names are still a transcript.
  */

@@ -27,7 +27,8 @@ const SAID = 'Message copied';
  * Only a message that never got a reply has more than one thing to do with
  * it (send it again, or copy it), so only that one raises the strip of
  * actions (`MessageActions`). Holding any other just copies it and says so in
- * a toast: a menu with one item in it is a tap spent for nothing.
+ * a toast: a menu with one item in it is a tap spent for nothing. Photos sent
+ * with no words have nothing to copy.
  *
  * One per conversation; `onHold` is stable, so holding does not re-render the
  * transcript's bubbles.
@@ -49,7 +50,7 @@ export function useMessageActions({ unanswered, onResend }: UseMessageActionsOpt
   const onHold = React.useCallback((message: HeldMessage) => {
     const { unanswered: failed, onResend: resend } = latest.current;
     if (resend && failed.has(message.id)) setHeld({ message, open: true });
-    else copyText(message.content, SAID);
+    else if (message.content) copyText(message.content, SAID);
   }, []);
 
   const onClose = React.useCallback(() => setHeld((shown) => (shown ? { ...shown, open: false } : shown)), []);
@@ -57,6 +58,15 @@ export function useMessageActions({ unanswered, onResend }: UseMessageActionsOpt
   const message = held?.message ?? null;
   const actions = React.useMemo((): MessageAction[] => {
     if (!message) return [];
+    const copy: MessageAction = {
+      key: 'copy',
+      icon: Copy,
+      label: 'Copy',
+      onPress: () => {
+        onClose();
+        copyText(message.content, SAID);
+      },
+    };
     return [
       {
         key: 'resend',
@@ -68,15 +78,7 @@ export function useMessageActions({ unanswered, onResend }: UseMessageActionsOpt
           latest.current.onResend?.(message.id);
         },
       },
-      {
-        key: 'copy',
-        icon: Copy,
-        label: 'Copy',
-        onPress: () => {
-          onClose();
-          copyText(message.content, SAID);
-        },
-      },
+      ...(message.content ? [copy] : []),
     ];
   }, [message, onClose]);
 

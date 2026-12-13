@@ -58,4 +58,23 @@ describe('episodeMenu', () => {
       expect(rows).not.toContain('dequeue');
     }
   });
+
+  describe('the first row follows the player', () => {
+    const first = (e: EpisodeItem, options: { isCurrent?: boolean; isPlaying?: boolean }) =>
+      episodeMenu(e, { showLink: true, ...options })[0]!;
+
+    it('says Pause for the episode that is playing', () => {
+      expect(first(episode({ positionSec: 90 }), { isCurrent: true, isPlaying: true })).toMatchObject({ key: 'pause', label: 'Pause' });
+    });
+
+    it('says Resume for the episode that is paused part-way, and Play at the start', () => {
+      expect(first(episode({ positionSec: 90 }), { isCurrent: true, isPlaying: false })).toMatchObject({ key: 'play', label: 'Resume' });
+      expect(first(episode({}), { isCurrent: true, isPlaying: false })).toMatchObject({ key: 'play', label: 'Play' });
+    });
+
+    it('never says Pause for an episode that is not the one playing', () => {
+      expect(first(episode({}), { isCurrent: false, isPlaying: true })).toMatchObject({ key: 'play' });
+      expect(first(episode({}), {})).toMatchObject({ key: 'play' });
+    });
+  });
 });

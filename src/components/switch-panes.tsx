@@ -17,6 +17,8 @@ const TIMING = { duration: motion.slow, easing };
 const styles = StyleSheet.create({
   /** A pane that is not the chosen one lies over the chosen one's place, taking no room of its own. */
   under: { position: 'absolute', left: 0, right: 0, top: 0 },
+  /** The chosen pane and what holds the panes take any height they are given, for content that sits at the bottom. */
+  fill: { flexGrow: 1 },
 });
 
 type PaneProps = {
@@ -54,10 +56,10 @@ function Pane({ active, startShown, direction, warm, children }: PaneProps) {
   }));
 
   return (
-    <Animated.View style={[active ? null : styles.under, style]} pointerEvents={active ? 'auto' : 'none'}>
+    <Animated.View style={[active ? styles.fill : styles.under, style]} pointerEvents={active ? 'auto' : 'none'}>
       {/* Built when first chosen, or ahead of that when the host says it is
           at rest (`warm`), then kept. `visible`: this view does the hiding. */}
-      <KeptAlive active={active} warm={warm} visible>
+      <KeptAlive active={active} warm={warm} visible className="grow">
         {children}
       </KeptAlive>
     </Animated.View>
@@ -99,7 +101,7 @@ export function SwitchPanes<K extends string>({ order, value, panes, warm = fals
   }
 
   return (
-    <Animated.View>
+    <Animated.View style={styles.fill}>
       {order.map((key) =>
         panes[key] ? (
           <Pane key={key} active={key === value} startShown={key === openedOn} direction={last.direction} warm={warm}>

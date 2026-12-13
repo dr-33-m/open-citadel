@@ -1,4 +1,5 @@
 import { approve, field, stringField, type ApprovalCopy } from '@/services/approval-copy/base';
+import { connectorApprovalCopy } from '@/services/approval-copy/connectors';
 import { logApprovalBody } from '@/services/approval-copy/log';
 import { onboardingApprovalCopy } from '@/services/onboarding-tools/approval';
 import type { PendingApproval } from '@/stores/approval';
@@ -54,6 +55,10 @@ function logApprovalCopy(input: unknown): ApprovalCopy {
 
 export function approvalCopy({ toolName, input }: PendingApproval): ApprovalCopy {
   if (toolName === 'log_trackable') return logApprovalCopy(input);
+
+  // A write to one of their connected services, which shows what it sends.
+  const connector = connectorApprovalCopy(toolName, input);
+  if (connector) return connector;
 
   /*
    * Compass's own writes. Each one ends or reshapes something the user has

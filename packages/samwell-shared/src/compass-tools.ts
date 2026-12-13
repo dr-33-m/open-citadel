@@ -198,7 +198,7 @@ export const resumeTrackableTool = toolDefinition({
 export const proposeGoalTool = toolDefinition({
   name: 'propose_goal',
   description:
-    "Put a complete goal proposal on screen for the user to approve, revise, or reject. Call this only once the conversation has produced something concrete you would stand behind. While you are still clarifying, just keep talking. Keep the message you write alongside it short, since the card carries the detail. Nothing is created until the user approves it, and they can ask you to change it, so propose rather than hedge.",
+    "Put a complete goal proposal on screen for the user to approve, revise, or reject. Before calling it, work these out with them, asking only what you need: the outcome they actually want, by when, what has to happen for it, which of those repeat often enough to track, and for each one how often and what one log means. Confirm those last two, since guessing wrong hands them a plan that measures the wrong thing. While you are still clarifying, just keep talking. Use one to five trackables, usually two, and check they could do all of it on their worst realistic day; if not, cut something. Keep your message alongside it short, since the card carries the detail. Nothing is created until they approve, so propose rather than hedge.",
   inputSchema: GoalProposalModelSchema,
   outputSchema: WriteOutputSchema,
 });

@@ -28,7 +28,6 @@ export const GoalTakeawayRequestSchema = z.object({
   /** The trackables the goal ran on, one per line, so the takeaway can name
    *  the actual habit rather than the goal in the abstract. */
   activities: z.string().max(2000),
-  modelId: z.string().optional(),
 });
 export type GoalTakeawayRequest = z.infer<typeof GoalTakeawayRequestSchema>;
 

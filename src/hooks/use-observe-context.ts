@@ -1,4 +1,5 @@
 import React from 'react';
+import { ROUTER_MODEL } from 'samwell-shared';
 
 import { setObserveContext } from '@/lib/observe';
 import { useModelStore } from '@/stores/model';
@@ -13,15 +14,14 @@ import { useSubscriptionStore } from '@/stores/subscription';
  */
 export function useObserveContext(): void {
   const engine = useSettingsStore((s) => s.samwellMode);
-  const cloudModel = useSettingsStore((s) => s.cloudModelId);
   const deviceModel = useModelStore((s) => s.activeModelId);
   const plan = useSubscriptionStore((s) => s.plan);
 
   React.useEffect(() => {
     setObserveContext({
       samwellEngine: engine === 'cloud' ? 'cloud' : 'device',
-      samwellModel: engine === 'cloud' ? cloudModel : deviceModel,
+      samwellModel: engine === 'cloud' ? ROUTER_MODEL : deviceModel,
       plan: plan ?? 'none',
     });
-  }, [engine, cloudModel, deviceModel, plan]);
+  }, [engine, deviceModel, plan]);
 }

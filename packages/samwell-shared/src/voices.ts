@@ -1,6 +1,7 @@
 /**
- * Cloud reading voices: which makers there are, what each plan reaches, and
- * what an hour of listening costs.
+ * Cloud reading voices: which makers there are, and what an hour of
+ * listening costs. Every voice is on every plan: plans differ only in how
+ * many Neurons they give, and so in how many hours of each voice.
  *
  * Shared for the same reason `billing.ts` is. The server charges for speech
  * and the app draws "about so many hours on your plan"; if the two did the
@@ -14,7 +15,7 @@
  *
  * Pure and dependency-free, so it can be tested on its own.
  */
-import { CREDIT_PLANS, creditValueUsd, planIncludes, type PlanId } from './billing';
+import { CREDIT_PLANS, creditValueUsd, type PlanId } from './billing';
 
 export interface CloudVoiceModel {
   /** OpenRouter's model id, which is also what the speech endpoint is sent. */
@@ -25,11 +26,6 @@ export interface CloudVoiceModel {
   maker: string;
   /** One line under the model, in the reader's terms. */
   description: string;
-  /**
-   * The cheapest plan that may use it. Cumulative, as with the chat models:
-   * an Archmaester reaches Kokoro too, and spending slowly is a fair choice.
-   */
-  minPlan: PlanId;
   /**
    * What OpenRouter charges, as dollars per million characters read.
    *
@@ -175,8 +171,7 @@ const ELEVENLABS_VOICES = [
 ];
 
 /**
- * The voices each plan opens up, with the prices they were seeded at
- * (OpenRouter, 2026-10-08).
+ * The voices, with the prices they were seeded at (OpenRouter, 2026-10-08).
  *
  * Seeds an empty table and nothing more. Fish Audio is left out on purpose:
  * OpenRouter lists no fixed voices for it, a voice there is made by uploading
@@ -195,7 +190,6 @@ export const CLOUD_VOICE_CATALOG: CloudVoiceModel[] = [
     maker: 'Kokoro',
     description:
       'The same Kokoro voices, read from the cloud so the phone does not strain.',
-    minPlan: 'maester',
     pricePerMillionCharacters: 0.62,
     maxCharacters: CLOUD_VOICE_MAX_CHARACTERS,
     speedSupported: true,
@@ -208,7 +202,6 @@ export const CLOUD_VOICE_CATALOG: CloudVoiceModel[] = [
     label: 'Gemini Flash Lite',
     maker: 'Google',
     description: 'Clear and natural, and it lasts.',
-    minPlan: 'grand_maester',
     pricePerMillionCharacters: pricePerMillionCharactersFromTokens(0.0000005, 0.000006),
     maxCharacters: CLOUD_VOICE_MAX_CHARACTERS,
     speedSupported: false,
@@ -221,7 +214,6 @@ export const CLOUD_VOICE_CATALOG: CloudVoiceModel[] = [
     label: 'Gemini Flash',
     maker: 'Google',
     description: 'Richer reading, with more feeling in it.',
-    minPlan: 'grand_maester',
     pricePerMillionCharacters: pricePerMillionCharactersFromTokens(0.0000005, 0.000009),
     maxCharacters: CLOUD_VOICE_MAX_CHARACTERS,
     speedSupported: false,
@@ -234,7 +226,6 @@ export const CLOUD_VOICE_CATALOG: CloudVoiceModel[] = [
     label: 'Eleven v4 Turbo',
     maker: 'ElevenLabs',
     description: 'Lifelike voices that start quickly.',
-    minPlan: 'archmaester',
     pricePerMillionCharacters: 20,
     maxCharacters: CLOUD_VOICE_MAX_CHARACTERS,
     speedSupported: false,
@@ -247,7 +238,6 @@ export const CLOUD_VOICE_CATALOG: CloudVoiceModel[] = [
     label: 'Eleven v4',
     maker: 'ElevenLabs',
     description: 'The most expressive reading in the app, and the dearest.',
-    minPlan: 'archmaester',
     pricePerMillionCharacters: 40,
     maxCharacters: CLOUD_VOICE_MAX_CHARACTERS,
     speedSupported: false,
@@ -257,41 +247,27 @@ export const CLOUD_VOICE_CATALOG: CloudVoiceModel[] = [
   },
 ];
 
-// -- Reach -------------------------------------------------------------------
-
-/** Every voice model a reader on this plan may use, in catalogue order. */
-export function voicesForPlan<T extends Pick<CloudVoiceModel, 'minPlan'>>(
-  models: readonly T[],
-  plan: PlanId,
-): T[] {
-  return models.filter((model) => planIncludes(plan, model.minPlan));
-}
+// -- The default -------------------------------------------------------------
 
 /**
- * The voice model a plan starts on: the one that lasts, not the dearest.
+ * The voice model a reader starts on: the one that lasts, not the dearest.
  *
- * The opposite of the chat models' rule, and deliberately. A chat turn is a
- * short thing and showing a plan's best brain is the point; a book is hours
- * long, and a default that runs the balance down in a weekend is a worse
- * first impression than a plainer voice that reads the whole book. So it is
- * the cheapest priced model in the plan's own band, falling back to the
- * cheapest it can reach, then to catalogue order.
+ * The opposite of what a chat does, and deliberately. A chat turn is a short
+ * thing; a book is hours long, and a default that runs the balance down in a
+ * weekend is a worse first impression than a plainer voice that reads the
+ * whole book. So it is the cheapest priced model, falling back to catalogue
+ * order. The same on every plan, since every plan has every voice.
  */
-export function defaultVoiceModelId<
-  T extends Pick<CloudVoiceModel, 'id' | 'minPlan' | 'pricePerMillionCharacters'>,
->(models: readonly T[], plan: PlanId): string | null {
-  const reachable = voicesForPlan(models, plan);
-  const cheapest = (candidates: readonly T[]): T | null => {
-    let best: T | null = null;
-    for (const model of candidates) {
-      const price = model.pricePerMillionCharacters;
-      if (price == null || !(price > 0)) continue;
-      if (!best || price < (best.pricePerMillionCharacters as number)) best = model;
-    }
-    return best;
-  };
-  const own = cheapest(reachable.filter((model) => model.minPlan === plan));
-  return own?.id ?? cheapest(reachable)?.id ?? reachable[0]?.id ?? null;
+export function defaultVoiceModelId<T extends Pick<CloudVoiceModel, 'id' | 'pricePerMillionCharacters'>>(
+  models: readonly T[],
+): string | null {
+  let best: T | null = null;
+  for (const model of models) {
+    const price = model.pricePerMillionCharacters;
+    if (price == null || !(price > 0)) continue;
+    if (!best || price < (best.pricePerMillionCharacters as number)) best = model;
+  }
+  return best?.id ?? models[0]?.id ?? null;
 }
 
 // -- Cost --------------------------------------------------------------------
@@ -392,7 +368,6 @@ export interface VoiceModelView {
   label: string;
   maker: string;
   description: string;
-  minPlan: PlanId;
   speedSupported: boolean;
   maxCharacters: number;
   /** The voices a reader is offered (`listedVoices`), in the maker's order. */
@@ -402,22 +377,22 @@ export interface VoiceModelView {
   chapterCredits: number | null;
   /**
    * Hours of listening a month's grant buys on this voice: on the reader's own
-   * plan when it reaches the voice, on the plan that opens it otherwise.
+   * plan, or on the cheapest one for a reader without a plan.
    */
   hours: number | null;
   /**
-   * The same, for every plan that reaches the voice. What the public
-   * `/billing/plans` answer is read for, since it knows no reader: the app
-   * picks its own plan's figure, and the plan sheets each plan's.
+   * The same, for every plan. What the public `/billing/plans` answer is read
+   * for, since it knows no reader: the app picks its own plan's figure, and
+   * the plan sheets each plan's.
    */
   hoursByPlan: Partial<Record<PlanId, number | null>>;
 }
 
 export interface VoiceFigures {
-  /** The voice model the reader's plan starts on, or null without a plan. */
+  /** The voice model the reader starts on, or null without a plan. */
   defaultModelId: string | null;
   models: VoiceModelView[];
-  /** For the plan cards: who each plan reaches, and how long its default lasts. */
-  byPlan: Record<PlanId, { makers: string[]; defaultModelId: string | null; hours: number | null }>;
+  /** The default voice and how long each plan's month of Neurons lasts on it. */
+  byPlan: Record<PlanId, { defaultModelId: string | null; hours: number | null }>;
 }
 

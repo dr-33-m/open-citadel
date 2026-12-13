@@ -41,6 +41,14 @@ here"). Everything on it serves that sentence or goes one tap deeper.
 
 - **A title and ONE line under it.** A second paragraph belongs somewhere
   else: a step list, a sheet, a note at the bottom, or nowhere.
+- **A control shows its name and at most one short fact; the rest is behind
+  its circled "i".** What a choice is for, and the how and why, open in an
+  `InfoSheet` (`ChoiceChips` with `onInfo`), never as a line under it. A page
+  never shows everything at once. Owner rule, 2026-12-11: "I don't want
+  clutter and overwhelming too much information all at once, this must be
+  principle." See the reading voice's versions and Samwell's Thinking effort.
+  Each point in a sheet is one short line, about ten words: the fact, not the
+  reasoning behind it.
 - **Instructions are numbered steps, not sentences.** Each step a square box
   with its number in the serif, then what to do. Names of things on another
   screen (menus, buttons) in `fontFamily.sansSemiBold` so they can be found.

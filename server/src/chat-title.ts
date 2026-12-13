@@ -9,26 +9,28 @@ import {
 } from 'samwell-shared';
 
 import { runStructuredAnalysis } from './structured-analysis.js';
-import { listCloudModels, recordUsageEvent, resolveModelId } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
+import { requestBodyLimit } from './run-request.js';
+import { admitUtilityCall } from './utility-admission.js';
+
+/** A request for one of these is a few kilobytes of text; anything larger is not one. */
+const BODY_LIMIT_BYTES = 64 * 1024;
 
 export const chatTitleRoutes = new Hono();
 
-chatTitleRoutes.post('/title', async (c) => {
+chatTitleRoutes.post('/title', requestBodyLimit(BODY_LIMIT_BYTES), async (c) => {
   requireOpenRouterKey();
   const { id: accountId } = await readIdentity(c);
+  await admitUtilityCall(accountId);
 
-  const parsed = SuggestChatTitleRequestSchema.safeParse(await c.req.json());
+  const parsed = SuggestChatTitleRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     throw new HTTPException(400, { message: parsed.error.message });
   }
 
-  const knownModels = await listCloudModels();
-  const modelId = resolveModelId(
-    parsed.data.modelId,
-    knownModels.map((model) => model.id),
-  );
+  const modelId = await getUtilityModelId();
   const usageEventId = `chat-title-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   await recordUsageEvent({
@@ -39,12 +41,11 @@ chatTitleRoutes.post('/title', async (c) => {
     kind: 'chat_title',
   });
 
-  const { modelId: _requestedModel, ...payload } = parsed.data;
   // Validated loosely, then trimmed to fit — see SuggestChatTitleModelSchema.
   const result = await runStructuredAnalysis({
     modelId,
     systemPrompts: [SUGGEST_CHAT_TITLE_PROMPT],
-    messages: [{ role: 'user', content: JSON.stringify(payload) }],
+    messages: [{ role: 'user', content: JSON.stringify(parsed.data) }],
     schema: SuggestChatTitleModelSchema,
     usageEventId,
     failureCode: 'chat_title_failed',

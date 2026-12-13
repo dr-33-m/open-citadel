@@ -11,14 +11,13 @@ const WAIT_FOR_CONNECTION_MS = 30_000;
 const WIND_DOWN_MS = 5_000;
 const WIND_DOWN_POLL_MS = 20;
 
+type ResumeEntries = Parameters<ChatClient['resumeInterruptsUnsafe']>[0];
+
 /**
- * The one way into the client's continuation, which it keeps private.
- *
- * It is the method the client itself calls after a tool result, and it is the
- * right one here for the same reason: the conversation ends on a finished tool
- * call, and what is wanted is the model's next step from there.
+ * What makes a request a continuation: the run it carries on from, and the
+ * answers to what that run stopped for (a tool's result, an approval).
  */
-type Continuable = { checkForContinuation: () => Promise<void> };
+export type SentRequest = { threadId: string; parentRunId?: string; resume?: ResumeEntries };
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -35,6 +34,8 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 export type RequestResume = {
   /** A request is going out; this is the conversation it carries. */
   markStart: (messages: UIMessage[]) => void;
+  /** And what the transport was told to send with it. */
+  markRequest: (sent: SentRequest) => void;
   /** The request in flight reached its end. */
   markFinished: () => void;
   /** The request in flight has had its last event (a finish or an error). */
@@ -64,6 +65,7 @@ export type RequestResume = {
  */
 export function createRequestResume(): RequestResume {
   let startedWith: UIMessage[] | null = null;
+  let sent: SentRequest | null = null;
   let attempts = 0;
   let settled = false;
 
@@ -83,7 +85,11 @@ export function createRequestResume(): RequestResume {
   return {
     markStart(messages) {
       startedWith = messages;
+      sent = null;
       settled = false;
+    },
+    markRequest(request) {
+      sent = request;
     },
     markSettled() {
       settled = true;
@@ -96,6 +102,7 @@ export function createRequestResume(): RequestResume {
     },
     async resume(client, signal) {
       const messages = startedWith;
+      const request = sent;
       if (!messages) return false;
       attempts += 1;
       await windDown(client, signal);
@@ -110,8 +117,17 @@ export function createRequestResume(): RequestResume {
       // exactly what went out.
       client.setMessagesManually(messages);
       // Not awaited: the turn's own loop watches the request, as it does any.
-      if (messages.at(-1)?.role === 'user') void client.reload();
-      else void (client as unknown as Continuable).checkForContinuation();
+      // A continuation goes again with the same answers, which putting the
+      // messages back has made the client forget; anything else was the
+      // reader's own message.
+      if (request?.resume && request.parentRunId) {
+        void client.resumeInterruptsUnsafe(request.resume, {
+          threadId: request.threadId,
+          runId: request.parentRunId,
+        });
+      } else {
+        void client.reload();
+      }
       return true;
     },
   };

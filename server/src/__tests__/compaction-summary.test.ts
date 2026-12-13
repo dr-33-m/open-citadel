@@ -1,3 +1,4 @@
+import { imageStandIn } from 'samwell-shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import { threadCheckpoints, clearCheckpoints } from '../compaction-checkpoints.js';
@@ -29,6 +30,22 @@ describe('serializeForSummary', () => {
     expect(text).toContain('[Samwell looked up]: web_search({"query":"habits"})');
     expect(text).toContain('[500 more characters]');
     expect(text).toContain('[Samwell]: Atomic Habits [[book:book-1]]');
+  });
+
+  it('says a photo was there and carries none of it', () => {
+    const bytes = 'A'.repeat(100_000);
+    const text = serializeForSummary([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', content: 'What is this page about?' },
+          { type: 'image', source: { type: 'data', value: bytes, mimeType: 'image/jpeg' } },
+        ],
+      },
+    ] as never);
+
+    expect(text).toBe(`[They]: ${imageStandIn(1)}\nWhat is this page about?`);
+    expect(text).not.toContain('AAAA');
   });
 });
 

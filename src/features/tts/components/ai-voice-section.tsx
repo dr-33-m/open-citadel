@@ -16,6 +16,8 @@ export interface AiVoiceSectionProps {
   hint: string;
   /** How this phone copes with the chosen voice box, after that line. */
   mark: React.ReactNode;
+  /** Reading speed, between the voice box and its voices. Null until there are voices. */
+  speed: React.ReactNode;
   /** The chosen voice box's voices. */
   voices: readonly AiVoice[];
   /** Whether those voices are on the phone yet. */
@@ -32,19 +34,15 @@ export interface AiVoiceSectionProps {
 }
 
 /**
- * The Enhanced voices' controls: which voice box reads, then that box's
- * download card until its files are on the phone, and the row that picks one
- * of its voices after.
- *
- * Nothing here is dear to build any more (the voices are a row, and a list
- * only once it is opened), so the chosen box's controls are drawn in the same
- * pass as the press that chose it.
+ * The Enhanced voices' controls: which voice box reads, its speed, then that
+ * box's download card until its files are on the phone, and its voices after.
  */
 export function AiVoiceSection({
   engine,
   choices,
   hint,
   mark,
+  speed,
   voices,
   downloaded,
   selected,
@@ -88,6 +86,7 @@ export function AiVoiceSection({
           {mark}
         </View>
       </View>
+      {speed}
       {downloaded ? (
         <EnhancedVoicePicker
           voices={voices}

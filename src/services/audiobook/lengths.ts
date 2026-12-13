@@ -57,7 +57,7 @@ export class SentenceLengths {
     const stored: Stored = {};
     for (const [id, { sec, chars }] of this.map) stored[id] = [Math.round(sec * 1000) / 1000, chars];
     try {
-      this.file.write(JSON.stringify(stored));
+      this.file.writeSync(JSON.stringify(stored));
     } catch {
       // Next change tries again.
     }

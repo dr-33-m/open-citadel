@@ -1,138 +1,132 @@
 /**
- * What the app's `ChatClient` makes of a turn joined by `asOneRun`.
+ * What the app's `ChatClient` makes of the cloud's stream.
  *
  * The unit tests in `one-run.test.ts` say what the stream looks like; this
  * says what a real `ChatClient` does with it: a server tool's step and the
- * answer after it end as one turn, with no continuation of the client's own,
- * and a client tool called after a server tool is still run and answered.
- * The chunks are the ones `chat()` and the OpenRouter adapter emit, each
- * model call with its own run and message ids.
+ * answer after it end as one turn, with no continuation of the client's own;
+ * a device tool is run and answered; an approval, either way, reaches the end.
  */
-import type { StreamChunk } from '@tanstack/ai';
-import { toolDefinition } from '@tanstack/ai';
-import { ChatClient } from '@tanstack/ai-client';
+import { ChatClient, clientTools, type UIMessage } from '@tanstack/ai-client';
+import { deleteHighlightTool, searchLibraryTool, webSearchTool } from 'samwell-shared';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
 
-import { asOneRun } from '../one-run.js';
+import { fakeCloud } from './fake-cloud.js';
 
-const at = { timestamp: 0, model: 'test' };
+const webSearch = webSearchTool.server(async ({ query }) => ({
+  query,
+  sources: [{ title: 'A', url: 'https://a.test', snippet: '' }],
+}));
+const serverTools = [searchLibraryTool, deleteHighlightTool, webSearch];
 
-function step(runId: string, body: Record<string, unknown>[], finishReason: string): StreamChunk[] {
-  return [
-    { type: 'RUN_STARTED', runId, threadId: 'thread', ...at },
-    ...body.map((chunk) => ({ ...at, ...chunk })),
-    { type: 'RUN_FINISHED', runId, threadId: 'thread', finishReason, ...at },
-  ] as StreamChunk[];
-}
+const search = { toolCalls: [{ id: 'web-1', name: 'web_search', input: { query: 'luxury' } }] };
+const lookUp = { toolCalls: [{ id: 'lib-1', name: 'search_library', input: { query: 'luxury' } }] };
+const forget = { text: 'May I? ', toolCalls: [{ id: 'del-1', name: 'delete_highlight', input: { id: 'hl-1' } }] };
 
-const text = (messageId: string, delta: string) => [
-  { type: 'TEXT_MESSAGE_START', messageId, role: 'assistant' },
-  { type: 'TEXT_MESSAGE_CONTENT', messageId, delta },
-  { type: 'TEXT_MESSAGE_END', messageId },
-];
-
-const toolCall = (toolCallId: string, name: string, args: string) => [
-  { type: 'TOOL_CALL_START', toolCallId, toolCallName: name, toolName: name },
-  { type: 'TOOL_CALL_ARGS', toolCallId, delta: args },
-  { type: 'TOOL_CALL_END', toolCallId, toolCallName: name, toolName: name },
-];
-
-const searched = { type: 'TOOL_CALL_RESULT', messageId: 'r1', toolCallId: 'web-1', role: 'tool', content: '{"query":"luxury","sources":[{"title":"A","url":"https://a.test","snippet":""}]}', ...at } as StreamChunk;
-
-async function* joined(chunks: StreamChunk[]): AsyncIterable<StreamChunk> {
-  yield* asOneRun(
-    (async function* () {
-      for (const chunk of chunks) {
-        await Promise.resolve();
-        yield chunk;
-      }
-    })(),
-  );
-}
-
-type ChatClientTools = NonNullable<ConstructorParameters<typeof ChatClient>[0]['tools']>;
-
-function client(responses: StreamChunk[][], tools?: ChatClientTools) {
-  const requests: unknown[][] = [];
-  const chat = new ChatClient({
-    connection: {
-      connect(messages: unknown[]) {
-        requests.push(messages);
-        const next = responses.shift();
-        if (!next) throw new Error('an unexpected extra request');
-        return joined(next);
-      },
-    },
-    tools,
+function setUp(responses: Parameters<typeof fakeCloud>[0]) {
+  const cloud = fakeCloud(responses, serverTools);
+  const ran: string[] = [];
+  const client = new ChatClient({
+    threadId: 'thread',
+    connection: cloud.connection(),
+    initialMessages: [
+      { id: 'journey', role: 'system', parts: [{ type: 'text', content: 'Their journey so far.' }] },
+    ],
+    tools: clientTools(
+      searchLibraryTool.client(async () => {
+        ran.push('search_library');
+        return { books: [], total: 1, formatted: 'One book.' };
+      }),
+      deleteHighlightTool.client(async ({ id }) => {
+        ran.push('delete_highlight');
+        return { ok: true, id, type: 'highlight' as const };
+      }),
+    ),
   });
-  return { chat, requests };
+  return { client, cloud, ran };
 }
 
-describe('a joined run in ChatClient', () => {
+async function until(check: () => boolean) {
+  for (let i = 0; i < 200 && !check(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(check()).toBe(true);
+}
+
+const said = (messages: UIMessage[]) =>
+  messages
+    .filter((m) => m.role === 'assistant')
+    .flatMap((m) => m.parts)
+    .flatMap((p) => (p.type === 'text' ? [p.content] : []))
+    .join('');
+
+const toolCall = (messages: UIMessage[], name: string) =>
+  messages.flatMap((m) => m.parts).find((p) => p.type === 'tool-call' && p.name === name);
+
+const hasSystemMessage = (request: { messages: { role: string }[] }) =>
+  request.messages.some((m) => m.role === 'system');
+
+describe('a cloud turn in ChatClient', () => {
   it('ends a web search and its answer as one turn, with no second request', async () => {
-    const { chat, requests } = client([
-      [
-        ...step('step-1', toolCall('web-1', 'web_search', '{"query":"luxury"}'), 'tool_calls'),
-        searched,
-        ...step('step-2', text('m2', 'Here is what I found.'), 'stop'),
-      ],
-    ]);
-    await chat.sendMessage('who wrote it?');
+    const { client, cloud } = setUp([search, { text: 'Here is what I found.' }]);
+    await client.sendMessage('who wrote it?');
+    await until(() => client.getStatus() === 'ready');
 
-    expect(requests).toHaveLength(1);
-    expect(chat.getStatus()).toBe('ready');
-    const assistant = chat.getMessages().filter((m) => m.role === 'assistant');
-    const parts = assistant.flatMap((m) => m.parts);
-    const call = parts.find((p) => p.type === 'tool-call');
-    expect(call).toMatchObject({ name: 'web_search', output: { query: 'luxury' } });
-    expect(parts.filter((p) => p.type === 'text').map((p) => (p as { content: string }).content).join('')).toBe('Here is what I found.');
+    expect(cloud.requests).toHaveLength(1);
+    expect(toolCall(client.getMessages(), 'web_search')).toMatchObject({ output: { query: 'luxury' } });
+    expect(said(client.getMessages())).toBe('Here is what I found.');
+    client.dispose();
   });
 
-  it('still runs a client tool called after a server tool, then continues once', async () => {
-    const lookups: unknown[] = [];
-    const searchLibrary = toolDefinition({
-      name: 'search_library',
-      description: 'find a book',
-      inputSchema: z.object({ query: z.string() }),
-      outputSchema: z.object({ total: z.number() }),
-    }).client(async (input) => {
-      lookups.push(input);
-      return { total: 1 };
+  it('runs a device tool called after a server tool, then continues once', async () => {
+    const { client, cloud, ran } = setUp([search, lookUp, { text: 'It is in your Fashion collection.' }]);
+    await client.sendMessage('do I have it?');
+    await until(() => said(client.getMessages()) !== '' && !client.getIsLoading());
+
+    expect(ran).toEqual(['search_library']);
+    expect(cloud.requests).toHaveLength(2);
+    // The continuation names the run it continues and carries the result.
+    expect(cloud.requests[1]).toMatchObject({
+      parentRunId: cloud.requests[0]?.runId,
+      resume: [{ interruptId: 'client_tool_lib-1', status: 'resolved' }],
     });
+    expect(said(client.getMessages())).toBe('It is in your Fashion collection.');
+    // The server drops its message snapshot, so what it strips is not lost here.
+    expect(hasSystemMessage(cloud.requests[1]!)).toBe(true);
+    client.dispose();
+  });
 
-    const { chat, requests } = client(
-      [
-        [
-          ...step('step-1', toolCall('web-1', 'web_search', '{"query":"luxury"}'), 'tool_calls'),
-          searched,
-          ...step('step-2', toolCall('lib-1', 'search_library', '{"query":"luxury"}'), 'tool_calls'),
-          {
-            type: 'CUSTOM',
-            name: 'tool-input-available',
-            value: { toolCallId: 'lib-1', toolName: 'search_library', input: { query: 'luxury' } },
-            ...at,
-          } as StreamChunk,
-        ],
-        step('step-3', text('m3', 'It is in your Fashion collection.'), 'stop'),
-      ],
-      [searchLibrary] as unknown as ChatClientTools,
-    );
-    await chat.sendMessage('do I have it?');
-    // The continuation is sent once the tool's result is in; let it land.
-    for (let i = 0; i < 50 && requests.length < 2; i += 1) await new Promise((r) => setTimeout(r, 5));
-    for (let i = 0; i < 50 && chat.getStatus() !== 'ready'; i += 1) await new Promise((r) => setTimeout(r, 5));
+  it('runs an approved device tool, charging nothing for the round trip that only passes the approval on', async () => {
+    const { client, cloud, ran } = setUp([forget, { text: 'Gone.' }]);
+    await client.sendMessage('delete that highlight');
+    await until(() => client.getInterrupts().length === 1);
+    expect(ran).toEqual([]);
 
-    expect(lookups).toEqual([{ query: 'luxury' }]);
-    expect(requests).toHaveLength(2);
-    expect(chat.getStatus()).toBe('ready');
-    const said = chat
-      .getMessages()
-      .filter((m) => m.role === 'assistant')
-      .flatMap((m) => m.parts)
-      .filter((p) => p.type === 'text')
-      .map((p) => (p as { content: string }).content)
-      .join('');
-    expect(said).toBe('It is in your Fashion collection.');
+    const [approval] = client.getInterrupts();
+    expect(approval).toMatchObject({ kind: 'tool-approval', toolName: 'delete_highlight', originalArgs: { id: 'hl-1' } });
+    if (approval?.kind === 'tool-approval') approval.resolveInterrupt(true);
+    await until(() => said(client.getMessages()).endsWith('Gone.'));
+
+    expect(ran).toEqual(['delete_highlight']);
+    expect(cloud.requests).toHaveLength(3);
+    // The question, the approval (no model call), and the tool's result.
+    await until(() => cloud.askedModel.length === 3);
+    expect(cloud.askedModel).toEqual([true, false, true]);
+    expect(hasSystemMessage(cloud.requests[2]!)).toBe(true);
+    client.dispose();
+  });
+
+  it('tells the model a denied tool was declined, and runs nothing', async () => {
+    const { client, cloud, ran } = setUp([forget, { text: 'Kept it.' }]);
+    await client.sendMessage('delete that highlight');
+    await until(() => client.getInterrupts().length === 1);
+
+    const [approval] = client.getInterrupts();
+    if (approval?.kind === 'tool-approval') approval.resolveInterrupt(false);
+    await until(() => said(client.getMessages()).endsWith('Kept it.'));
+
+    expect(ran).toEqual([]);
+    expect(cloud.requests).toHaveLength(2);
+    expect(toolCall(client.getMessages(), 'delete_highlight')).toMatchObject({
+      approval: { approved: false },
+    });
+    client.dispose();
   });
 });

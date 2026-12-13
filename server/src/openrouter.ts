@@ -13,20 +13,18 @@
  * The per-request flag ORs with the account and guardrail settings, so this
  * can only ever tighten what those allow, never loosen it.
  *
- * ## Why this is safe for the catalogue
+ * ## What it needs besides this
  *
- * Checked against OpenRouter's own list (`/api/v1/endpoints/zdr`): every model
- * in `CLOUD_MODEL_CATALOG` has at least one zero-retention endpoint, most of
- * them several. The Anthropic models route through Bedrock or Vertex and the
- * OpenAI ones through Azure, which is what zero retention costs here: a
- * different endpoint for the same model, not a different model.
+ * Without the OpenRouter account's own privacy setting at "ZDR only", `zdr`
+ * also admits endpoints that keep prompts for safety review. That setting is
+ * the owner's, on openrouter.ai.
  *
- * **A model added to the catalogue has to be checked the same way.** Without a
- * zero-retention endpoint it will not route at all, and the symptom is a
- * failed turn rather than a warning at boot:
+ * On a routed turn it narrows the router's pool to models with such an
+ * endpoint. A model named outright (the server's own, or the introduction's)
+ * has to have one, or its calls fail:
  *
  *     curl -s https://openrouter.ai/api/v1/endpoints/zdr \
- *       | grep '"model_id": "<the new model>"'
+ *       | grep '"model_id": "<the model>"'
  *
  * Implicit prompt caching is still allowed through: OpenRouter does not count
  * a provider's in-memory cache as retention, and neither do we.
@@ -43,8 +41,9 @@ export const PROVIDER_PREFERENCES = { zdr: true } as const;
  * prompt in Anthropic's order, so the breakpoint covers them too), and
  * reading them back from the cache costs a tenth of sending them again.
  *
- * Onboarding only. It is the house's bill, and a cache write costs a quarter
- * more than plain input, which the reader-billed routes do not price in.
+ * For the free introduction, which names one model outright. A routed chat
+ * turn asks for caching with the top-level `cacheControl` instead (see
+ * `chat/model-request.ts`).
  */
 export function cachedOnboardingPrompt(prompt: string, modelId: string) {
   return modelId.startsWith('anthropic/')

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { CompassCheckinDraft, GoalProposal } from 'samwell-shared';
 
 import type { BookKind } from '@/db/schema';
+import type { ChatImage } from '@/utils/chat-image';
 
 /**
  * What the current Compass conversation has proposed, if anything.
@@ -18,6 +19,9 @@ export type CompassDraft =
 type SamwellSessionStore = {
   /** What is typed but not yet sent. */
   draft: string;
+  /** The photos waiting to go with it, and whether more are being readied. */
+  photos: ChatImage[];
+  addingPhotos: boolean;
   /** The book, or blog post, a not-yet-created chat will be grounded in. */
   pendingBook: { id: string; title: string; kind: BookKind } | null;
 
@@ -70,6 +74,8 @@ type SamwellSessionStore = {
  */
 export const useSamwellSessionStore = create<SamwellSessionStore>((set) => ({
   draft: '',
+  photos: [],
+  addingPhotos: false,
   pendingBook: null,
   compassDraft: null,
   refining: false,

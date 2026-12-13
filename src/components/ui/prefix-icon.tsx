@@ -1,7 +1,9 @@
 // LOCAL EDIT: icons come from `@/components/icons` (deep lucide imports),
 // not the `lucide-react-native` barrel, which drags 1,749 icon modules into
 // the bundle. Re-apply after `panelui-cli update`.
-import type { LucideIcon } from '@/components/icons';
+// LOCAL EDIT: `icon` also takes a brand logo (any component that draws itself
+// at `size`), which keeps its own colours and ignores `color`.
+import type { ComponentType } from 'react';
 import React from 'react';
 import { View } from 'react-native';
 import { useCSSVariable } from 'uniwind';
@@ -9,7 +11,7 @@ import { useCSSVariable } from 'uniwind';
 import { iconSize } from '@/constants/theme';
 
 type PrefixIconProps = {
-  icon: LucideIcon;
+  icon: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
   size?: number;
   color?: string;
 };

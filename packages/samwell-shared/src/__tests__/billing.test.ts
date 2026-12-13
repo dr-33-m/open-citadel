@@ -2,20 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
     CREDIT_PLANS,
-    FORECAST_WORKLOAD,
     PLANS,
     PLAN_ORDER,
     applyMonthlyGrant,
     bestPlan,
     costToCredits,
     creditValueUsd,
-    forecastCostUsd,
-    forecastCredits,
-    forecastMultiplier,
-    forecastMultipliersByBand,
-    formatMultiplier,
     modelCostUsd,
-    mostExpensiveModelId,
     planForEntitlement,
     planForPackage,
     planIncludes,
@@ -23,7 +16,7 @@ import {
     type ModelPricing,
     type PlanId,
 } from '../billing';
-import { CLOUD_MODEL_CATALOG, modelsForPlan } from '../models';
+import { CLOUD_MODEL_CATALOG, readSamwellBrain } from '../models';
 
 describe('credit value', () => {
   it('derives the same value on every plan', () => {
@@ -162,46 +155,6 @@ describe('resolveCachedTokens', () => {
   });
 });
 
-describe('the multiplier is a label, not a charge', () => {
-  it('does not change what a fixed workload costs', () => {
-    // The whole point of section 10 of the specification. A model being 3x
-    // dearer is already in its prices; multiplying the charge by it as well
-    // would count the same expense twice.
-    const cheap: ModelPricing = {
-      inputPricePerMillion: 1,
-      outputPricePerMillion: 2,
-      cachedInputPricePerMillion: null,
-    };
-    const dear: ModelPricing = {
-      inputPricePerMillion: 3,
-      outputPricePerMillion: 6,
-      cachedInputPricePerMillion: null,
-    };
-    const workload = { inputTokens: 10_000, cachedInputTokens: 0, outputTokens: 2_000 };
-
-    const cheapCost = modelCostUsd(cheap, workload);
-    const dearCost = modelCostUsd(dear, workload);
-    const multiplier = forecastMultiplier(dearCost, cheapCost);
-
-    expect(multiplier).toBeCloseTo(3, 10);
-    // The charge is the cost, never the cost times the multiplier.
-    expect(costToCredits(dearCost, 0.0008)).toBe(Math.ceil(dearCost / 0.0008));
-    expect(costToCredits(dearCost, 0.0008)).not.toBe(
-      Math.ceil((cheapCost * multiplier * multiplier) / 0.0008),
-    );
-  });
-
-  it('formats to one decimal below ten and whole numbers above', () => {
-    expect(formatMultiplier(1)).toBe('1x');
-    expect(formatMultiplier(1.34)).toBe('1.3x');
-    expect(formatMultiplier(12.4)).toBe('12x');
-  });
-
-  it('survives a zero baseline rather than dividing by it', () => {
-    expect(forecastMultiplier(5, 0)).toBe(1);
-  });
-});
-
 describe('plan ordering and access', () => {
   it('is cumulative upward and closed downward', () => {
     const expected: Record<PlanId, PlanId[]> = {
@@ -242,50 +195,8 @@ describe('plan ordering and access', () => {
   });
 });
 
-describe('the model catalogue', () => {
-  it('gives every plan three models of its own', () => {
-    for (const plan of PLAN_ORDER) {
-      const own = CLOUD_MODEL_CATALOG.filter((model) => model.minPlan === plan);
-      expect(own).toHaveLength(3);
-    }
-  });
-
-  it('opens up more models the higher the plan', () => {
-    expect(modelsForPlan(CLOUD_MODEL_CATALOG, 'maester')).toHaveLength(3);
-    expect(modelsForPlan(CLOUD_MODEL_CATALOG, 'grand_maester')).toHaveLength(6);
-    expect(modelsForPlan(CLOUD_MODEL_CATALOG, 'archmaester')).toHaveLength(9);
-  });
-
-  it('defaults every plan to its most expensive reachable model', () => {
-    const defaults = Object.fromEntries(
-      PLAN_ORDER.map((plan) => [
-        plan,
-        mostExpensiveModelId(modelsForPlan(CLOUD_MODEL_CATALOG, plan), (model) => {
-          if (model.inputPricePerMillion == null || model.outputPricePerMillion == null) {
-            return null;
-          }
-          return modelCostUsd(
-            {
-              inputPricePerMillion: model.inputPricePerMillion,
-              outputPricePerMillion: model.outputPricePerMillion,
-              cachedInputPricePerMillion: model.cachedInputPricePerMillion,
-            },
-            FORECAST_WORKLOAD,
-          );
-        }),
-      ]),
-    );
-
-    expect(defaults).toEqual({
-      // Luna Pro and Haiku 5.5 cost the same; a tie goes to the first listed.
-      maester: 'openai/gpt-6-luna-pro',
-      // Sonnet 5.5 and GPT-6.1 Sol cost the same; a tie goes to the first listed.
-      grand_maester: 'anthropic/claude-sonnet-5.5',
-      archmaester: 'anthropic/claude-opus-5.5',
-    });
-  });
-
-  it('can call tools on every seeded model', () => {
+describe('the seeded models', () => {
+  it('can call tools, every one of them', () => {
     // Every Samwell surface hands the model tool definitions, so a model that
     // cannot call them is not a choice, it is a broken conversation.
     for (const model of CLOUD_MODEL_CATALOG) {
@@ -293,105 +204,10 @@ describe('the model catalogue', () => {
     }
   });
 
-  it('keeps every plan inside its AI budget at the forecast turn', () => {
-    // The arithmetic the plan cards promise. If a model in a band costs more
-    // than its share of the budget, the grant is wrong, not the model.
-    for (const plan of PLANS) {
-      const models = modelsForPlan(CLOUD_MODEL_CATALOG, plan.id);
-      const dearest = Math.max(
-        ...models.map((model) =>
-          modelCostUsd(
-            {
-              inputPricePerMillion: model.inputPricePerMillion ?? 0,
-              outputPricePerMillion: model.outputPricePerMillion ?? 0,
-              cachedInputPricePerMillion: model.cachedInputPricePerMillion,
-            },
-            FORECAST_WORKLOAD,
-          ),
-        ),
-      );
-      const turns = plan.monthlyCredits / costToCredits(dearest, creditValueUsd(plan));
-      // A month of the dearest model this plan reaches still has to be worth
-      // buying. Fewer than a hundred conversations is not.
-      expect(turns).toBeGreaterThan(100);
-    }
-  });
-});
-
-describe('forecasting', () => {
-  const creditValue = 0.0008;
-
-  it('chooses the most expensive priced model and preserves order on ties', () => {
-    const models = [
-      { id: 'unpriced', cost: null },
-      { id: 'entry', cost: 4 },
-      { id: 'dearest-first', cost: 9 },
-      { id: 'dearest-second', cost: 9 },
-    ];
-
-    expect(mostExpensiveModelId(models, (model) => model.cost)).toBe('dearest-first');
-  });
-
-  it('prices the estimate exactly as a settled turn would be', () => {
-    // The estimate and the charge come from the same arithmetic; the only
-    // difference is the workload, which is the forecast rather than the
-    // reader's actual tokens.
-    const pricing: ModelPricing = {
-      inputPricePerMillion: 2,
-      outputPricePerMillion: 10,
-      cachedInputPricePerMillion: 0.2,
-    };
-    expect(forecastCredits(pricing, creditValue)).toBe(
-      costToCredits(forecastCostUsd(pricing), creditValue),
-    );
-  });
-
-  it('takes the credit value explicitly, so each reader sees it in their own credits', () => {
-    const pricing: ModelPricing = {
-      inputPricePerMillion: 1,
-      outputPricePerMillion: 5,
-      cachedInputPricePerMillion: null,
-    };
-    expect(forecastCredits(pricing, 0.0008)).toBe(
-      forecastCredits(pricing, creditValueUsd(CREDIT_PLANS.maester)),
-    );
-  });
-
-  it('compares each model within its own band, not against the whole visible set', () => {
-    // Two bands: a maester band with a flash model and one twice as dear, and
-    // an archmaester band whose own entry point resets the baseline.
-    const models = [
-      { id: 'flash', minPlan: 'maester' as PlanId, inputPricePerMillion: 1, outputPricePerMillion: 2, cachedInputPricePerMillion: null },
-      { id: 'dear-maester', minPlan: 'maester' as PlanId, inputPricePerMillion: 2, outputPricePerMillion: 4, cachedInputPricePerMillion: null },
-      { id: 'arch-base', minPlan: 'archmaester' as PlanId, inputPricePerMillion: 3, outputPricePerMillion: 6, cachedInputPricePerMillion: null },
-      { id: 'arch-dear', minPlan: 'archmaester' as PlanId, inputPricePerMillion: 6, outputPricePerMillion: 12, cachedInputPricePerMillion: null },
-    ];
-    const multipliers = forecastMultipliersByBand(models);
-    expect(multipliers['flash']).toBeCloseTo(1, 10);
-    expect(multipliers['dear-maester']).toBeCloseTo(2, 10);
-    // The archmaester band's baseline is its own cheapest, not the flash model.
-    expect(multipliers['arch-base']).toBeCloseTo(1, 10);
-    expect(multipliers['arch-dear']).toBeCloseTo(2, 10);
-  });
-
-  it('excludes unpriced models from the baseline and marks them 1', () => {
-    const models = [
-      { id: 'unknown-price', minPlan: 'maester' as PlanId, inputPricePerMillion: null, outputPricePerMillion: null, cachedInputPricePerMillion: null },
-      { id: 'priced', minPlan: 'maester' as PlanId, inputPricePerMillion: 1, outputPricePerMillion: 2, cachedInputPricePerMillion: null },
-    ];
-    const multipliers = forecastMultipliersByBand(models);
-    expect(multipliers['unknown-price']).toBe(1);
-    expect(multipliers['priced']).toBe(1);
-  });
-
-  it('stays inside the plans at the real catalogue prices', () => {
-    // The catalogue is the only set of prices the estimate is ever shown
-    // against; every model in every plan needs a number to show.
-    const models = modelsForPlan(CLOUD_MODEL_CATALOG, 'archmaester');
-    const multipliers = forecastMultipliersByBand(models, FORECAST_WORKLOAD);
-    for (const model of models) {
-      expect(Number.isFinite(multipliers[model.id])).toBe(true);
-      expect(multipliers[model.id]).toBeGreaterThan(0);
+  it('are all priced, so an unpriced answer has a rate to be charged at', () => {
+    for (const model of CLOUD_MODEL_CATALOG) {
+      expect(model.inputPricePerMillion).toBeGreaterThan(0);
+      expect(model.outputPricePerMillion).toBeGreaterThan(0);
     }
   });
 });
@@ -422,5 +238,20 @@ describe('monthly grant', () => {
     const result = applyMonthlyGrant(-50, plan);
     expect(result.balance).toBe(plan.monthlyCredits);
     expect(result.expired).toBe(0);
+  });
+});
+
+describe('readSamwellBrain', () => {
+  it('reads the model and its name', () => {
+    expect(readSamwellBrain({ modelId: 'anthropic/claude-haiku-5.5', label: 'Claude Haiku 5.5' })).toEqual({
+      modelId: 'anthropic/claude-haiku-5.5',
+      label: 'Claude Haiku 5.5',
+    });
+  });
+
+  it('is null for anything else', () => {
+    for (const value of [undefined, null, 'x', {}, { modelId: 'a' }, { modelId: 'a', label: '' }]) {
+      expect(readSamwellBrain(value)).toBeNull();
+    }
   });
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { FollowAlongMenuSheet } from '@/components/follow-along/follow-along-menu-sheet';
-import { InfoSheet, type InfoContent } from '@/components/info-sheet';
+import { InfoSheet } from '@/components/info-sheet';
 import { HighlightMenu } from '@/components/reader/highlight-menu';
 import { PlansSheet } from '@/features/billing/components/plans-sheet';
 import { SpeakerNameSheet } from '@/features/podcasts/components/speaker-name-sheet';
@@ -9,20 +9,7 @@ import { TranscribeSheet } from '@/features/podcasts/components/transcribe-sheet
 import { TranscriptSheet } from '@/features/podcasts/components/transcript-sheet';
 import type { EpisodeTranscript } from '@/features/podcasts/hooks/use-episode-transcript';
 import { useTranscriptSheet } from '@/features/podcasts/hooks/use-transcript-sheet';
-
-const TRANSCRIBE_INFO: InfoContent = {
-  label: 'TRANSCRIPTS',
-  title: 'How transcribing works',
-  line: 'ElevenLabs Scribe writes down every word, and Samwell works out who is speaking.',
-  points: [
-    'Every line is marked with its speaker and its time.',
-    "ElevenLabs is given the episode's address and fetches the audio from the show itself.",
-    'Shows that put different ads in each download are lined up with the copy you hear.',
-    'The transcript stays on this phone. The server keeps no copy once it arrives.',
-    'You are charged the real cost, and only when the transcript arrives.',
-    'If it fails or you stop it, nothing is charged.',
-  ],
-};
+import { TRANSCRIBE_INFO } from '@/features/podcasts/utils/transcribe-info';
 
 type EpisodeTranscriptSheetsProps = {
   transcript: EpisodeTranscript;

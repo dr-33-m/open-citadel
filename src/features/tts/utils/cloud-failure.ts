@@ -34,10 +34,10 @@ export function cloudFailureCopy(
       return {
         title: 'Out of Neurons',
         line: options.canUpgrade && options.canSell
-          ? 'There are not enough Neurons left for the next part. Carry on with a voice on this phone, or move to a bigger plan.'
+          ? 'There are not enough Neurons left for the next part. Carry on with a voice on this phone, or get more.'
           : 'There are not enough Neurons left for the next part. Carry on with a voice on this phone until your plan renews.',
         primary: CONTINUE,
-        secondary: options.canUpgrade && options.canSell ? { label: 'UPGRADE', action: 'plans' } : null,
+        secondary: options.canUpgrade && options.canSell ? { label: 'MORE NEURONS', action: 'plans' } : null,
       };
     case 'offline':
       return {
@@ -52,15 +52,6 @@ export function cloudFailureCopy(
         line: 'Cloud voices come with every plan. The book can carry on with your voice on this phone.',
         primary: CONTINUE,
         secondary: options.canSell ? { label: 'SEE PLANS', action: 'plans' } : null,
-      };
-    case 'plan_required':
-      return {
-        title: 'This voice needs a bigger plan',
-        line: options.canUpgrade && options.canSell
-          ? 'Your plan does not reach this voice. Carry on with a voice on this phone, or move to a plan that has it.'
-          : 'Your plan does not reach this voice. The book can carry on with your voice on this phone.',
-        primary: CONTINUE,
-        secondary: options.canUpgrade && options.canSell ? { label: 'UPGRADE', action: 'plans' } : null,
       };
     case 'maker_failed':
       return {

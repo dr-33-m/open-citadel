@@ -112,9 +112,19 @@ export const ScheduleSchema = z.discriminatedUnion('type', [
 ]);
 export type Schedule = z.infer<typeof ScheduleSchema>;
 
+/*
+ * How to fill a proposal in is described on the fields, not in his prompt: the
+ * goal tools are loaded only when he is about to use them, so the manual comes
+ * with them instead of going with every message.
+ */
+
+const SCHEDULE_GUIDE = `DAILY when it is expected every day. WEEKLY_DAYS when particular days matter (gym on Monday, Wednesday, Friday). WEEKLY_TARGET or MONTHLY_TARGET when the COUNT matters and the day does not ("six videos a week"); prefer these whenever they would not consider a particular empty day a failure, since it is the difference between a schedule that supports someone and one that punishes them for doing Thursday's work on Friday. SPECIFIC_DATES for a handful of fixed commitments. INTERVAL for "every N days".`;
+
+const MEASUREMENT_GUIDE = `COMPLETION unless a number genuinely changes a decision; most trackables are COMPLETION and that is correct. QUANTITY, DURATION or AMOUNT when the amount of a SINGLE log is the point ("write 500 words", "run 5 km"); the measurement is per log, never per week or per month. RATING only for something genuinely subjective, because it is the weakest kind of evidence. The schedule already counts how many: "six videos a week" is a WEEKLY_TARGET of 6 with COMPLETION, not also a QUANTITY of 6, which would mean six logs of six videos each. Use a per-log QUANTITY on a flexible schedule only when each occurrence has its own amount, like "three runs a week, five km each".`;
+
 /** The flat shape the model is asked for. Every key present, every key nullable. */
 export const ScheduleModelSchema = z.object({
-  type: z.enum(SCHEDULE_TYPES),
+  type: z.enum(SCHEDULE_TYPES).describe(SCHEDULE_GUIDE),
   daysOfWeek: z.array(z.number()).nullable(),
   target: z.number().nullable(),
   dates: z.array(z.string()).nullable(),
@@ -150,7 +160,7 @@ export const MeasurementSchema = z.discriminatedUnion('type', [
 export type Measurement = z.infer<typeof MeasurementSchema>;
 
 export const MeasurementModelSchema = z.object({
-  type: z.enum(MEASUREMENT_TYPES),
+  type: z.enum(MEASUREMENT_TYPES).describe(MEASUREMENT_GUIDE),
   target: z.number().nullable(),
   unit: z.string().nullable(),
   min: z.number().nullable(),
@@ -192,15 +202,24 @@ export const MAX_TRACKABLES = 5;
  * normalizer drops any that fall outside the resolved window.
  */
 const TrackableProposalCore = {
-  title: z.string().min(1).max(120),
+  title: z.string().min(1).max(120).describe('What they will log. It must be obvious what to do without further explanation.'),
   description: z.string().max(500).nullable(),
-  startOffsetDays: z.number().int().min(0).max(3650),
-  durationDays: z.number().int().min(1).max(3650).nullable(),
+  startOffsetDays: z.number().int().min(0).max(3650).describe('Days after the goal starts, usually 0.'),
+  durationDays: z
+    .number()
+    .int()
+    .min(1)
+    .max(3650)
+    .nullable()
+    .describe('Null when it runs the length of the goal, which is the usual case.'),
   /** `HH:MM`, 24-hour. Display and ordering only — it never gates a log. */
   timeOfDay: z
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:MM')
-    .nullable(),
+    .nullable()
+    .describe(
+      '"HH:MM" only when they named a time. It is a reminder and an ordering, never a deadline, and inventing one adds a rule they never agreed to.',
+    ),
 };
 
 export const TrackableProposalSchema = z.object({
@@ -216,12 +235,21 @@ export const TrackableProposalModelSchema = z.object({
   measurement: MeasurementModelSchema,
 });
 
+const OUTCOME_GUIDE = `The goal's whole number, the way they stated it ("100 videos" is 100), not what is left after work done before this goal existed, which the app has no record of. Fill this and outcomeUnit both or neither. Fill them whenever finishing the goal IS a count, including a habit: "shower cold every morning for 365 days" is 365 "showers". Leave them null only when the repetition is a means to something the app cannot count, like "finish the short film". The number only moves if a trackable is measured in the SAME unit: 365 "showers" needs a QUANTITY trackable of 1 "showers", not a bare COMPLETION tick. Push for something that ACCUMULATES: "finish the short film" becomes scenes cut, "launch the shop" becomes listings written, "get fit" becomes sessions or kilometres. A goal measured only by its end date gives them nothing to do today. Only when nothing honestly accumulates should the goal rest on its schedule alone.`;
+
 const GoalProposalCore = {
-  title: z.string().min(1).max(120),
-  summary: z.string().min(1).max(600),
+  title: z.string().min(1).max(120).describe('A sharp outcome statement, at most about 10 words.'),
+  summary: z.string().min(1).max(600).describe('One or two sentences on what success looks like.'),
   category: z.enum(GOAL_CATEGORIES),
   priority: z.enum(GOAL_PRIORITIES),
-  durationDays: z.number().int().min(1).max(3650),
+  durationDays: z
+    .number()
+    .int()
+    .min(1)
+    .max(3650)
+    .describe(
+      'The whole span of the goal, in days. If they named a deadline, count the days to it; if not, propose a realistic span and say so in the rationale. Never do date arithmetic beyond this: the app resolves the calendar.',
+    ),
   /**
    * The numeric outcome, when the goal has one: "$4,000", "10kg".
    *
@@ -230,9 +258,13 @@ const GoalProposalCore = {
    * spec is emphatic that they must not be averaged into one number. Null for
    * a goal that is purely behavioural, like showering cold for a year.
    */
-  outcomeTarget: z.number().positive().nullable(),
-  outcomeUnit: z.string().min(1).max(32).nullable(),
-  rationale: z.string().max(1000).nullable(),
+  outcomeTarget: z.number().positive().nullable().describe(OUTCOME_GUIDE),
+  outcomeUnit: z.string().min(1).max(32).nullable().describe('The unit of outcomeTarget, e.g. "videos" or "showers".'),
+  rationale: z
+    .string()
+    .max(1000)
+    .nullable()
+    .describe('One to three sentences on why these trackables and how you sized them. If something they read shaped it, name the book.'),
 };
 
 export const GoalProposalSchema = z.object({
@@ -264,10 +296,14 @@ export type AdjustmentAction = (typeof ADJUSTMENT_ACTIONS)[number];
  */
 export const AdjustmentSchema = z.object({
   trackableId: z.string().min(1),
-  action: z.enum(ADJUSTMENT_ACTIONS),
+  action: z
+    .enum(ADJUSTMENT_ACTIONS)
+    .describe(
+      'PAUSE when life has genuinely interrupted this and pretending otherwise just manufactures failure. RESUME when a pause has served its purpose. RETARGET when the evidence says the number was wrong, with the new number in target: six a week that has run at four for three weeks was your estimate, not their capacity. RETIRE when a trackable is not doing anything for the goal and is only costing attention.',
+    ),
   /** Only meaningful for RETARGET: the new schedule target or measurement target. */
   target: z.number().nullable(),
-  reason: z.string().min(1).max(400),
+  reason: z.string().min(1).max(400).describe('A reason they would recognise as true.'),
 });
 export type Adjustment = z.infer<typeof AdjustmentSchema>;
 

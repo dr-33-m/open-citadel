@@ -23,6 +23,11 @@ type ConfirmRemoveSheetProps = {
   copy: RemovalCopy | null;
   onClose: () => void;
   onConfirm: () => void;
+  /**
+   * A smaller button, as the approval sheet's, for something that can be done
+   * again (an app that can be connected again). Deleting a book keeps the big one.
+   */
+  compact?: boolean;
 };
 
 /**
@@ -30,7 +35,7 @@ type ConfirmRemoveSheetProps = {
  * what goes with it, the one destructive button and the way out. One sheet
  * for deleting a book and removing a post's saved copy, so the two read alike.
  */
-export function ConfirmRemoveSheet({ visible, copy, onClose, onConfirm }: ConfirmRemoveSheetProps) {
+export function ConfirmRemoveSheet({ visible, copy, onClose, onConfirm, compact = false }: ConfirmRemoveSheetProps) {
   const [mutedForeground, destructiveForeground] = useCSSVariable(['--color-muted-foreground', '--color-destructive-foreground']);
 
   // Not an early `return null`: the parent clears the subject in the same
@@ -53,13 +58,18 @@ export function ConfirmRemoveSheet({ visible, copy, onClose, onConfirm }: Confir
         </ThemedText>
 
         <View className="gap-3">
-          <Touchable className="items-center justify-center bg-destructive px-6 py-4" onPress={handleConfirm}>
-            <ThemedText type="labelLg" color={asColor(destructiveForeground)}>
+          <Touchable
+            className={`items-center justify-center bg-destructive px-6 ${compact ? 'py-3' : 'py-4'}`}
+            onPress={handleConfirm}
+            accessibilityRole="button"
+            accessibilityLabel={copy.confirmLabel}
+          >
+            <ThemedText type={compact ? 'labelSm' : 'labelLg'} color={asColor(destructiveForeground)}>
               {copy.confirmLabel}
             </ThemedText>
           </Touchable>
 
-          <Touchable onPress={onClose} className="items-center py-3">
+          <Touchable onPress={onClose} className="items-center py-3" accessibilityRole="button" accessibilityLabel="Cancel">
             <ThemedText type="labelSm" color={asColor(mutedForeground)}>
               CANCEL
             </ThemedText>

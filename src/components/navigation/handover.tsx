@@ -7,6 +7,7 @@ import { useAfterFirstPaint } from '@/navigation/use-after-first-paint';
 
 const FILL: { flex: 1 } = { flex: 1 };
 const CLIP: { overflow: 'hidden' } = { overflow: 'hidden' };
+const GROW: { flexGrow: 1 } = { flexGrow: 1 };
 
 /**
  * Holds an expensive region behind a placeholder, then dissolves the
@@ -56,6 +57,7 @@ export function Handover({
   surface = 'background',
   ready = true,
   fill = true,
+  grow = false,
   onShown,
   children,
 }: {
@@ -66,6 +68,8 @@ export function Handover({
   ready?: boolean;
   /** Fill the space it is given (a screen's body), or take the body's own height (a region of a page). */
   fill?: boolean;
+  /** For a region of a page that may stretch: the body's own height, or the room left if that is more. */
+  grow?: boolean;
   /**
    * Once the body has painted and the placeholder starts to go: the moment
    * the region is really there to use. A screen passes its time-to-interactive
@@ -116,7 +120,7 @@ export function Handover({
   const regionStyle = fill ? FILL : clipped && mounted ? CLIP : undefined;
 
   return (
-    <View style={regionStyle}>
+    <View style={grow ? [GROW, regionStyle] : regionStyle}>
       {mounted ? children : null}
       {covered ? (
         <Animated.View

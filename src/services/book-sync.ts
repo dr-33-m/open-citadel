@@ -7,6 +7,7 @@ import {
   readAsStringAsync,
   writeAsStringAsync,
 } from "expo-file-system/legacy";
+import { coverHrefById } from "@/utils/opf-cover";
 import JSZip from "jszip";
 
 import { jszipArchive, openEpub, UnreadableBook, type EpubArchive } from "@/services/book-text/archive";
@@ -88,15 +89,7 @@ async function metadataFrom(entries: EpubEntries, bookId: string): Promise<EpubM
       opf.match(/<meta[^>]+name="cover"[^>]+content="([^"]+)"/i) ||
       opf.match(/<meta[^>]+content="([^"]+)"[^>]+name="cover"/i);
     if (metaMatch) {
-      const coverId = metaMatch[1];
-      const itemMatch =
-        opf.match(
-          new RegExp(`<item[^>]+id="${coverId}"[^>]+href="([^"]+)"`, "i"),
-        ) ||
-        opf.match(
-          new RegExp(`<item[^>]+href="([^"]+)"[^>]+id="${coverId}"`, "i"),
-        );
-      if (itemMatch) coverHref = itemMatch[1];
+      coverHref = coverHrefById(opf, metaMatch[1]);
     }
   }
 

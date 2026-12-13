@@ -5,6 +5,8 @@ export interface ThoughtBeat {
 }
 
 /** A line that is only a heading: `**Planning the search**` or `### Planning the search`. */
+/** The longest line that can be a heading. */
+const MAX_HEADING = 200;
 const HEADING = /^(?:\*\*(.+?)\*\*|#{1,6}\s+(.+?))\s*:?\s*$/;
 
 /**
@@ -21,7 +23,8 @@ export function thoughtBeats(text: string): ThoughtBeat[] {
   for (const block of text.split(/\n\s*\n/)) {
     const lines = block.trim().split('\n');
     const first = lines[0]?.trim() ?? '';
-    const heading = HEADING.exec(first);
+    // A heading is a few words. Nothing longer is tried against a pattern that can backtrack.
+    const heading = first.length <= MAX_HEADING ? HEADING.exec(first) : null;
     const title = heading ? (heading[1] ?? heading[2] ?? '').trim() : null;
     const body = (title ? lines.slice(1) : lines)
       .join(' ')

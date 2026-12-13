@@ -38,6 +38,17 @@ describe('pageText', () => {
     expect(text).toBe('Hello there\nNext');
     expect(cut).toBe(false);
   });
+  it('reads the same page the same way as before', () => {
+    const { text } = pageText(
+      '<!-- note --><div>One <b>two</b><br>three</div><script>x()</script><style>p{}</style><ul><li>a</li><li>b</li></ul><svg><path/></svg>',
+      200,
+    );
+    expect(text).toBe('One two \nthree\na\nb');
+  });
+  it('treats a script that never closes as ordinary markup, and keeps a < that no > follows', () => {
+    expect(pageText('<p>kept</p><script>never closed', 50).text).toBe('kept\nnever closed');
+    expect(pageText('so 1 < 2 it is', 50).text).toBe('so 1 < 2 it is');
+  });
   it('says when it stopped early', () => {
     const { text, cut } = pageText(`<p>${'word '.repeat(50)}</p>`, 20);
     expect(text).toHaveLength(20);
@@ -97,5 +108,26 @@ describe('readWebPage', () => {
       throw new Error('boom');
     }) as unknown as typeof fetch;
     expect((await readWebPage(PAGE, { allowed, resolve: publicHost, request })).error).toBe('page_not_reachable');
+  });
+});
+
+/*
+ * A hostile page costs this server one thread, for everybody, so what is tested
+ * is that none of the shapes that made a pattern run from each opening to the
+ * end of the page takes more than a moment.
+ */
+describe('pageText on a page built to be slow', () => {
+  const shapes: [string, string][] = [
+    ['an opening with no end', '<'.repeat(400_000)],
+    ['comments that never close', '<!--'.repeat(100_000)],
+    ['scripts that never close', '<script>'.repeat(60_000)],
+    ['titles that never close', '<title>'.repeat(60_000)],
+    ['tags with long names', '<aaaaaaaaaaaaaaaaaaaaaaaa '.repeat(60_000)],
+    ['entities with no end', '&amp'.repeat(200_000)],
+  ];
+  it.each(shapes)('does not stall on %s', (_name, html) => {
+    const started = Date.now();
+    pageText(`<p>start</p>${html}<p>end</p>`, 12_000);
+    expect(Date.now() - started).toBeLessThan(1_500);
   });
 });

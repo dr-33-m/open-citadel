@@ -17,7 +17,9 @@ import { SuggestionCard } from "@/components/chat/suggestion-card";
 import { useMarkdownStyle } from "@/hooks/use-markdown-style";
 import { linkEpisodeTimes, timeFromLink } from "@/features/chat/utils/episode-times";
 import type { PodcastCardKind } from "@/services/listening-tools/card";
-import { replyMarkerPattern } from "@/utils/reply-markers";
+import { normalizeMath } from "@/utils/math-markup";
+import { withoutImages } from "@/utils/reply-images";
+import { replyParts } from "@/utils/reply-parts";
 
 
 function MarkdownSegment({
@@ -29,7 +31,10 @@ function MarkdownSegment({
 }) {
   // In an episode chat, a cited "[12:04]" is a gold link that plays from there.
   const playTime = React.useContext(EpisodeTimesContext);
-  const markdown = useMemo(() => (playTime ? linkEpisodeTimes(content) : content), [content, playTime]);
+  const markdown = useMemo(() => {
+    const text = normalizeMath(withoutImages(content));
+    return playTime ? linkEpisodeTimes(text) : text;
+  }, [content, playTime]);
   const onLinkPress = useMemo(
     () =>
       playTime
@@ -89,48 +94,7 @@ export const AssistantContent = React.memo(function AssistantContent({
   onNavigateToPodcast?: (kind: PodcastCardKind, id: string) => void;
 }) {
   // Split content into text segments and reference/suggestion markers
-  const segments = useMemo(() => {
-    if (!content.includes("[[")) {
-      return null; // Fast path: no markers, render as plain markdown
-    }
-
-    const parts: (
-      | { kind: "text"; text: string }
-      | { kind: "ref"; type: "highlight" | "thought"; id: string }
-      | { kind: "suggest"; type: "highlight" | "thought"; id: string }
-      | { kind: "book"; id: string }
-      | { kind: "podcast"; type: PodcastCardKind; id: string }
-    )[] = [];
-    let lastIndex = 0;
-    const markerPattern = replyMarkerPattern();
-
-    let match;
-    while ((match = markerPattern.exec(content)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push({
-          kind: "text",
-          text: content.slice(lastIndex, match.index),
-        });
-      }
-      parts.push(
-        match[3] === "book"
-          ? { kind: "book", id: match[4] }
-          : match[3] === "podcast" || match[3] === "episode"
-            ? { kind: "podcast", type: match[3] === "podcast" ? "show" : "episode", id: match[4] }
-            : {
-                kind: match[1] as "ref" | "suggest",
-                type: match[2] as "highlight" | "thought",
-                id: match[4],
-              },
-      );
-      lastIndex = markerPattern.lastIndex;
-    }
-    if (lastIndex < content.length) {
-      parts.push({ kind: "text", text: content.slice(lastIndex) });
-    }
-
-    return parts;
-  }, [content]);
+  const segments = useMemo(() => replyParts(content), [content]);
 
   // No refs — render plain markdown
   if (!segments) {

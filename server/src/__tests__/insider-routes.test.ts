@@ -22,11 +22,6 @@ vi.mock('../billing.js', () => ({
     listInsiderInvites: mocks.listInsiderInvites,
   },
 }));
-vi.mock('../db.js', () => ({
-  getDefaultModelIdForPlan: vi.fn(),
-  getForecastWorkload: vi.fn(),
-  listCloudModels: vi.fn(),
-}));
 vi.mock('../voice-catalog.js', () => ({ voiceCatalog: { list: vi.fn() } }));
 
 const { billingRoutes, insiderAdminRoutes } = await import('../billing-routes.js');

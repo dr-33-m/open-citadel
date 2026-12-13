@@ -7,26 +7,22 @@
  *
  * ## Why this is written out rather than installed
  *
- * `@tanstack/ai-compaction` does exactly this job, and its shape is what the
- * code below follows: a `withCompaction` middleware, a strategy function that
+ * `@tanstack/ai-compaction` does this job, and its shape is what the code
+ * below follows: a `withCompaction` middleware, a strategy function that
  * rewrites messages when an estimate crosses `maxTokens`, and the same three
- * built-in strategies. It is not installed because it declares
- * `peerDependencies: { '@tanstack/ai': '^0.52.0' }` and this project is pinned
- * to 0.40.0 across both the app and this server. Adopting the package means a
- * twelve-minor-version bump of the library every paid chat request already
- * flows through, to gain one 0.1.0 dependency.
+ * built-in strategies. It was written out while this project was pinned to an
+ * `@tanstack/ai` the package did not support.
  *
- * The whole mechanism it needs is already in 0.40: `onConfig` fires at init
- * and at the start of each agent iteration, may return a partial config to
- * replace `messages`, and may be async — which is what makes an LLM-backed
- * summarize step possible. So the middleware is ~40 lines here, and the
- * project's own token estimator can be used instead of a generic one.
+ * The whole mechanism is `onConfig`: it fires at init and at the start of each
+ * agent iteration, may return a partial config to replace `messages`, and may
+ * be async, which is what makes an LLM-backed summarize step possible.
  *
- * If the pin ever reaches 0.52, most of this file can be deleted in favour of
- * the package; the option names were kept identical so that swap is
- * mechanical. `summarizeOldest`'s checkpoints (a summary kept between
- * requests and updated rather than rewritten) are this project's own, and
- * would need to come across as a custom strategy.
+ * Now that the pin allows the package, most of this file can be deleted in
+ * favour of it (a follow-up, not part of the move to 1.x); the option names
+ * were kept identical so that swap is mechanical. `summarizeOldest`'s
+ * checkpoints (a summary kept between requests and updated rather than
+ * rewritten) are this project's own, and would need to come across as a custom
+ * strategy.
  *
  * ## What is kept safe
  *
@@ -43,6 +39,7 @@
 import { createHash } from 'node:crypto';
 
 import type { ChatMiddleware, ModelMessage } from '@tanstack/ai';
+import { IMAGE_TOKEN_ESTIMATE, imagesIn, isImagePart, textWithStandIn } from 'samwell-shared';
 
 /**
  * Rewrites the conversation, or returns `null` to leave it alone.
@@ -84,7 +81,10 @@ function textOf(message: ModelMessage): string {
   return parts.join('\n');
 }
 
-/** The words of a message, without its tool calls. */
+/**
+ * The words of a message, without its tool calls. Its images are a line saying
+ * they were there, never their bytes.
+ */
 export function contentText(message: ModelMessage): string {
   const parts: string[] = [];
   const { content } = message;
@@ -93,6 +93,7 @@ export function contentText(message: ModelMessage): string {
   else if (Array.isArray(content)) {
     for (const part of content) {
       if (typeof part === 'string') parts.push(part);
+      else if (isImagePart(part)) continue;
       else if (part && typeof part === 'object') {
         const value = part as { content?: unknown; text?: unknown };
         if (typeof value.content === 'string') parts.push(value.content);
@@ -103,7 +104,7 @@ export function contentText(message: ModelMessage): string {
     }
   }
 
-  return parts.join('\n');
+  return textWithStandIn(parts.join('\n'), imagesIn(content).length);
 }
 
 /**
@@ -125,6 +126,10 @@ export function extendFingerprint(from: string, messages: ModelMessage[]): strin
       .update('\u0000')
       .update(message.role)
       .update('\u0000')
+      // Words only. The phone stops sending a photo once newer ones push it
+      // out of the history window, and sends its stand-in line instead: the
+      // same message, which a checkpoint has to go on recognising or every
+      // new photo would cost another summary of the whole conversation.
       .update(textOf(message))
       .digest('hex');
   }
@@ -149,7 +154,8 @@ const MESSAGE_OVERHEAD_TOKENS = 6;
 
 export function estimateMessageTokens(message: ModelMessage): number {
   const text = textOf(message);
-  return Math.ceil(text.length / CHARS_PER_TOKEN) + MESSAGE_OVERHEAD_TOKENS;
+  const images = imagesIn(message.content).length * IMAGE_TOKEN_ESTIMATE;
+  return Math.ceil(text.length / CHARS_PER_TOKEN) + images + MESSAGE_OVERHEAD_TOKENS;
 }
 
 /**

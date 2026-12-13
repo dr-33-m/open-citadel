@@ -1,3 +1,5 @@
+import type { PlanId } from 'samwell-shared';
+
 /**
  * The store's price string, cleaned for the card.
  *
@@ -35,4 +37,17 @@ export function formatStorePrice(priceString: string): string {
   out = out.replace(/([.,])00(\s?\p{Sc})?$/u, '$2');
 
   return out;
+}
+
+/**
+ * The store's price for each plan it answered for, cleaned for the screen. A
+ * plan with no package is left out, so it draws as still waiting rather than
+ * as a price nobody is being charged.
+ */
+export function storePrices(
+  packages: Partial<Record<PlanId, { product: { priceString: string } }>>,
+): Partial<Record<PlanId, string>> {
+  return Object.fromEntries(
+    Object.entries(packages).map(([plan, pkg]) => [plan, formatStorePrice(pkg.product.priceString)]),
+  );
 }

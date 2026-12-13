@@ -72,17 +72,38 @@ export function pcmToMp3(
   encoder.stderr.on('data', (chunk: Buffer) => {
     stderr = (stderr + chunk.toString()).slice(-500);
   });
+  // Set once the stream is over, by a cancel or by ffmpeg ending. Anything that
+  // arrives after is dropped: enqueueing on a cancelled stream throws, and a
+  // throw inside an event callback has nobody to catch it and ends the server.
+  let over = false;
+  // A write into ffmpeg after it has died is an EPIPE on the stream, which is an
+  // 'error' event and not an exception. Its ending is reported by 'close'.
+  encoder.stdin.on('error', () => undefined);
 
   // The maker's PCM into ffmpeg, minding its back-pressure.
   const feed = async () => {
     try {
-      for (;;) {
+      while (!over) {
         const { done, value } = await reader.read();
         if (done) break;
         options.onSourceBytes?.(value.byteLength);
-        if (!encoder.stdin.write(value)) await new Promise((resolve) => encoder.stdin.once('drain', resolve));
+        if (over) break;
+        if (!encoder.stdin.write(value)) {
+          // Resolved by ffmpeg going away as well, or this would wait for ever.
+          await new Promise<void>((resolve) => {
+            const resume = () => {
+              encoder.stdin.off('drain', resume);
+              encoder.stdin.off('close', resume);
+              encoder.stdin.off('error', resume);
+              resolve();
+            };
+            encoder.stdin.once('drain', resume);
+            encoder.stdin.once('close', resume);
+            encoder.stdin.once('error', resume);
+          });
+        }
       }
-      encoder.stdin.end();
+      if (!over) encoder.stdin.end();
     } catch {
       encoder.kill('SIGKILL');
     }
@@ -91,14 +112,23 @@ export function pcmToMp3(
   return new ReadableStream<Uint8Array>({
     start(controller) {
       void feed();
-      encoder.stdout.on('data', (chunk: Buffer) => controller.enqueue(new Uint8Array(chunk)));
+      encoder.stdout.on('data', (chunk: Buffer) => {
+        if (!over) controller.enqueue(new Uint8Array(chunk));
+      });
       encoder.on('close', (code) => {
+        if (over) return;
+        over = true;
         if (code === 0) controller.close();
         else controller.error(new Error(`ffmpeg exited ${code}: ${stderr.trim()}`));
       });
-      encoder.on('error', (error) => controller.error(error));
+      encoder.on('error', (error) => {
+        if (over) return;
+        over = true;
+        controller.error(error);
+      });
     },
     cancel(reason) {
+      over = true;
       void reader.cancel(reason).catch(() => undefined);
       encoder.kill('SIGKILL');
     },
