@@ -1041,7 +1041,7 @@ export async function preflightCloudServer(baseUrl: string): Promise<void> {
       throw new Error(`Samwell Cloud health check returned HTTP ${res.status} at ${baseUrl}/health`);
     }
     preflightPassed = true;
-    console.log(`[Samwell Cloud] Preflight OK: ${baseUrl}/health`);
+    if (__DEV__) console.log(`[Samwell Cloud] Preflight OK: ${baseUrl}/health`);
   } catch (err) {
     if (err instanceof Error && err.message.includes('health check returned')) throw err;
     const detail = err instanceof Error ? err.message : String(err);
@@ -1484,7 +1484,7 @@ export async function sendCloudChatTurn({
   }
 
   try {
-    console.log(`[Samwell Cloud] Sending ${mode} request to ${endpointFor(mode, baseUrl, metered)}`);
+    if (__DEV__) console.log(`[Samwell Cloud] Sending ${mode} request to ${endpointFor(mode, baseUrl, metered)}`);
     /*
      * Not awaited. One message is a run of requests: the client runs a device
      * tool and sends its result by itself, and `sendMessage` stays pending

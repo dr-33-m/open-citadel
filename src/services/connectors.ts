@@ -53,6 +53,7 @@ async function request<T>(
   const cancel = () => controller.abort();
   signal?.addEventListener('abort', cancel, { once: true });
   let response: Response;
+  let answer: (T & { error?: unknown }) | null;
   try {
     response = await fetch(`${SAMWELL_CLOUD_BASE_URL}/connectors${path}`, {
       method,
@@ -60,13 +61,15 @@ async function request<T>(
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal: controller.signal,
     });
+    // Read inside the same deadline: a body that stalls after its headers
+    // would otherwise wait for ever.
+    answer = (await response.json().catch(() => null)) as (T & { error?: unknown }) | null;
   } catch (error) {
     throw new ConnectorRequestError(error instanceof NotSignedIn ? 'signedOut' : 'offline');
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
   }
-  const answer = (await response.json().catch(() => null)) as (T & { error?: unknown }) | null;
   if (!response.ok || !answer) throw new ConnectorRequestError(failureOf(response.status, answer?.error));
   return answer;
 }

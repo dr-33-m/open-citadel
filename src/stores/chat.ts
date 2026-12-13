@@ -503,7 +503,7 @@ function replaySeed(tokenBudget: number, excludeMessageId?: string): { role: 'us
     .map((m) => ({ role: m.role as 'user' | 'assistant', content: spokenContent(m) }));
 
   const plan = planReplay(history, tokenBudget);
-  console.log(`[Chat] Seeded conversation: replayed ${plan.messages.length} turn(s), dropped ${plan.dropped}`);
+  if (__DEV__) console.log(`[Chat] Seeded conversation: replayed ${plan.messages.length} turn(s), dropped ${plan.dropped}`);
   return plan.messages;
 }
 

@@ -8,6 +8,8 @@ import type { Depth } from 'samwell-shared';
 export interface DepthChoiceProps {
   value: Depth;
   onChange: (depth: Depth) => void;
+  /** Drawn inside another sheet: what each one's "i" opens then rises over it instead of replacing it. */
+  nested?: boolean;
 }
 
 /**
@@ -15,7 +17,7 @@ export interface DepthChoiceProps {
  * versions, with the same circled "i" for what each is for, so the page shows
  * the choice and its cost and nothing more until somebody asks.
  */
-export function DepthChoice({ value, onChange }: DepthChoiceProps) {
+export function DepthChoice({ value, onChange, nested = false }: DepthChoiceProps) {
   // Which one's sheet, kept while it slides away so its words do not vanish.
   const [sheet, setSheet] = React.useState<{ depth: Depth; open: boolean } | null>(null);
   const openInfo = React.useCallback((depth: Depth) => setSheet({ depth, open: true }), []);
@@ -24,7 +26,7 @@ export function DepthChoice({ value, onChange }: DepthChoiceProps) {
   return (
     <>
       <ChoiceChips label={DEPTH_LABEL} choices={DEPTH_CHOICES} value={value} onChange={onChange} onInfo={openInfo} gutter="none" fill />
-      <InfoSheet visible={sheet?.open ?? false} onClose={closeInfo} info={sheet ? DEPTH_INFO[sheet.depth] : null} />
+      <InfoSheet visible={sheet?.open ?? false} onClose={closeInfo} info={sheet ? DEPTH_INFO[sheet.depth] : null} nested={nested} />
     </>
   );
 }

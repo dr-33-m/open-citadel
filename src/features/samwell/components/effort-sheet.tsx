@@ -28,7 +28,7 @@ export function EffortSheet({ visible, value, onChange, onClose }: EffortSheetPr
         <ThemedText type="bodySm" color={tokens['--color-muted-foreground']}>
           Takes effect from your next message.
         </ThemedText>
-        <DepthChoice value={value} onChange={onChange} />
+        <DepthChoice value={value} onChange={onChange} nested />
       </View>
     </Sheet>
   );
