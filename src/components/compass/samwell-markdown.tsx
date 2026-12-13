@@ -3,6 +3,7 @@ import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
 
 import { useMarkdownStyle } from '@/hooks/use-markdown-style';
 import { normalizeMath } from '@/utils/math-markup';
+import { withoutImages } from '@/utils/reply-images';
 
 type SamwellMarkdownProps = {
   content: string;
@@ -29,7 +30,7 @@ export function SamwellMarkdown({
   color,
 }: SamwellMarkdownProps) {
   const markdownStyle = useMarkdownStyle({ voice: 'serif', fontSize, lineHeight, color });
-  const markdown = React.useMemo(() => normalizeMath(content), [content]);
+  const markdown = React.useMemo(() => normalizeMath(withoutImages(content)), [content]);
 
   return <EnrichedMarkdownText markdown={markdown} markdownStyle={markdownStyle} flavor="commonmark" />;
 }

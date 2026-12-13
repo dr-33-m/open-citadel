@@ -47,6 +47,14 @@ describe('identifyCloudFetches', () => {
     expect(sent[0].headers.get('X-App-Build')).toBeNull();
   });
 
+  it('does not give the identity to a host that only starts like the cloud', async () => {
+    const onUpgradeRequired = await install();
+    status = 426;
+    await fetch('https://cloud.test.attacker.example/feed.xml');
+    expect(sent[0]!.headers.has('X-App-Build')).toBe(false);
+    expect(onUpgradeRequired).not.toHaveBeenCalled();
+  });
+
   it('hears a 426 from the cloud', async () => {
     const heard = await install();
     status = 426;

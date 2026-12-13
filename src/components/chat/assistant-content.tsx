@@ -18,6 +18,7 @@ import { useMarkdownStyle } from "@/hooks/use-markdown-style";
 import { linkEpisodeTimes, timeFromLink } from "@/features/chat/utils/episode-times";
 import type { PodcastCardKind } from "@/services/listening-tools/card";
 import { normalizeMath } from "@/utils/math-markup";
+import { withoutImages } from "@/utils/reply-images";
 import { replyParts } from "@/utils/reply-parts";
 
 
@@ -31,7 +32,7 @@ function MarkdownSegment({
   // In an episode chat, a cited "[12:04]" is a gold link that plays from there.
   const playTime = React.useContext(EpisodeTimesContext);
   const markdown = useMemo(() => {
-    const text = normalizeMath(content);
+    const text = normalizeMath(withoutImages(content));
     return playTime ? linkEpisodeTimes(text) : text;
   }, [content, playTime]);
   const onLinkPress = useMemo(

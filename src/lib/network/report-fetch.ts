@@ -1,4 +1,5 @@
 import { SAMWELL_CLOUD_BASE_URL } from '@/constants/samwell-cloud';
+import { isCloudUrl } from '@/lib/network/cloud-url';
 
 import { PING_PATH } from './probe';
 
@@ -15,8 +16,7 @@ function urlOf(input: Parameters<Fetch>[0]): string {
 
 function isCloudRequest(url: string): boolean {
   return (
-    SAMWELL_CLOUD_BASE_URL.length > 0 &&
-    url.startsWith(SAMWELL_CLOUD_BASE_URL) &&
+    isCloudUrl(url, SAMWELL_CLOUD_BASE_URL) &&
     !url.startsWith(`${SAMWELL_CLOUD_BASE_URL}${PING_PATH}`)
   );
 }
