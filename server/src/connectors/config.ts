@@ -30,13 +30,6 @@ export interface Provider {
   revocationUrl: string;
   /** Added to the sign-in address. */
   authorizeParams?: Record<string, string>;
-  /**
-   * A client registered by hand and kept in the environment, for a provider
-   * that does not let a client register itself (Buffer and Google Calendar
-   * were two). Without one that provider is not offered. No provider has one
-   * today: each registers itself the first time somebody connects.
-   */
-  staticClient?: (env: Env) => OAuthClient | null;
 }
 
 export const PROVIDERS: Record<ConnectorId, Provider> = {
@@ -74,13 +67,10 @@ export function redirectUri(env: Env = process.env): string | null {
 
 /**
  * The connectors this server can offer: none without somewhere to come back to
- * and a key to seal tokens with, and a provider that needs a client registered
- * by hand only once there is one.
+ * and a key to seal tokens with. Each provider registers its own client the
+ * first time somebody connects, so nothing else has to be set.
  */
 export function availableConnectors(env: Env = process.env): ConnectorId[] {
   if (!redirectUri(env) || !readTokenKeys(env)) return [];
-  return CONNECTOR_IDS.filter((id) => {
-    const { staticClient } = PROVIDERS[id];
-    return !staticClient || staticClient(env) !== null;
-  });
+  return [...CONNECTOR_IDS];
 }

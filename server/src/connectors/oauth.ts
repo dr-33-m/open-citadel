@@ -39,19 +39,13 @@ async function discover(connectorId: ConnectorId) {
 
 type Discovered = Awaited<ReturnType<typeof discover>>;
 
-/** The client we sign in as: the one in the environment, or one we registered ourselves. */
+/** The client we sign in as: the one we registered, kept for next time. */
 async function clientFor(
   store: ConnectorStore,
   connectorId: ConnectorId,
   redirectUri: string,
   { authorizationServer, metadata }: Discovered,
 ): Promise<OAuthClient> {
-  const fixed = PROVIDERS[connectorId].staticClient;
-  if (fixed) {
-    const client = fixed(process.env);
-    if (!client) throw new Error(`${connectorId} has no client configured.`);
-    return client;
-  }
   const saved = await store.client<OAuthClient>(connectorId, redirectUri);
   if (saved) return saved;
 

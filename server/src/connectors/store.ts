@@ -75,8 +75,14 @@ export function createConnectorStore(db: Client) {
 
     connections,
 
+    /** One row, not all of them: every request to a provider asks for the token first. */
     async connection(accountId: string, connectorId: ConnectorId): Promise<Connection | null> {
-      return (await connections(accountId)).find((one) => one.connectorId === connectorId) ?? null;
+      const result = await db.execute({
+        sql: 'SELECT * FROM connector_connections WHERE account_id = ? AND connector_id = ?',
+        args: [accountId, connectorId],
+      });
+      const row = result.rows[0];
+      return row ? toConnection(row) : null;
     },
 
     /** A finished sign-in: connected, switched on, and any "connect again" cleared. */
