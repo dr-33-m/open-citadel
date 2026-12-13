@@ -14,11 +14,13 @@ import { PastGoalsSheet } from '@/features/compass/components/past-goals-sheet';
 import { PlannerSheet } from '@/features/compass/components/planner-sheet';
 import { EpisodePickerSheet } from '@/features/podcasts/components/episode-picker-sheet';
 import { TranscriptViewer } from '@/features/podcasts/components/episode-transcript-sheets';
+import { EffortSheet } from '@/features/samwell/components/effort-sheet';
 import { brainSheet, plansSheet } from '@/features/samwell/handles';
 import {
   useArticlePickerSheet,
   useBookPickerSheet,
   useChatHistorySheet,
+  useEffortSheet,
   useEpisodePickerSheet,
   useEpisodeTranscriptSheet,
   usePhotoSheet,
@@ -58,6 +60,7 @@ const ArticlePicker = () => <ArticlePickerSheet {...useArticlePickerSheet()} />;
 const EpisodePicker = () => <EpisodePickerSheet {...useEpisodePickerSheet()} />;
 const ChatHistory = () => <ChatHistorySheet {...useChatHistorySheet()} />;
 const PhotoSource = () => <PhotoSourceSheet {...usePhotoSheet()} />;
+const Effort = () => <EffortSheet {...useEffortSheet()} />;
 const EpisodeTranscript = () => <TranscriptViewer {...useEpisodeTranscriptSheet()} />;
 const LogDeck = () => <LogDeckSheet {...useSamwellSheet('deck')} />;
 const Planner = () => <PlannerSheet {...usePlannerSheet()} />;
@@ -102,6 +105,7 @@ export const SamwellSheets = React.memo(function SamwellSheets() {
       <WhenOpened sheets={['episode']}><EpisodePicker /></WhenOpened>
       <WhenOpened sheets={['history']}><ChatHistory /></WhenOpened>
       <WhenOpened sheets={['photo']}><PhotoSource /></WhenOpened>
+      <WhenOpened sheets={['effort']}><Effort /></WhenOpened>
       <WhenOpened sheets={['episode-transcript']}><EpisodeTranscript /></WhenOpened>
       <WhenOpened sheets={['deck']} warm={compassWarm}><LogDeck /></WhenOpened>
       <WhenOpened sheets={['planner']} warm={compassWarm}><Planner /></WhenOpened>

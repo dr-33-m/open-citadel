@@ -16,6 +16,7 @@ export type SamwellSheet =
   | 'overview'
   | 'past-goals'
   | 'about-compass'
+  | 'effort'
   | 'episode-transcript';
 
 /** The two kinds of tool in the drawer, a tab each. */

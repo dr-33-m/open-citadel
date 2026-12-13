@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { BrainCircuit, History } from '@/components/icons';
+import { BrainCircuit, Gauge, History } from '@/components/icons';
 import type { ToolboxItem } from '@/components/samwell/samwell-toolbox';
 import type { TextSwitchOption } from '@/components/text-switch';
 import { useChatSessionList } from '@/features/chat/hooks/use-chat-session-list';
@@ -14,6 +14,7 @@ import { useSamwellAttachment } from '@/features/samwell/hooks/use-samwell-attac
 import { useChatStore } from '@/stores/chat';
 import { useModelStore } from '@/stores/model';
 import { useSamwellSessionStore } from '@/stores/samwell-session';
+import { useSettingsStore } from '@/stores/settings';
 import { useSamwellUiStore, type ToolboxTab } from '@/stores/samwell-ui';
 
 const TABS: readonly TextSwitchOption<ToolboxTab>[] = [
@@ -71,11 +72,30 @@ export function useSamwellToolbox(readiness: SamwellReadiness) {
   const brainDetail = brainName ?? 'None yet';
   const photo = usePhotoTool({ onDevice: readiness.mode !== 'cloud', busy });
 
+  // How hard he thinks is a cloud choice, and one for a reader who can use it:
+  // with no plan, or no connection, there is nothing for it to change. Open
+  // mid-reply too: it only decides the next message.
+  const depth = useSettingsStore((s) => s.depth);
+  const effortOnOffer = readiness.mode === 'cloud' && readiness.cloudBlocker === null;
+
   const shared: ToolboxItem[] = React.useMemo(
     () => [
       photo,
       ...(brainOnOffer
         ? [{ id: 'brain', icon: BrainCircuit, label: 'Brain', detail: brainDetail, onPress: busy ? undefined : () => brainSheet.current?.open() }]
+        : []),
+      ...(effortOnOffer
+        ? [
+            {
+              id: 'effort',
+              icon: Gauge,
+              label: 'Thinking',
+              detail: depth === 'deep' ? 'Deep' : 'Everyday',
+              // Lit while he is working harder, which costs more.
+              active: depth === 'deep',
+              onPress: () => openSheet('effort'),
+            },
+          ]
         : []),
       {
         id: 'history',
@@ -85,7 +105,7 @@ export function useSamwellToolbox(readiness: SamwellReadiness) {
         onPress: busy ? undefined : () => openSheet('history'),
       },
     ],
-    [photo, brainOnOffer, brainDetail, busy, sessionCount, openSheet],
+    [photo, brainOnOffer, brainDetail, effortOnOffer, depth, busy, sessionCount, openSheet],
   );
 
   const own = tab === 'reading' ? reading : compass;

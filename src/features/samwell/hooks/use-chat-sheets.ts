@@ -1,4 +1,5 @@
 import React from 'react';
+import type { Depth } from 'samwell-shared';
 
 import { useArticlePicker } from '@/features/blogs/hooks/use-article-picker';
 import { useChatSessionList } from '@/features/chat/hooks/use-chat-session-list';
@@ -10,6 +11,7 @@ import { useEpisodePicker } from '@/features/podcasts/hooks/use-episode-picker';
 import type { BookKind } from '@/db/schema';
 import type { PhotoSource } from '@/services/photo-pick';
 import { useChatStore, type ChatSession } from '@/stores/chat';
+import { useSettingsStore } from '@/stores/settings';
 import { useSamwellSessionStore } from '@/stores/samwell-session';
 import { useSamwellSheet, useSamwellUiStore } from '@/stores/samwell-ui';
 
@@ -107,4 +109,19 @@ export function useEpisodeTranscriptSheet() {
   const { visible, onClose } = useSamwellSheet('episode-transcript');
   const { episode } = useSamwellAttachment();
   return { episodeId: episode?.episodeId ?? null, visible: visible && episode != null, onClose, line: episode?.line ?? '' };
+}
+
+/** How hard he thinks, picked from the toolbox. A choice closes the sheet. */
+export function useEffortSheet() {
+  const { visible, onClose } = useSamwellSheet('effort');
+  const value = useSettingsStore((s) => s.depth);
+  const setDepth = useSettingsStore((s) => s.setDepth);
+  const onChange = React.useCallback(
+    (depth: Depth) => {
+      void setDepth(depth);
+      onClose();
+    },
+    [setDepth, onClose],
+  );
+  return { visible, value, onChange, onClose };
 }

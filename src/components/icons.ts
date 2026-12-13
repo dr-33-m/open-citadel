@@ -63,6 +63,7 @@ export { default as Ellipsis } from 'lucide-react-native/icons/ellipsis';
 export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
 export { default as Feather } from 'lucide-react-native/icons/feather';
 export { default as FolderPlus } from 'lucide-react-native/icons/folder-plus';
+export { default as Gauge } from 'lucide-react-native/icons/gauge';
 export { default as Globe } from 'lucide-react-native/icons/globe';
 export { default as Goal } from 'lucide-react-native/icons/goal';
 export { default as GripVertical } from 'lucide-react-native/icons/grip-vertical';
