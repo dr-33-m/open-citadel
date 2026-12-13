@@ -32,8 +32,8 @@ importers:
   .:
     dependencies:
       '@dr33m/react-native-readium':
-        specifier: file:vendor/dr33m-react-native-readium-5.0.0-rc.35.tar.gz
-        version: file:vendor/dr33m-react-native-readium-5.0.0-rc.35.tar.gz(react-native-nitro-modules@0.37.2(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
+        specifier: 5.0.0-rc.35
+        version: 5.0.0-rc.35(react-native-nitro-modules@0.37.2(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       '@expo-google-fonts/jetbrains-mono':
         specifier: ^0.4.1
         version: 0.4.1
@@ -829,9 +829,8 @@ packages:
   '@cfworker/json-schema@4.1.8':
     resolution: {integrity: sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q==}
 
-  '@dr33m/react-native-readium@file:vendor/dr33m-react-native-readium-5.0.0-rc.35.tar.gz':
-    resolution: {integrity: sha512-NEOFjTTrmqF3rm/GawwDqlEKXi6Rj/KXHC+loOu1MR4mE/cUSqQVHI61LeYoKMlSWsCu5svxGQ52fuL0r2a59Q==, tarball: file:vendor/dr33m-react-native-readium-5.0.0-rc.35.tar.gz}
-    version: 5.0.0-rc.35
+  '@dr33m/react-native-readium@5.0.0-rc.35':
+    resolution: {integrity: sha512-NEOFjTTrmqF3rm/GawwDqlEKXi6Rj/KXHC+loOu1MR4mE/cUSqQVHI61LeYoKMlSWsCu5svxGQ52fuL0r2a59Q==}
     engines: {node: '>=20'}
     peerDependencies:
       react: '*'
@@ -6729,7 +6728,7 @@ snapshots:
 
   '@cfworker/json-schema@4.1.8': {}
 
-  '@dr33m/react-native-readium@file:vendor/dr33m-react-native-readium-5.0.0-rc.35.tar.gz(react-native-nitro-modules@0.37.2(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)':
+  '@dr33m/react-native-readium@5.0.0-rc.35(react-native-nitro-modules@0.37.2(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0))(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@readium/css': 2.0.0
       '@readium/navigator': 2.3.1
