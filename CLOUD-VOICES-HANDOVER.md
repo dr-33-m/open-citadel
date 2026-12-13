@@ -1,3 +1,8 @@
+> **Historical.** Written for 1.6, when cloud voices were tiered by plan
+> (`voicesByPlan` 1/3/5). Every plan has every voice now (`V1.7-PLAN.md`).
+> Kept for what it says about what was never seen working on a device, which
+> several code comments point at.
+
 # Cloud reading voices: handover
 
 Branch `t3code/cloud-reading-voices`, cut from `library-v2` at `79ef345`. No
