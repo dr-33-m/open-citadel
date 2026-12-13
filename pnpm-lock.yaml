@@ -233,7 +233,7 @@ importers:
         specifier: ^1.2.0
         version: 1.2.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-enriched-markdown:
-        specifier: ^1.2.0
+        specifier: 1.2.0
         version: 1.2.0(react-native@0.88.2(@babel/core@7.29.0)(@react-native/metro-config@0.88.2(@babel/core@7.29.0))(@types/react@19.3.3)(react@19.3.0))(react@19.3.0)
       react-native-executorch:
         specifier: ^0.10.7

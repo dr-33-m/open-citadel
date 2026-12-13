@@ -43,6 +43,7 @@ export default defineConfig({
    */
   define: { __DEV__: 'true' },
   test: {
-    exclude: [...configDefaults.exclude, '**/dist/**'],
+    // Local skills (`.agents`, `.claude`) bring tests of their own, written for another runner.
+    exclude: [...configDefaults.exclude, '**/dist/**', '.agents/**', '.claude/**'],
   },
 });

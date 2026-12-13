@@ -13,6 +13,11 @@ import { runStructuredAnalysis } from './structured-analysis.js';
 import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
+import { requestBodyLimit } from './run-request.js';
+import { admitUtilityCall } from './utility-admission.js';
+
+/** A request for one of these is a few kilobytes of text; anything larger is not one. */
+const BODY_LIMIT_BYTES = 64 * 1024;
 
 export const takeawayRoutes = new Hono();
 
@@ -29,11 +34,12 @@ export const takeawayRoutes = new Hono();
  * matters most — somebody stopping a goal early does not need to be told it is
  * fine, and does not need to be told off either.
  */
-takeawayRoutes.post('/takeaway', async (c) => {
+takeawayRoutes.post('/takeaway', requestBodyLimit(BODY_LIMIT_BYTES), async (c) => {
   requireOpenRouterKey();
   const { id: accountId } = await readIdentity(c);
+  await admitUtilityCall(accountId);
 
-  const parsed = GoalTakeawayRequestSchema.safeParse(await c.req.json());
+  const parsed = GoalTakeawayRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     throw new HTTPException(400, { message: parsed.error.message });
   }

@@ -71,12 +71,16 @@ export function clientKey(
  */
 const TRUST_CLOUDFLARE = process.env.TRUST_CLOUDFLARE_IP === 'true';
 
+/** Who is calling, as far as the proxy in front of us says (see `clientKey`). */
+export function clientAddress(c: Context): string {
+  return clientKey({ get: (name) => c.req.header(name) }, { trustCloudflare: TRUST_CLOUDFLARE });
+}
+
 /** The limiter as middleware: a 429 with `Retry-After` past the cap. */
 export function rateLimit(options: { limit: number; windowMs: number }): MiddlewareHandler {
   const limiter = createRateLimiter(options);
   return async (c: Context, next) => {
-    const key = clientKey({ get: (name) => c.req.header(name) }, { trustCloudflare: TRUST_CLOUDFLARE });
-    const { allowed, retryAfterMs } = limiter.take(key);
+    const { allowed, retryAfterMs } = limiter.take(clientAddress(c));
     if (!allowed) {
       c.header('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
       return c.json({ error: 'Too many requests. Try again in a moment.' }, 429);

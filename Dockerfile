@@ -18,7 +18,7 @@ RUN npm install -g pnpm@10.34.9
 RUN mkdir -p /data
 # Encodes a voice that makes only PCM (Gemini) to MP3 as it streams, a tenth of
 # the bytes for the phone. See server/src/tts-encode.ts.
-RUN apk add --no-cache ffmpeg
+RUN apk add --no-cache ffmpeg su-exec
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY patches ./patches
@@ -39,4 +39,8 @@ EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8787) + '/health').then((res) => process.exit(res.ok ? 0 : 1)).catch(() => process.exit(1))"
 
+# Not run as root: the entrypoint hands the data volume to `node` and drops to it.
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["pnpm", "--filter", "samwell-cloud-server", "start"]

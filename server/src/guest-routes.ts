@@ -18,8 +18,17 @@ import {
   verifyGuestToken,
 } from './guest-identity.js';
 import { readIdentity } from './identity.js';
+import { rateLimit } from './rate-limit.js';
 
 export const guestRoutes = new Hono();
+
+/*
+ * Nobody is signed in here, so the caller is all there is to count. A device
+ * registers once and asks for a token about once an hour, so this is generous;
+ * what it stops is a script writing rows, or guessing a secret, at its leisure.
+ */
+guestRoutes.use('/guest', rateLimit({ limit: 60, windowMs: 60_000 }));
+guestRoutes.use('/guest/*', rateLimit({ limit: 60, windowMs: 60_000 }));
 
 const CredentialsSchema = z.object({
   guestId: z.string().refine(isGuestId, 'Not a guest id.'),

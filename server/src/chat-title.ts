@@ -12,14 +12,20 @@ import { runStructuredAnalysis } from './structured-analysis.js';
 import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
+import { requestBodyLimit } from './run-request.js';
+import { admitUtilityCall } from './utility-admission.js';
+
+/** A request for one of these is a few kilobytes of text; anything larger is not one. */
+const BODY_LIMIT_BYTES = 64 * 1024;
 
 export const chatTitleRoutes = new Hono();
 
-chatTitleRoutes.post('/title', async (c) => {
+chatTitleRoutes.post('/title', requestBodyLimit(BODY_LIMIT_BYTES), async (c) => {
   requireOpenRouterKey();
   const { id: accountId } = await readIdentity(c);
+  await admitUtilityCall(accountId);
 
-  const parsed = SuggestChatTitleRequestSchema.safeParse(await c.req.json());
+  const parsed = SuggestChatTitleRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     throw new HTTPException(400, { message: parsed.error.message });
   }
