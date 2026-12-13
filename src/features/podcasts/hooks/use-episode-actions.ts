@@ -10,7 +10,7 @@ import type { EpisodeAction } from '@/features/podcasts/utils/episode-menu';
 import * as actions from '@/services/podcasts/actions';
 import { playEpisode, toggleEpisode } from '@/services/podcasts/player';
 import type { EpisodeItem } from '@/services/podcasts/records';
-import { selectEpisodeId, usePlayer } from '@/stores/player';
+import { selectEpisodeId, selectPlaying, usePlayer } from '@/stores/player';
 
 /**
  * Playing an episode from anywhere: its own play control pauses it when it
@@ -45,6 +45,12 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
           const player = usePlayer.getState();
           if (selectEpisodeId(player) !== episode.id) void playEpisode(episode.id);
           else if (!player.isPlaying) void toggleEpisode();
+          return;
+        }
+        case 'pause': {
+          // Only if it is still playing: a press after it ended must not start it again.
+          const player = usePlayer.getState();
+          if (selectEpisodeId(player) === episode.id && selectPlaying(player)) void toggleEpisode();
           return;
         }
         case 'play-next':
@@ -101,6 +107,7 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
   );
 
   const currentId = usePlayer(selectEpisodeId);
+  const playing = usePlayer(selectPlaying);
 
   return {
     menuEpisode,
@@ -115,6 +122,7 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
       visible: menuEpisode !== null,
       episode: menuEpisode,
       isCurrent: menuEpisode !== null && menuEpisode.id === currentId,
+      isPlaying: menuEpisode !== null && menuEpisode.id === currentId && playing,
       highlights: onHighlights !== undefined,
       onClose: closeMenu,
       onAction,
