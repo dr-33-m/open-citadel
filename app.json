@@ -109,6 +109,7 @@
       "./plugins/withR8KeepRules",
       "expo-sharing",
       "./plugins/withBackgroundAudio",
+      "./plugins/withSceneDelegate",
       "./plugins/withNotificationIcon",
       "./plugins/withResilientOkHttp"
     ],
