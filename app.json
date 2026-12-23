@@ -111,7 +111,26 @@
       "./plugins/withBackgroundAudio",
       "./plugins/withSceneDelegate",
       "./plugins/withNotificationIcon",
-      "./plugins/withResilientOkHttp"
+      "./plugins/withResilientOkHttp",
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "ContinueReading",
+              "displayName": "Continue reading",
+              "description": "The book you are reading, one tap back to the page.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium"] }
+            },
+            {
+              "name": "ReadingDays",
+              "displayName": "Reading days",
+              "description": "How many days in a row you have read, and your week.",
+              "ios": { "supportedFamilies": ["systemSmall"] }
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

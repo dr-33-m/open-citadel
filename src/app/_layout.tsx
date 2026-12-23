@@ -38,6 +38,7 @@ import { useGuestLink } from "@/features/billing/hooks/use-guest-link";
 import { usePlanSync } from "@/features/billing/hooks/use-plan-sync";
 import { useJourneyWriter } from "@/hooks/use-journey-writer";
 import { useReadingIndex } from "@/hooks/use-reading-index";
+import { useWidgetSync } from "@/features/widgets/hooks/use-widget-sync";
 import { ToastProvider } from "@/components/toast/toast-provider";
 import { AudiobookWalls } from "@/features/audiobook/components/audiobook-walls";
 import { ThemeRelease } from "@/components/theme-scope";
@@ -173,6 +174,8 @@ function RootLayoutContent() {
   usePlayerNotificationTap(dbReady);
   // Samwell's book text index, filled in the background once launch is over.
   useReadingIndex(dbReady);
+  // The Home Screen widgets: the book in hand and the run of reading days.
+  useWidgetSync(dbReady);
 
 
   // Free the on-device engine + image memory when the OS is under pressure or
