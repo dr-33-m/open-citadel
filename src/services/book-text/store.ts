@@ -119,6 +119,20 @@ export async function sectionsOf(driver: SqlDriver, bookId: string): Promise<Sto
   }));
 }
 
+/** Paragraphs of one section that overlap the characters `from`..`to`, in order. */
+export async function paragraphsBetween(
+  driver: SqlDriver,
+  bookId: string,
+  section: number,
+  from: number,
+  to: number,
+): Promise<StoredParagraph[]> {
+  return driver.all<StoredParagraph>(
+    'SELECT section, n, start, text FROM paragraphs WHERE book_id = ? AND section = ? AND start + length(text) >= ? AND start <= ? ORDER BY n',
+    [bookId, section, from, to],
+  );
+}
+
 /** Paragraphs of one section from number `from` (1-based), at most `limit` of them. */
 export async function paragraphsOf(
   driver: SqlDriver,
