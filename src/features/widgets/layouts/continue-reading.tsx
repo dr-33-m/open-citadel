@@ -76,12 +76,13 @@ const ContinueReading = (given: ContinueReadingProps, environment: WidgetEnviron
     return <Text modifiers={[containerBackground('#00000000', 'widget'), ...link]}>{line}</Text>;
   }
   if (family === 'accessoryCircular') {
+    // The figure is laid over the ring rather than passed as the gauge's
+    // `currentValueLabel`, a slot the widget runtime does not draw.
     return (
-      <Gauge
-        value={props.empty ? 0 : props.percent / 100}
-        modifiers={[gaugeStyle('circularCapacity'), containerBackground('#00000000', 'widget'), ...link]}
-        currentValueLabel={<Text modifiers={[font({ design: 'serif', size: 20, weight: 'medium' })]}>{props.empty ? '-' : String(props.percent)}</Text>}
-      />
+      <ZStack modifiers={[containerBackground('#00000000', 'widget'), ...link]}>
+        <Gauge value={props.empty ? 0 : props.percent / 100} modifiers={[gaugeStyle('circularCapacity')]} />
+        <Text modifiers={[font({ design: 'serif', size: 20, weight: 'medium' })]}>{props.empty ? '-' : String(props.percent)}</Text>
+      </ZStack>
     );
   }
 
