@@ -1,8 +1,8 @@
 /**
  * What to do with a link the OS hands the app.
  *
- * Two things so far, and both are links that must go nowhere: the sign-in
- * callback (below), and a tap on the media notification.
+ * Three things so far, all links that are not routes: the sign-in
+ * callback (below), a tap on the media notification, and a tap on a widget.
  *
  * ## Why the sign-in callback needs swallowing
  *
@@ -31,7 +31,7 @@
  * Everything else is passed through untouched.
  */
 
-import { isPlayerNotificationLink } from '@/navigation/system-links';
+import { isPlayerNotificationLink, widgetPageOf } from '@/navigation/system-links';
 
 /** The one path that belongs to the browser and not to the router. */
 const AUTH_CALLBACK = 'callback';
@@ -45,6 +45,14 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
    * so that case goes to the Library.
    */
   if (isPlayerNotificationLink(path)) return initial ? '/' : null;
+
+  /*
+   * A tap on the Ask Samwell or Compass today widget. Not a route either: both
+   * are pages of the hub's pager, which `useWidgetLinks` turns on hearing the
+   * same link. The router only has to bring the hub forward, from wherever the
+   * app was left.
+   */
+  if (widgetPageOf(path)) return '/';
 
   /*
    * `opencitadel://callback` puts `callback` in the HOST, not the path —
