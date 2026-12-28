@@ -1,4 +1,12 @@
-/** The one part of pako (JSZip's own inflater) the app calls directly. */
+/** The part of pako (JSZip's own inflater) the app calls directly. */
 declare module 'pako' {
-  export function inflateRaw(data: Uint8Array): Uint8Array;
+  export class Inflate {
+    constructor(options: { raw?: boolean; chunkSize?: number });
+    /** Called with each piece as it is made. */
+    onData: (piece: Uint8Array) => void;
+    /** False when the data is damaged, or is over. */
+    push(data: Uint8Array, last: boolean): boolean;
+    readonly err: number;
+    readonly msg: string;
+  }
 }

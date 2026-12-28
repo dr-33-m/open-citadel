@@ -53,7 +53,7 @@ export function useFreeBookScreen(params: FreeBookParams) {
     hero: {
       title,
       author: book?.author ?? params.author ?? null,
-      coverUrl: params.coverUrl ?? book?.coverUrl ?? null,
+      coverUrl: book?.coverUrl ?? params.coverUrl ?? null,
       actionLabel: freeBookActionLabel(action),
       actionHint: freeBookActionHint(action, detail),
       ...freeBookActionState(action),

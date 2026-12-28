@@ -1,3 +1,4 @@
+import { decodeUri } from "@/utils/decode-uri";
 import {
   EncodingType,
   StorageAccessFramework,
@@ -158,7 +159,7 @@ export async function syncBooksFromDirectory(
   const fileUris =
     await StorageAccessFramework.readDirectoryAsync(directoryUri);
   const bookUris = fileUris.filter((uri) =>
-    decodeURIComponent(uri).toLowerCase().endsWith(".epub"),
+    decodeUri(uri).toLowerCase().endsWith(".epub"),
   );
 
   // 3. Separate new from already-imported
@@ -179,7 +180,7 @@ export async function syncBooksFromDirectory(
   if (newUris.length > 0) {
     for (let i = 0; i < newUris.length; i++) {
       const safUri = newUris[i];
-      const fileName = decodeURIComponent(safUri).split("/").pop() || safUri;
+      const fileName = decodeUri(safUri).split("/").pop() || safUri;
       const title = fileName.replace(/\.epub$/i, "").replace(/[_-]/g, " ");
       const id = `book-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
       phase1Records.push({ id, safUri });

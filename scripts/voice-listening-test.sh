@@ -27,6 +27,10 @@ OUT_DIR="${1:-listening-test/$(date +%Y%m%d-%H%M%S)}"
 mkdir -p "$OUT_DIR"
 API="https://openrouter.ai/api/v1"
 
+# The key as a curl config on stdin: on the command line, any program on this
+# machine could read it while curl runs.
+key_header() { printf 'header = "Authorization: Bearer %s"\n' "$OPENROUTER_API_KEY"; }
+
 PASSAGE="The house stood at the end of a long lane, and in the evenings the light came through the elms in long gold bars. Nobody had lived there for years, and yet the garden was kept, the gate was oiled, and on the kitchen table there was always a loaf of bread that had not been there the day before.
 
 She read the letter twice before she understood it. Then she folded it along its old creases, put it in the drawer with the others, and went out to stand by the gate until it was too dark to see the road."
@@ -53,8 +57,8 @@ print(json.dumps(body))' "$@"
 }
 
 speak() { # <out file> <headers file> <json body>
-  curl -s -o "$1" -D "$2" -w '%{http_code}' -X POST "$API/audio/speech" \
-    -H "Authorization: Bearer $OPENROUTER_API_KEY" -H 'Content-Type: application/json' -d "$3"
+  key_header | curl -K - -s -o "$1" -D "$2" -w '%{http_code}' -X POST "$API/audio/speech" \
+    -H 'Content-Type: application/json' -d "$3"
 }
 
 header() { # <headers file> <name>
@@ -80,7 +84,7 @@ for entry in "${MODELS[@]}"; do
     COST=""
     for wait in 1 2 4 8; do
       sleep "$wait"
-      COST=$(curl -s "$API/generation?id=$GEN" -H "Authorization: Bearer $OPENROUTER_API_KEY" \
+      COST=$(key_header | curl -K - -s "$API/generation?id=$GEN" \
         | python3 -c 'import json,sys
 try:
     d = json.load(sys.stdin).get("data") or {}

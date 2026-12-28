@@ -11,6 +11,8 @@
  * Readability and its DOM (linkedom) are large, so they load on first use,
  * not with the app.
  */
+import { openingTags } from 'samwell-shared';
+
 import { TEASER_CHARS } from '@/services/blogs/feed/excerpt';
 import { htmlToText } from '@/services/blogs/feed/text';
 
@@ -28,7 +30,6 @@ export async function extractArticle(pageHtml: string): Promise<string | null> {
 }
 
 const KEEP_RESERVED = /\b(noarchive|noai)\b/i;
-const META = /<meta\b[^>]*>/gi;
 
 function attribute(tag: string, name: string): string | null {
   // After a space, so `data-name=` is not taken for `name=`.
@@ -48,7 +49,7 @@ export function pageReservesRights(pageHtml: string, robotsHeader: string | null
   if (robotsHeader && KEEP_RESERVED.test(robotsHeader)) return true;
   const end = pageHtml.search(/<\/head>/i);
   const head = end === -1 ? pageHtml : pageHtml.slice(0, end);
-  for (const tag of head.match(META) ?? []) {
+  for (const tag of openingTags(head, 'meta')) {
     const name = attribute(tag, 'name')?.toLowerCase();
     const content = attribute(tag, 'content') ?? '';
     if (name === 'robots' && KEEP_RESERVED.test(content)) return true;

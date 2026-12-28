@@ -31,6 +31,11 @@ describe('asking before a connector writes', () => {
     expect(copy.once).toBe(true);
   });
 
+  it('says which page a note goes inside, when it goes inside one', () => {
+    const copy = connectorApprovalCopy(WRITE, { ...NOTE, parent: { page_id: 'abc123' } })!;
+    expect(copy.fields).toContainEqual({ label: 'INSIDE THE PAGE', value: 'abc123' });
+  });
+
   it('leaves every other tool to the usual wording', () => {
     expect(connectorApprovalCopy('delete_highlight', { id: '1' })).toBeNull();
   });

@@ -4,6 +4,7 @@
  * is decided here; `book-context.ts` does the zip/FS I/O around it.
  */
 
+import { decodeUri } from '@/utils/decode-uri';
 import { firstElementText, openingTags } from 'samwell-shared';
 
 export type SpineLocator = {
@@ -35,14 +36,14 @@ export function parseSpine(opfContent: string, basePath: string): string[] {
     if (!idref) continue;
     const href = manifest.get(idref);
     if (!href) continue;
-    const clean = decodeURIComponent(href.split('#')[0]);
+    const clean = decodeUri(href.split('#')[0]);
     spine.push(basePath + clean);
   }
   return spine;
 }
 
 export function epubBasename(path: string): string {
-  return decodeURIComponent(path.split('#')[0]).split('/').pop() ?? path;
+  return decodeUri(path.split('#')[0]).split('/').pop() ?? path;
 }
 
 /**
@@ -122,7 +123,7 @@ export function parseNavHref(opfContent: string, basePath: string): string | nul
     const props = tag.match(/\bproperties="([^"]*)"/)?.[1];
     if (!props || !/\bnav\b/.test(props)) continue;
     const href = tag.match(/\bhref="([^"]+)"/)?.[1];
-    if (href) return basePath + decodeURIComponent(href.split('#')[0]);
+    if (href) return basePath + decodeUri(href.split('#')[0]);
   }
   return null;
 }

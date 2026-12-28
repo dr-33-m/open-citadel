@@ -381,6 +381,8 @@ export function normalizeSchedule(raw: ScheduleModel, ctx: NormalizeContext): Sc
 
 const DEFAULT_RATING_MIN = 1;
 const DEFAULT_RATING_MAX = 5;
+/** Each point is a box to tap, so a scale is as long as a row of them can be read. */
+const MAX_RATING_SPAN = 10;
 
 /**
  * Rescue a measurement, or fall back to COMPLETION.
@@ -406,7 +408,7 @@ export function normalizeMeasurement(raw: MeasurementModel): Measurement {
     case 'RATING': {
       const min = raw.min == null ? DEFAULT_RATING_MIN : Math.round(raw.min);
       const max = raw.max == null ? DEFAULT_RATING_MAX : Math.round(raw.max);
-      if (max <= min) return { type: 'RATING', min: DEFAULT_RATING_MIN, max: DEFAULT_RATING_MAX };
+      if (max <= min || max - min > MAX_RATING_SPAN) return { type: 'RATING', min: DEFAULT_RATING_MIN, max: DEFAULT_RATING_MAX };
       return { type: 'RATING', min, max };
     }
     case 'COMPLETION':

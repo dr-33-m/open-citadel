@@ -5,7 +5,8 @@ import * as WebBrowser from 'expo-web-browser';
  * Controller), so checking a source is a sheet over the chat and Back returns
  * to it, rather than a trip out to another app.
  *
- * http(s) only: a model writes the addresses these come from.
+ * http(s) only: a model, a feed or a book writes the addresses these come from,
+ * and any other scheme would be handed to whichever app answers to it.
  */
 export function openWebPage(url: string): void {
   if (!/^https?:\/\//i.test(url)) return;

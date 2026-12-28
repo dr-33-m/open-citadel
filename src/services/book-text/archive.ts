@@ -83,8 +83,9 @@ export async function openEpub(filePath: string): Promise<EpubArchive> {
 
 /** A whole archive JSZip has already read, behind the same face. */
 export function jszipArchive(zip: JSZip): EpubArchive {
+  const files = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
   return {
-    names: () => Object.keys(zip.files).filter((name) => !zip.files[name].dir),
+    names: () => files,
     text: async (name) => (await zip.file(name)?.async('string')) ?? null,
     bytes: async (name) => (await zip.file(name)?.async('uint8array')) ?? null,
     textMany: async (names) => {
@@ -116,9 +117,26 @@ export function opfFolder(opfPath: string): string {
  * have to be met.
  */
 export function findEntry(archive: EpubArchive, href: string, folder: string): string | null {
-  const names = archive.names();
-  const exact = [folder + href, href].find((candidate) => names.includes(candidate));
-  if (exact) return exact;
+  const { all, byFileName } = indexOf(archive.names());
+  if (all.has(folder + href)) return folder + href;
+  if (all.has(href)) return href;
   const base = href.split('/').pop() ?? '';
-  return base ? (names.find((name) => name.endsWith(`/${base}`) || name === base) ?? null) : null;
+  return base ? (byFileName.get(base) ?? null) : null;
+}
+
+type NameIndex = { all: ReadonlySet<string>; byFileName: ReadonlyMap<string, string> };
+const indexes = new WeakMap<readonly string[], NameIndex>();
+
+/** An archive's names to look one up in, made once: a book asks for every item in its spine. */
+function indexOf(names: readonly string[]): NameIndex {
+  const made = indexes.get(names);
+  if (made) return made;
+  const byFileName = new Map<string, string>();
+  for (const name of names) {
+    const base = name.slice(name.lastIndexOf('/') + 1);
+    if (!byFileName.has(base)) byFileName.set(base, name);
+  }
+  const index = { all: new Set(names), byFileName };
+  indexes.set(names, index);
+  return index;
 }

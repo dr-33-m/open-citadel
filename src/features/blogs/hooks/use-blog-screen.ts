@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import * as WebBrowser from 'expo-web-browser';
 import React from 'react';
 
 import { RotateCcw } from '@/components/icons';
@@ -13,6 +12,7 @@ import {
   createDiscoveredBlogQueryOptions,
   invalidateBlogLibrary,
 } from '@/query-manager/blogs';
+import { openWebPage } from '@/lib/open-web-page';
 import type { WholePostsAsk } from '@/services/blogs/article-book';
 import type { BlogArticleFilter } from '@/services/blogs/articles';
 import { followBlog, getBlog, unfollowBlog } from '@/services/blogs/blogs';
@@ -90,7 +90,7 @@ export function useBlogScreen(params: BlogParams, landed: boolean, changeWholePo
   }, [blogId, pullMutate, refreshing]);
   const siteUrl = blog?.siteUrl ?? blog?.feedUrl ?? params.feedUrl ?? null;
   const openSite = React.useCallback(() => {
-    if (siteUrl) void WebBrowser.openBrowserAsync(siteUrl).catch(() => {});
+    if (siteUrl) openWebPage(siteUrl);
   }, [siteUrl]);
 
   const rawDescription = blog?.description ?? null;

@@ -8,6 +8,14 @@ import { docFromPieces, parseClock, plainText, type Piece } from '@/services/pod
 
 const TIMING = /^\s*([\d:.,]+)\s+-->\s+([\d:.,]+)/;
 
+/** Who a cue's voice tag names (`<v Ada>`, `<v.loud Ada>`). The tag is cut out first, so only it is matched. */
+function voiceOf(cue: string): string | null {
+  const open = cue.search(/<v[.\s]/);
+  const close = open === -1 ? -1 : cue.indexOf('>', open);
+  if (close === -1) return null;
+  return /^<v(?:\.[^\s>]+)?\s+([^>]+)>$/.exec(cue.slice(open, close + 1))?.[1]?.trim() || null;
+}
+
 export function parseVttTranscript(body: string): TranscriptDoc | null {
   const blocks = body.replace(/\r\n?/g, '\n').split(/\n{2,}/);
   const pieces: Piece[] = [];
@@ -17,11 +25,10 @@ export function parseVttTranscript(body: string): TranscriptDoc | null {
     if (at < 0) continue;
     const [, from, to] = TIMING.exec(lines[at]) as RegExpExecArray;
     const raw = lines.slice(at + 1).join(' ');
-    const voice = /<v(?:\.[^\s>]+)?\s+([^>]+)>/.exec(raw);
     pieces.push({
       start: parseClock(from) ?? 0,
       end: parseClock(to) ?? 0,
-      speaker: voice ? voice[1].trim() : null,
+      speaker: voiceOf(raw),
       text: plainText(raw),
     });
   }

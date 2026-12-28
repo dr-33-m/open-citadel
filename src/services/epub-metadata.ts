@@ -13,6 +13,8 @@
  */
 import { elementTexts, stripMarkup, unwrapCdata } from 'samwell-shared';
 
+import { characterOf } from '@/utils/html-entities';
+
 export interface EpubMetadata {
   title: string | null;
   creators: string[];
@@ -41,8 +43,8 @@ export function plainText(raw: string): string {
   for (let pass = 0; pass < 2; pass++) {
     text = text
       .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name: string) => ENTITIES[name] ?? '')
-      .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-      .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
+      .replace(/&#(\d+);/g, (whole, code: string) => characterOf(Number(code)) ?? whole)
+      .replace(/&#x([0-9a-f]+);/gi, (whole, code: string) => characterOf(parseInt(code, 16)) ?? whole);
     text = stripMarkup(text, { skip: NOTHING, otherText: ' ' });
   }
   return text.replace(/\s+/g, ' ').trim();

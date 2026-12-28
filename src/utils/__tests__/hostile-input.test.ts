@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { splitLines } from '@/features/podcasts/utils/transcript-lines';
 import { firstImage, htmlToText } from '@/services/blogs/feed/text';
 import { htmlToParagraphs, sectionTitle } from '@/services/book-text/paragraphs';
+import { feedLinksInPage } from '@/services/blogs/feed-links';
+import { pageReservesRights } from '@/services/blogs/full-text';
+import { iconsInPage } from '@/services/blogs/site-icon';
+import { parseVttTranscript } from '@/services/podcasts/transcript/parse-vtt';
+import { decodeEntities } from '@/utils/html-entities';
 import { parseShowNotes } from '@/services/podcasts/show-notes';
 import { thoughtBeats } from '@/utils/thought-beats';
 
@@ -25,6 +30,9 @@ const shapes: [string, string][] = [
   ['comments that never close', '<!--'.repeat(80_000)],
   ['scripts that never close', '<script>'.repeat(50_000)],
   ['images with no source', '<img alt="x" '.repeat(40_000)],
+  ['links with no end', '<link '.repeat(50_000)],
+  ['metas with no end', '<meta '.repeat(50_000)],
+  ['voices with no end', '<v '.repeat(100_000)],
   ['titles that never close', '<title>'.repeat(50_000)],
 ];
 
@@ -35,6 +43,14 @@ describe.each(shapes)('with %s', (_name, hostile) => {
   it('sectionTitle returns', () => expect(timed(() => sectionTitle(page))).toBeLessThan(LIMIT_MS));
   it('firstImage returns', () => expect(timed(() => firstImage(page, 'https://e.example/'))).toBeLessThan(LIMIT_MS));
   it('parseShowNotes returns', () => expect(timed(() => parseShowNotes(page))).toBeLessThan(LIMIT_MS));
+  it('a page head is read', () => {
+    expect(timed(() => feedLinksInPage(page, 'https://e.example/'))).toBeLessThan(LIMIT_MS);
+    expect(timed(() => iconsInPage(page, 'https://e.example/'))).toBeLessThan(LIMIT_MS);
+    expect(timed(() => pageReservesRights(page, null))).toBeLessThan(LIMIT_MS);
+  });
+  it('a transcript cue is read', () => {
+    expect(timed(() => parseVttTranscript(`WEBVTT\n\n00:01.000 --> 00:02.000\n${page}`))).toBeLessThan(LIMIT_MS);
+  });
 });
 
 describe('other long, odd input', () => {
@@ -54,5 +70,11 @@ describe('the answers for ordinary input are unchanged', () => {
     expect(firstImage(html, 'https://blog.example/post')).toBe('https://blog.example/pic.jpg');
     expect(firstImage('<p>no pictures</p>', null)).toBeNull();
     expect(firstImage('<imgx src="https://e.example/a.png">', null)).toBeNull();
+  });
+});
+
+describe('characters that do not exist', () => {
+  it('are left as they were written, rather than thrown over', () => {
+    expect(decodeEntities('a &#99999999; b &#x110000; c &#65;')).toBe('a &#99999999; b &#x110000; c A');
   });
 });

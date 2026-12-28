@@ -76,6 +76,12 @@ function classify(status: number, error: string | undefined): CloudVoiceFailure 
   return 'maker_failed';
 }
 
+/** A header's number when it is one a player can use. The native player and the cache both take it at its word. */
+function within(header: string | null, least: number, most: number, otherwise: number): number {
+  const value = Number(header);
+  return Number.isInteger(value) && value >= least && value <= most ? value : otherwise;
+}
+
 /**
  * Ask the server to read one piece, and hand each chunk of raw PCM to
  * `onBytes` as it lands. Resolves when the piece is whole; rejects with a
@@ -158,8 +164,8 @@ export async function streamPiece(options: {
     }
     options.onFormat({
       kind,
-      sampleRate: Number(response.headers.get('x-audio-sample-rate')) || 24_000,
-      channels: Number(response.headers.get('x-audio-channels')) || 1,
+      sampleRate: within(response.headers.get('x-audio-sample-rate'), 8_000, 48_000, 24_000),
+      channels: within(response.headers.get('x-audio-channels'), 1, 2, 1),
     });
 
     const reader = response.body.getReader();

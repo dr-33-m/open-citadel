@@ -80,7 +80,8 @@ function splitTags(source: string): string[] {
 export function parseShowNotes(input: string | null | undefined): NoteBlock[] {
   if (!input) return [];
   const source = input.trim();
-  if (!/<[a-z!/][^>]*>/i.test(source)) {
+  const firstTag = source.search(/<[a-z!/]/i);
+  if (firstTag === -1 || !source.includes(">", firstTag)) {
     // Plain text: a blank line is a paragraph, a single newline a line break.
     return tidy(
       decodeEntities(source)

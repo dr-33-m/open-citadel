@@ -30,7 +30,7 @@ export async function storeArticles(blogId: string, articles: ParsedArticle[]): 
     ),
   );
   const fetchedAt = nowIso();
-  const rows = articles.map((a) => ({
+  const rows = newest(articles).map((a) => ({
     id: newId(),
     blogId,
     guid: a.guid,
@@ -38,7 +38,7 @@ export async function storeArticles(blogId: string, articles: ParsedArticle[]): 
     title: a.title,
     author: a.author,
     summary: a.summary,
-    contentHtml: a.contentHtml,
+    contentHtml: a.contentHtml && a.contentHtml.length > MAX_POST_CHARS ? null : a.contentHtml,
     feedExcerpt: a.excerpt,
     imageUrl: a.imageUrl,
     publishedAt: a.publishedAt,
@@ -64,6 +64,15 @@ export async function storeArticles(blogId: string, articles: ParsedArticle[]): 
   }
   await trimBlog(blogId);
   return rows.filter((r) => !known.has(r.link)).length;
+}
+
+/** Longer than any post. One past it is read on its site, as one whose feed gave no text is. */
+const MAX_POST_CHARS = 3_000_000;
+
+/** The posts worth storing: more than `KEEP_PER_BLOG` would only be written to be let go again. */
+function newest(articles: ParsedArticle[]): ParsedArticle[] {
+  if (articles.length <= KEEP_PER_BLOG) return articles;
+  return [...articles].sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : 0)).slice(0, KEEP_PER_BLOG);
 }
 
 /** Lets go of a blog's oldest posts past the ones worth keeping. */

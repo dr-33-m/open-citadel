@@ -26,12 +26,15 @@ export function connectorToolStatus(toolName: string, { allowed = false } = {}):
 function notionPage(input: unknown): ApprovalCopy {
   const pages = field(input, 'pages');
   const page = Array.isArray(pages) ? pages[0] : undefined;
+  const parent = stringField(field(input, 'parent'), 'page_id');
   return {
     title: 'Save this note to Notion?',
     body: 'Notion gets exactly this, and keeps it. Nothing already in Notion is changed.',
     fields: [
       { label: 'TITLE', value: stringField(field(page, 'properties'), 'title') ?? '' },
       { label: 'NOTE', value: stringField(page, 'content') ?? '' },
+      // Where it lands decides who in a shared workspace can read it.
+      ...(parent ? [{ label: 'INSIDE THE PAGE', value: parent }] : []),
     ],
     confirmLabel: 'SAVE IT',
     destructive: false,

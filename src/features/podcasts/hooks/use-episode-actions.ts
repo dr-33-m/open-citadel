@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import React from 'react';
 import { Share } from 'react-native';
 
@@ -7,6 +6,7 @@ import { showToast } from '@/components/toast/toast-provider';
 import { downloadWithToast } from '@/features/podcasts/hooks/download-with-toast';
 import { openEpisodePage, openShowPage } from '@/features/podcasts/hooks/open-podcast-page';
 import type { EpisodeAction } from '@/features/podcasts/utils/episode-menu';
+import { openWebPage } from '@/lib/open-web-page';
 import * as actions from '@/services/podcasts/actions';
 import { playEpisode, toggleEpisode } from '@/services/podcasts/player';
 import type { EpisodeItem } from '@/services/podcasts/records';
@@ -93,7 +93,7 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
           void Share.share({ message: `${episode.title}\n${episode.link ?? episode.audioUrl}` }).catch(() => {});
           return;
         case 'website':
-          if (episode.link) void WebBrowser.openBrowserAsync(episode.link).catch(() => {});
+          if (episode.link) openWebPage(episode.link);
           return;
         case 'show':
           openShow(episode.podcastId);

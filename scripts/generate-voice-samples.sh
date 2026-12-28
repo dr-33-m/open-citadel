@@ -39,11 +39,15 @@ QUERY=""
 # The server makes them in the background, since a run takes minutes and the
 # proxy in front of it would cut a request that long. Start, then ask how far
 # it has got every ten seconds until it is done.
-curl -s -o /dev/null -X POST "$BASE/admin/voices/samples$QUERY" -H "x-admin-key: $ADMIN_API_KEY"
+# The key as a curl config on stdin: on the command line, any program on this
+# machine could read it while curl runs.
+admin_header() { printf 'header = "x-admin-key: %s"\n' "$ADMIN_API_KEY"; }
+
+admin_header | curl -K - -s -o /dev/null -X POST "$BASE/admin/voices/samples$QUERY"
 echo "Making samples on the server (a few minutes; the voices are read one at a time)..."
 while true; do
   sleep 10
-  STATUS=$(curl -s "$BASE/admin/voices/samples" -H "x-admin-key: $ADMIN_API_KEY")
+  STATUS=$(admin_header | curl -K - -s "$BASE/admin/voices/samples")
   if printf '%s' "$STATUS" | python3 -c 'import json,sys;sys.exit(0 if json.load(sys.stdin).get("running") else 1)'; then
     printf '.'
     continue

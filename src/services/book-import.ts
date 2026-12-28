@@ -13,6 +13,7 @@
  * URIs and never calls into this module.
  */
 
+import { decodeUri } from "@/utils/decode-uri";
 import * as DocumentPicker from "expo-document-picker";
 import {
     copyAsync,
@@ -131,7 +132,7 @@ export async function pickAndImportEpubs(): Promise<number> {
  */
 export async function importIncomingFile(uri: string): Promise<string | null> {
   await ensureOwnedDir();
-  const name = decodeURIComponent(uri).split("/").pop() || "book.epub";
+  const name = decodeUri(uri).split("/").pop() || "book.epub";
   if (!name.toLowerCase().endsWith(".epub")) return null;
   return copyIntoLibrary(uri, name);
 }

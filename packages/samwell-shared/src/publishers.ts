@@ -48,8 +48,12 @@ function bareHost(value: string): string {
   return value
     .trim()
     .toLowerCase()
-    .replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
-    .split(/[/?#:]/)[0]
+    .replace(/^(?:[a-z][a-z0-9+.-]*:)?\/\//, '')
+    .split(/[/?#\\]/)[0]
+    // `user:password@host:port.`: only the host decides whose post it is.
+    .replace(/^.*@/, '')
+    .replace(/:\d*$/, '')
+    .replace(/\.+$/, '')
     .replace(/^www\./, '');
 }
 

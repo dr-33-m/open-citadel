@@ -1,6 +1,7 @@
 import { stripMarkup } from 'samwell-shared';
 
 import { findEntry, openEpub, opfFolder, opfPathOf, type EpubArchive } from '@/services/book-text/archive';
+import { sectionTitle } from '@/services/book-text/paragraphs';
 import { parseOpfMetadata, type EpubMetadata } from '@/services/epub-metadata';
 import {
   isFrontMatterHref,
@@ -30,20 +31,6 @@ function stripHtml(html: string): string {
     .replace(/&#39;/g, "'")
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-/**
- * The section's own heading, for labelling a passage with where it came from.
- * `<title>` is the most reliable and is what readers see in a TOC; a leading
- * `<h1>`/`<h2>` is the fallback for books that leave `<title>` generic.
- */
-function extractSectionTitle(html: string): string | null {
-  const heading =
-    html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ??
-    html.match(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/i)?.[1];
-  if (!heading) return null;
-  const text = stripHtml(heading);
-  return text.length > 0 && text.length <= 120 ? text : null;
 }
 
 async function findOpfPath(archive: EpubArchive): Promise<string> {
@@ -187,7 +174,7 @@ export async function extractReadSections(
     sections.push({
       index: i,
       href: spine[i],
-      title: extractSectionTitle(html),
+      title: sectionTitle(html),
       text,
       // Before the declared start of the body, or named like front matter
       // even after it — some books put acknowledgements mid-stream.

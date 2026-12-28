@@ -50,13 +50,16 @@ BASE="${SAMWELL_CLOUD_URL%/}"
 OUT="$(mktemp)"
 trap 'rm -f "$OUT"' EXIT
 
+# The key as a curl config on stdin: on the command line, any program on this
+# machine could read it while curl runs.
+admin_header() { printf 'header = "x-admin-key: %s"\n' "$ADMIN_API_KEY"; }
+
 register() { # <json body>
   local id
   id=$(printf '%s' "$1" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
   printf '  %-36s ' "$id"
-  code=$(curl -s -o "$OUT" -w '%{http_code}' -X POST "$BASE/admin/voices" \
+  code=$(admin_header | curl -K - -s -o "$OUT" -w '%{http_code}' -X POST "$BASE/admin/voices" \
     -H 'Content-Type: application/json' \
-    -H "x-admin-key: $ADMIN_API_KEY" \
     -d "$1")
   if [ "$code" = "200" ]; then echo "ok"; else echo "FAILED ($code): $(head -c 200 "$OUT")"; fi
 }

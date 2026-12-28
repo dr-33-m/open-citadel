@@ -1,6 +1,5 @@
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
 import React from 'react';
 import { Share } from 'react-native';
 
@@ -9,6 +8,7 @@ import { useEpisode } from '@/features/podcasts/hooks/use-episode';
 import { playOrToggle } from '@/features/podcasts/hooks/use-episode-actions';
 import { useEpisodeHighlights } from '@/features/podcasts/hooks/use-episode-highlights';
 import { formatDuration } from '@/features/podcasts/utils/format';
+import { openWebPage } from '@/lib/open-web-page';
 import * as actions from '@/services/podcasts/actions';
 import { localCoverUri } from '@/services/podcasts/download-paths';
 import { playEpisodeFrom } from '@/services/podcasts/player';
@@ -38,7 +38,7 @@ export function useEpisodeScreen(id: string, landed: boolean) {
   // browser cannot open.
   const openLink = React.useCallback((url: string) => {
     if (/^mailto:/i.test(url)) void Linking.openURL(url).catch(() => {});
-    else void WebBrowser.openBrowserAsync(url).catch(() => {});
+    else openWebPage(url);
   }, []);
 
   const back = React.useCallback(() => router.back(), [router]);

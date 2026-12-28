@@ -57,11 +57,14 @@ fi
 SAMWELL_CLOUD_URL="${SAMWELL_CLOUD_URL:-https://api.open-citadel.online}"
 BASE="${SAMWELL_CLOUD_URL%/}"
 
+# The key as a curl config on stdin: on the command line, any program on this
+# machine could read it while curl runs.
+admin_header() { printf 'header = "x-admin-key: %s"\n' "$ADMIN_API_KEY"; }
+
 register() { # <model-id>
   printf '  %-34s ' "$1"
-  code=$(curl -s -o /tmp/rcm-out.json -w '%{http_code}' -X POST "$BASE/admin/models" \
+  code=$(admin_header | curl -K - -s -o /tmp/rcm-out.json -w '%{http_code}' -X POST "$BASE/admin/models" \
     -H 'Content-Type: application/json' \
-    -H "x-admin-key: $ADMIN_API_KEY" \
     -d "{\"id\":\"$1\"}")
   if [ "$code" = "200" ]; then echo "ok"; else echo "FAILED ($code): $(head -c 200 /tmp/rcm-out.json)"; fi
 }
