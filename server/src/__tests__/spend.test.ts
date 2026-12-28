@@ -28,6 +28,24 @@ describe('what a stopped request came to', () => {
     expect(lookup.mock.calls).toEqual([['gen-2']]);
   });
 
+  it('counts a reply once, whether its header or its words named it first', async () => {
+    const lookup = vi.fn(async () => 0.002);
+    for (const header of ['gen-1', 'other-name']) {
+      const watch = createSpendWatch();
+      watch.open(header);
+      watch.see(said('gen-1'));
+      watch.see(said('gen-1'));
+      expect(watch.generations()).toEqual([{ id: 'gen-1', model: HAIKU, costUsd: null, events: 2 }]);
+      expect((await spentSoFar({ watch, promptTokens: 1_000, catalogue: CLOUD_MODEL_CATALOG, lookup }))!.costUsd).toBe(0.002);
+    }
+  });
+
+  it('guesses nothing for a reply that had not begun and has no record', async () => {
+    const watch = createSpendWatch();
+    watch.open('gen-1');
+    expect(await spentSoFar({ watch, promptTokens: 10_000, catalogue: CLOUD_MODEL_CATALOG, lookup: none })).toEqual({ costUsd: 0, modelId: null });
+  });
+
   it('prices what was sent and written when there is no record of it', async () => {
     const watch = createSpendWatch();
     for (let i = 0; i < 200; i += 1) watch.see(said('gen-1'));

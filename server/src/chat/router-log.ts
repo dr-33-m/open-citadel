@@ -87,6 +87,7 @@ export function routerHttpClient(
       const response = await fetch(request);
       if (!response.ok || !response.body) return response;
       if (!response.headers.get('content-type')?.includes('text/event-stream')) return response;
+      watch?.open(response.headers.get('x-generation-id'));
       return new Response(response.body.pipeThrough(tap(label, log, watch)), response);
     },
   };

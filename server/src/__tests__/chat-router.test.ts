@@ -416,6 +416,28 @@ describe('holding and stopping', () => {
     records.clear();
   });
 
+  it('charges a reply stopped before its first word only what OpenRouter has a record of', async () => {
+    const silent = (signal: AbortSignal) =>
+      new Response(new ReadableStream({ start: (out) => signal.addEventListener('abort', () => out.error(signal.reason), { once: true }) }), {
+        headers: { 'content-type': 'text/event-stream', 'x-generation-id': 'gen-silent' },
+      });
+    let asked = false;
+    upstream = (_body, signal) => {
+      asked = true;
+      return silent(signal);
+    };
+    records.set('gen-silent', 0.004);
+    const { response, runId } = await open();
+    const reader = response.body!.getReader();
+    await vi.waitFor(() => expect(asked).toBe(true));
+    // The headers are read a moment after they are sent.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await reader.cancel();
+    await vi.waitFor(async () => expect((await event(runId)).credits_charged).toBe(5), { timeout: 5_000 });
+    expect(await reserved()).toBe(0);
+    records.clear();
+  });
+
   it('is known to be running until it has been charged', async () => {
     records.set('gen-cut', 0.004);
     upstream = (_body, signal) => unfinished('Hel', signal);

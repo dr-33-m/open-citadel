@@ -330,8 +330,8 @@ export function uuid(): string {
 // to reach it and nothing renders off it. Null between turns.
 let cloudAbort: AbortController | null = null;
 
-/** When to ask what a cut-off reply cost. OpenRouter took up to about half a minute to say, on the 1.7.0 preview. */
-const CUT_OFF_SETTLE_MS = [6_000, 20_000, 60_000];
+/** When to ask what a cut-off reply cost. The server had charged it 8 or 16 seconds after, on the 1.7.0 preview. */
+const CUT_OFF_SETTLE_MS = [10_000, 20_000, 60_000];
 
 function now(): string {
   return new Date().toISOString();
