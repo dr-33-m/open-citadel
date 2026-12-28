@@ -14,20 +14,17 @@
  * Reading days and Compass roll over at midnight, A line you kept turns every
  * few hours. Each widget's props are built in its own file here.
  *
- * iOS only for now. On Android `expo-widgets` is a stub, so this is a no-op.
+ * Both platforms get the same props. Where they go is `push`: expo-widgets
+ * on iOS, the app's own Glance widgets on Android (`modules/citadel-widgets`,
+ * until expo-widgets draws Android itself from Expo SDK 58).
  */
 import * as Linking from 'expo-linking';
-import { Platform } from 'react-native';
 
-import { askSamwellWidget } from '@/features/widgets/layouts/ask-samwell';
-import { compassTodayWidget } from '@/features/widgets/layouts/compass-today';
-import { continueReadingWidget } from '@/features/widgets/layouts/continue-reading';
-import { lineYouKeptWidget } from '@/features/widgets/layouts/line-you-kept';
-import { readingDaysWidget } from '@/features/widgets/layouts/reading-days';
 import { reportHandled } from '@/lib/observe';
 import { compassTodayTimeline } from '@/services/widgets/compass-today';
 import { bookInHand, continueReadingProps } from '@/services/widgets/continue-reading';
 import { lineYouKeptTimeline } from '@/services/widgets/line-you-kept';
+import { pushTimeline, WIDGETS_SUPPORTED, type Timeline, type WidgetName } from '@/services/widgets/push';
 import { readingDaysTimeline } from '@/services/widgets/reading-days';
 import { useSettingsStore } from '@/stores/settings';
 
@@ -42,15 +39,13 @@ function changed(key: string, props: unknown): boolean {
   return true;
 }
 
-type Timeline<P> = { date: Date; props: P }[];
-
 /**
  * Pushes a timeline when its contents changed. Keyed on the props, not the
  * entry dates, which move every call; a highlight timeline whose turns moved
  * on by one is a change, and is pushed.
  */
-function pushTimeline<P extends object>(key: string, widget: { updateTimeline: (entries: Timeline<P>) => void }, timeline: Timeline<P>) {
-  if (changed(key, timeline.map((entry) => entry.props))) widget.updateTimeline(timeline);
+function pushIfChanged<N extends WidgetName>(name: N, timeline: Timeline<N>) {
+  if (changed(name, timeline.map((entry) => entry.props))) pushTimeline(name, timeline);
 }
 
 /** Runs one widget's push, so one failing widget never holds up the rest. */
@@ -64,22 +59,19 @@ async function guarded(name: string, push: () => Promise<void>): Promise<void> {
 
 /** Pushes every widget's current state. Safe to call often; unchanged widgets are left alone. */
 export async function syncWidgets(): Promise<void> {
-  if (Platform.OS !== 'ios') return;
+  if (!WIDGETS_SUPPORTED) return;
   const mode = useSettingsStore.getState().theme;
   const book = await bookInHand().catch((error: unknown) => {
     reportHandled('widgets.book', error);
     return null;
   });
+  const now = () => new Date();
 
-  await guarded('continue-reading', async () => {
-    const props = await continueReadingProps(mode, book);
-    if (changed('ContinueReading', props)) continueReadingWidget.updateSnapshot(props);
-  });
-  await guarded('ask-samwell', async () => {
-    const props = { mode, title: book?.title ?? '', url: Linking.createURL('/widget/samwell') };
-    if (changed('AskSamwell', props)) askSamwellWidget.updateSnapshot(props);
-  });
-  await guarded('reading-days', async () => pushTimeline('ReadingDays', readingDaysWidget, await readingDaysTimeline(mode)));
-  await guarded('line-you-kept', async () => pushTimeline('LineYouKept', lineYouKeptWidget, await lineYouKeptTimeline(mode)));
-  await guarded('compass-today', async () => pushTimeline('CompassToday', compassTodayWidget, await compassTodayTimeline(mode)));
+  await guarded('continue-reading', async () => pushIfChanged('ContinueReading', [{ date: now(), props: await continueReadingProps(mode, book) }]));
+  await guarded('ask-samwell', async () =>
+    pushIfChanged('AskSamwell', [{ date: now(), props: { mode, title: book?.title ?? '', url: Linking.createURL('/widget/samwell') } }]),
+  );
+  await guarded('reading-days', async () => pushIfChanged('ReadingDays', await readingDaysTimeline(mode)));
+  await guarded('line-you-kept', async () => pushIfChanged('LineYouKept', await lineYouKeptTimeline(mode)));
+  await guarded('compass-today', async () => pushIfChanged('CompassToday', await compassTodayTimeline(mode)));
 }

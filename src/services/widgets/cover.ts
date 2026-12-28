@@ -1,6 +1,7 @@
 import { copyAsync, deleteAsync, getInfoAsync, readDirectoryAsync } from 'expo-file-system/legacy';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { widgetsDirectory } from 'expo-widgets';
+
+import { widgetFolder } from '@/services/widgets/push';
 
 const COVER_PREFIX = 'cover-';
 /**
@@ -11,20 +12,16 @@ const COVER_PREFIX = 'cover-';
  */
 const COVER_WIDTH = 300;
 
-function widgetsFolder(): string | null {
-  if (!widgetsDirectory) return null;
-  return widgetsDirectory.endsWith('/') ? widgetsDirectory : `${widgetsDirectory}/`;
-}
-
 /**
- * A copy of the cover where the widget can see it. The app's own covers live
- * in its Documents folder, which the widget extension cannot open, so the one
- * cover in use is copied into the shared app-group folder, scaled down to
- * what a widget can hold, and any earlier one deleted. Remote covers are left
- * out: the widget draws a plain cover.
+ * A copy of the cover where the widget can see it, scaled down to what a
+ * widget can hold, and any earlier one deleted. On iOS that is the shared
+ * app-group folder, the only one the widget extension can open; on Android a
+ * folder of the app's own (`push.android.ts`), since a widget there is drawn
+ * from a parcel with a size limit. Remote covers are left out: the widget
+ * draws a plain cover.
  */
 export async function shareCover(bookId: string, coverUrl: string | null): Promise<string | null> {
-  const folder = widgetsFolder();
+  const folder = await widgetFolder();
   if (!folder || !coverUrl?.startsWith('file://')) return null;
   // The width is in the name, so a change to it replaces covers shared before.
   const name = `${COVER_PREFIX}${bookId}-${COVER_WIDTH}.jpg`;
