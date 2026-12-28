@@ -241,8 +241,10 @@ export function createTranscribeJobs(client: Client, now: () => number = () => D
       return result.rowsAffected > 0;
     },
 
-    async remove(id: string): Promise<void> {
-      await client.execute({ sql: 'DELETE FROM transcription_jobs WHERE id = ?', args: [id] });
+    /** Drops a job nobody has been charged for. False when a collect got to it first. */
+    async removeUncharged(id: string): Promise<boolean> {
+      const result = await client.execute({ sql: 'DELETE FROM transcription_jobs WHERE id = ? AND charged_credits IS NULL', args: [id] });
+      return result.rowsAffected > 0;
     },
 
     /** Ready jobs nobody collected inside the window: their holds are released by the caller. */

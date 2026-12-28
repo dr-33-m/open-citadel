@@ -244,6 +244,17 @@ describe('/transcribe', () => {
     expect((await get(`/${jobId}`)).status).toBe(404);
   });
 
+  it('hands over and charges, or stops and does neither, when both are pressed at once', async () => {
+    await seedPlan('maester');
+    const { jobId } = (await (await post()).json()) as { jobId: string };
+    await worker.settled(jobId);
+    const [stopped, result] = await Promise.all([app().request(`/${jobId}`, { method: 'DELETE' }), get(`/${jobId}/result`)]);
+    const { balance, reserved } = (await credits()) as unknown as { balance: number; reserved: number };
+    expect(reserved).toBe(0);
+    expect(result.status === 200).toBe(balance < 2_500);
+    expect(stopped.status === 200).toBe(balance === 2_500);
+  });
+
   it('lists what a closed phone has to pick up, and releases what nobody collects', async () => {
     await seedPlan('maester');
     const { jobId } = (await (await post()).json()) as { jobId: string };

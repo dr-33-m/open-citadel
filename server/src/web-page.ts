@@ -8,15 +8,15 @@
  * resolve to public addresses only; and a cap on time and size. A page's words
  * go back to the model marked as a page's words (see the tool's description).
  *
- * What is not closed: a host could answer differently between the check and
- * the fetch. It would first have to be returned by the search engine as a
- * result, and the worst of it is bounded by what the fetch hands back, which
- * is text only and only to the model.
+ * The addresses are checked twice: before asking, so a private host is refused
+ * without a connection, and again on the address connected to (`publicGet`),
+ * since a name can answer differently the second time.
  */
 import { lookup } from 'node:dns/promises';
 
 import { readWebPageTool, type ReadWebPageOutput } from 'samwell-shared';
 
+import { publicGet } from './public-lookup.js';
 import { isPublicAddress, pageKey, pageText, readablePageUrl } from './web-page-text.js';
 
 const TIMEOUT_MS = 10_000;
@@ -57,13 +57,13 @@ export async function readWebPage(
     allowed,
     signal,
     resolve = resolveHost,
-    request = fetch,
+    request = publicGet,
   }: {
     /** The pages this request's searches returned (`pageKey`). */
     allowed: ReadonlySet<string>;
     signal?: AbortSignal;
     resolve?: Resolve;
-    request?: typeof fetch;
+    request?: typeof publicGet;
   },
 ): Promise<ReadWebPageOutput> {
   const failed = (error: string): ReadWebPageOutput => ({ url: raw, title: null, text: '', cut: false, error });
@@ -79,7 +79,6 @@ export async function readWebPage(
       if (!(await hostIsPublic(url, resolve))) return failed('page_not_reachable');
       const response: Response = await request(url, {
         signal: combined,
-        redirect: 'manual',
         headers: { 'User-Agent': 'OpenCitadel/1.0 (reading companion)', Accept: 'text/html,text/plain' },
       });
       if (response.status >= 300 && response.status < 400) {

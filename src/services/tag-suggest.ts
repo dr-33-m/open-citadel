@@ -8,6 +8,7 @@ import {
 
 import { db } from '@/db/client';
 import { goals } from '@/db/schema';
+import { isCloudBarred } from '@/services/blogs/cloud-permission';
 import { cloudJsonHeaders } from '@/services/cloud-identity';
 import { isEngineLoaded } from '@/services/device-llm/engine';
 import { oneShot, oneShotBudgetChars } from '@/services/device-llm/one-shot';
@@ -21,6 +22,8 @@ import { splitThinking } from '@/utils/think-stream';
  */
 
 export type SuggestTagsInput = {
+  /** What the passage is from: a post its publisher keeps from the cloud is not sent there. */
+  bookId?: string;
   text: string;
   note?: string;
   surrounding?: string;
@@ -72,6 +75,9 @@ export async function suggestTags(input: SuggestTagsInput): Promise<string[]> {
   if (samwellMode === 'cloud') {
     if (!cloudBaseUrl) {
       throw new Error('Grand Maester Samwell is not set up in this build.');
+    }
+    if (input.bookId && isCloudBarred(input.bookId)) {
+      throw new Error('Its publisher asks that its posts are not sent to cloud AI, so tags for this one are yours to write.');
     }
     const controller = new AbortController();
     // Matches compass-api.ts's ANALYSIS_TIMEOUT_MS — same runStructuredAnalysis

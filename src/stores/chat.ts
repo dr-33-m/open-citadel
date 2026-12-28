@@ -11,7 +11,7 @@ import { reportHandled } from '@/lib/observe';
 import { replyOutcome } from '@/lib/observe/events';
 import { extractChapterTextToLocator } from '@/services/book-context';
 import { articleChatPrompt, articleText } from '@/services/blogs/article-chat';
-import { isCloudBarred } from '@/services/blogs/cloud-permission';
+import { CLOUD_BARRED, isCloudBarred } from '@/services/blogs/cloud-permission';
 import { episodeChatGrounding } from '@/services/podcasts/transcript/episode-chat';
 import {
       messageRow,
@@ -59,6 +59,7 @@ import { engineGeneration, getEngine, isEngineLoaded } from '@/services/device-l
 import { afterErrand, errandRunning, runErrand } from '@/services/device-llm/errands';
 import { markRunFinished, markRunStarted } from '@/services/device-llm/run-marker';
 import { type KnownRef, refsInToolResults, repairRefMarkers } from '@/services/ref-markers';
+import { withoutBarredGrounding } from '@/utils/barred-grounding';
 import { splitThinking } from '@/utils/think-stream';
 import { settleActivity, withBrain, withThought, type TurnActivity } from '@/utils/turn-activity';
 import { deviceToolResultBudget, TOOL_RESULT_TOKEN_BUDGET } from '@/services/tool-limits';
@@ -973,7 +974,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       const metric = startReplyMetric('cloud', ROUTER_MODEL);
       cloudAbort = new AbortController();
       try {
-        const history = get().messages.filter((m) => m.id !== userMsg.id && !isLegacyIdentity(m));
+        const spoken = get().messages.filter((m) => m.id !== userMsg.id && !isLegacyIdentity(m));
+        const barred = activeSession.bookId != null && isCloudBarred(activeSession.bookId);
+        const history = barred ? withoutBarredGrounding(spoken, `This chat is about a blog post. ${CLOUD_BARRED}`) : spoken;
         finalContent = await sendCloudChatTurn({
           baseUrl: cloudBaseUrl,
           sessionId: activeSession.id,

@@ -753,6 +753,15 @@ export async function getOnboardingModelId(): Promise<string> {
   return stored ?? (process.env.ONBOARDING_MODEL_ID || (await getUtilityModelId()));
 }
 
+/** What stands where a deleted account's id was, in the rows that outlive it. */
+export const DELETED_ACCOUNT = 'deleted-account';
+
+/** The device ids that were joined to an account, which RevenueCat may still know a subscription by. */
+export async function linkedGuestIds(accountId: string): Promise<string[]> {
+  const linked = await db.execute({ sql: 'SELECT guest_id FROM guest_identities WHERE linked_account_id = ?', args: [accountId] });
+  return linked.rows.map((row) => String(row.guest_id));
+}
+
 /**
  * Everything this server holds about one account, gone.
  *
@@ -788,8 +797,18 @@ export async function deleteAccountData(accountId: string): Promise<void> {
        * and loses the name.
        */
       {
-        sql: `UPDATE insider_invites SET redeemed_by = 'deleted-account' WHERE redeemed_by = ?`,
-        args: [accountId],
+        sql: `UPDATE insider_invites SET redeemed_by = ? WHERE redeemed_by = ?`,
+        args: [DELETED_ACCOUNT, accountId],
+      },
+      /*
+       * The device ids that joined this account, likewise: the link loses the
+       * name, but stays a link. A renewal that still arrives under the device's
+       * id then belongs to nobody (`ledgerKeyFor`), where the old link would
+       * have written a balance back under the account just deleted.
+       */
+      {
+        sql: `UPDATE guest_identities SET linked_account_id = ? WHERE linked_account_id = ?`,
+        args: [DELETED_ACCOUNT, accountId],
       },
     ],
     'write',

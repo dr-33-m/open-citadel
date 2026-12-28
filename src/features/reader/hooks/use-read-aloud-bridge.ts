@@ -12,10 +12,14 @@ import { useCallback } from 'react';
 
 import type { ReadiumViewRef, TTSSynthesisRequest, TTSUpcomingEvent } from '@dr33m/react-native-readium';
 
+import { showToast } from '@/components/toast/toast-provider';
 import { useCloudVoiceBridge } from '@/features/reader/hooks/use-cloud-voice-bridge';
 import { useKokoroTtsBridge } from '@/features/reader/hooks/use-kokoro-tts-bridge';
+import { isCloudBarred } from '@/services/blogs/cloud-permission';
 import { isCloudVoice } from '@/services/device-tts/catalogue';
 import { useSettingsStore } from '@/stores/settings';
+
+const BARRED_TOAST = 'reader-cloud-barred';
 
 export function useReadAloudBridge(readerRef: React.RefObject<ReadiumViewRef | null>, bookId: string | undefined) {
   const device = useKokoroTtsBridge(readerRef);
@@ -25,12 +29,19 @@ export function useReadAloudBridge(readerRef: React.RefObject<ReadiumViewRef | n
   const { onSynthesisRequest: deviceRequest, onSynthesisCancel: deviceCancel, onUpcoming: deviceUpcoming } = device;
   const { request: cloudRequest, cancel: cloudCancel, utterance: cloudUtterance, upcoming: cloudUpcoming } = cloud;
 
+  /** A post whose publisher keeps it from the cloud, asked at each request: the publisher may ask while it is open. */
+  const barred = useCallback(() => bookId !== undefined && isCloudBarred(bookId), [bookId]);
+
   const onSynthesisRequest = useCallback(
     (request: TTSSynthesisRequest) => {
-      if (isCloudVoice(useSettingsStore.getState().ttsVoice)) cloudRequest(request);
-      else deviceRequest(request);
+      if (!isCloudVoice(useSettingsStore.getState().ttsVoice)) return deviceRequest(request);
+      if (!barred()) return cloudRequest(request);
+      // Failing a request is what hands the book to the phone's own voice
+      // (see `use-cloud-voice-failure.ts`).
+      showToast({ key: BARRED_TOAST, message: "Its publisher asks that it is not read in a cloud voice, so your phone's voice reads it." });
+      readerRef.current?.ttsSynthesisFailed(request.requestId, 'Kept from cloud voices by its publisher.');
     },
-    [cloudRequest, deviceRequest],
+    [barred, cloudRequest, deviceRequest, readerRef],
   );
 
   const onSynthesisCancel = useCallback(
@@ -44,9 +55,9 @@ export function useReadAloudBridge(readerRef: React.RefObject<ReadiumViewRef | n
   /** Feeds the cloud voice's lookahead from each utterance Readium moves to. */
   const onUtterance = useCallback(
     (after: string | null | undefined) => {
-      if (isCloudVoice(useSettingsStore.getState().ttsVoice)) cloudUtterance(after);
+      if (isCloudVoice(useSettingsStore.getState().ttsVoice) && !barred()) cloudUtterance(after);
     },
-    [cloudUtterance],
+    [barred, cloudUtterance],
   );
 
   /**
@@ -56,10 +67,10 @@ export function useReadAloudBridge(readerRef: React.RefObject<ReadiumViewRef | n
    */
   const onUpcoming = useCallback(
     (event: TTSUpcomingEvent) => {
-      if (isCloudVoice(useSettingsStore.getState().ttsVoice)) cloudUpcoming(event);
-      else deviceUpcoming(event);
+      if (!isCloudVoice(useSettingsStore.getState().ttsVoice)) deviceUpcoming(event);
+      else if (!barred()) cloudUpcoming(event);
     },
-    [cloudUpcoming, deviceUpcoming],
+    [barred, cloudUpcoming, deviceUpcoming],
   );
 
   return { onSynthesisRequest, onSynthesisCancel, onUtterance, onUpcoming, device, cloud };

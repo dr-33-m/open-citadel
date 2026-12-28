@@ -208,7 +208,7 @@ export function createTranscribeRoutes(deps: TranscribeDeps): Hono {
     if (!job) return c.json({ error: 'not_found' }, 404);
     // A transcript already handed over has been paid for; Stop is for a job.
     if (job.chargedCredits != null) return c.json({ error: 'already_collected' }, 409);
-    await deps.worker.cancel(job);
+    if (!(await deps.worker.cancel(job))) return c.json({ error: 'already_collected' }, 409);
     return c.json({ stopped: true });
   });
 

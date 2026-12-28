@@ -122,6 +122,7 @@ export function useHighlightEditor(highlights: readonly HighlightRow[], source: 
     onStartChat: () => void startChat(),
     onSuggestTags: () =>
       suggestTags({
+        bookId: row.bookId,
         text: row.text,
         note: notes.map((note) => note.text).join('\n') || undefined,
         surrounding: highlightSurrounding(row.context),

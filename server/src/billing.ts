@@ -70,7 +70,7 @@ import {
   type InsiderRedeemResult,
 } from './billing-insider.js';
 import { isUpgrade, upgradeCredits, upgradeGrantId } from './billing-upgrade.js';
-import { db } from './db.js';
+import { db, DELETED_ACCOUNT } from './db.js';
 
 /**
  * How long a reservation may sit on a `'started'` event before the sweep
@@ -1108,6 +1108,7 @@ export function createBillingService(options: BillingOptions): BillingService {
         args: [appUserId],
       });
       const linkedTo = linked.rows[0]?.linked_account_id;
+      if (linkedTo === DELETED_ACCOUNT) return null;
       return linkedTo == null ? appUserId : String(linkedTo);
     }
     return appUserId.startsWith(ACCOUNT_PREFIX) ? appUserId : `${ACCOUNT_PREFIX}${appUserId}`;

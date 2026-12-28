@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { publicGet } from '../public-lookup';
 import { readWebPage } from '../web-page';
 import { isPublicAddress, pageKey, pageText, readablePageUrl } from '../web-page-text';
 
@@ -58,21 +59,21 @@ describe('pageText', () => {
 
 describe('readWebPage', () => {
   it('reads a page a search returned', async () => {
-    const request = vi.fn(async () => html('<title>About</title><p>She ran a clinic.</p>')) as unknown as typeof fetch;
+    const request = vi.fn(async () => html('<title>About</title><p>She ran a clinic.</p>')) as unknown as typeof publicGet;
     const out = await readWebPage(PAGE, { allowed, resolve: publicHost, request });
     expect(out).toMatchObject({ title: 'About', text: 'She ran a clinic.', cut: false });
     expect(out.error).toBeUndefined();
   });
 
   it('never fetches an address the search did not return', async () => {
-    const request = vi.fn() as unknown as typeof fetch;
+    const request = vi.fn() as unknown as typeof publicGet;
     const out = await readWebPage('https://example.com/other', { allowed, resolve: publicHost, request });
     expect(out.error).toBe('only_pages_from_your_search_can_be_read');
     expect(request).not.toHaveBeenCalled();
   });
 
   it('never fetches a host that resolves to a private address', async () => {
-    const request = vi.fn() as unknown as typeof fetch;
+    const request = vi.fn() as unknown as typeof publicGet;
     const out = await readWebPage(PAGE, { allowed, resolve: async () => ['93.184.216.34', '10.0.0.1'], request });
     expect(out.error).toBe('page_not_reachable');
     expect(request).not.toHaveBeenCalled();
@@ -81,7 +82,7 @@ describe('readWebPage', () => {
   it('checks where a redirect goes before following it', async () => {
     const request = vi.fn(async () =>
       new Response(null, { status: 302, headers: { location: 'http://metadata.internal/latest' } }),
-    ) as unknown as typeof fetch;
+    ) as unknown as typeof publicGet;
     const resolve = async (host: string) => (host === 'metadata.internal' ? ['169.254.169.254'] : ['93.184.216.34']);
     const out = await readWebPage(PAGE, { allowed, resolve, request });
     expect(out.error).toBe('page_not_reachable');
@@ -91,7 +92,7 @@ describe('readWebPage', () => {
   it('gives up on a chain of redirects', async () => {
     const request = vi.fn(async () =>
       new Response(null, { status: 302, headers: { location: PAGE } }),
-    ) as unknown as typeof fetch;
+    ) as unknown as typeof publicGet;
     expect((await readWebPage(PAGE, { allowed, resolve: publicHost, request })).error).toBe('page_not_reachable');
     expect(request).toHaveBeenCalledTimes(4);
   });
@@ -99,14 +100,14 @@ describe('readWebPage', () => {
   it('refuses what is not a page', async () => {
     const request = vi.fn(
       async () => new Response('%PDF', { headers: { 'content-type': 'application/pdf' } }),
-    ) as unknown as typeof fetch;
+    ) as unknown as typeof publicGet;
     expect((await readWebPage(PAGE, { allowed, resolve: publicHost, request })).error).toBe('not_a_web_page');
   });
 
   it('turns a failed fetch into something he can say', async () => {
     const request = vi.fn(async () => {
       throw new Error('boom');
-    }) as unknown as typeof fetch;
+    }) as unknown as typeof publicGet;
     expect((await readWebPage(PAGE, { allowed, resolve: publicHost, request })).error).toBe('page_not_reachable');
   });
 });
@@ -129,5 +130,12 @@ describe('pageText on a page built to be slow', () => {
     const started = Date.now();
     pageText(`<p>start</p>${html}<p>end</p>`, 12_000);
     expect(Date.now() - started).toBeLessThan(1_500);
+  });
+});
+
+describe('publicGet', () => {
+  it('refuses a name whose address is private at the moment of connecting', async () => {
+    // Resolves to 127.0.0.1 with no DNS server asked.
+    await expect(publicGet(new URL('http://localhost:9/'), { headers: {} })).rejects.toThrow('not a public address');
   });
 });

@@ -1166,6 +1166,7 @@ export default function ReaderScreen() {
               .map((n) => n.text)
               .join("\n");
             return suggestTags({
+              bookId: id,
               text: menuHighlight.text,
               note: noteText || undefined,
               surrounding,

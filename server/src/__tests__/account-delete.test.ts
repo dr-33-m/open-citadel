@@ -12,7 +12,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 const dir = mkdtempSync(join(tmpdir(), 'samwell-account-delete-'));
 process.env.DATABASE_URL = `file:${join(dir, 'test.db')}`;
 
-const { db, deleteAccountData, ensureBillingSchema, initDb } = await import('../db.js');
+const { db, deleteAccountData, ensureBillingSchema, initDb, linkedGuestIds } = await import('../db.js');
+const { createBillingService } = await import('../billing.js');
 
 const ACCOUNT = 'account:leaving-sub';
 const KEEPER = 'account:staying-sub';
@@ -57,6 +58,12 @@ beforeAll(async () => {
     );
   }
 
+  await db.execute({
+    sql: `INSERT INTO guest_identities (guest_id, secret_sha256, linked_account_id, created_at_ms)
+          VALUES ('guest:gone', 'x', ?, 1), ('guest:stays', 'y', ?, 1)`,
+    args: [ACCOUNT, KEEPER],
+  });
+
   await deleteAccountData(ACCOUNT);
 });
 
@@ -96,4 +103,12 @@ it('keeps a redeemed invite spent, without the name', async () => {
   expect(row.redeemed_by).toBe('deleted-account');
   // Still spent: deleting an account cannot hand the code back.
   expect(row.redeemed_at_ms).not.toBeNull();
+});
+
+it('lets go of the device that was joined to it, and leaves the renewals nobody to go to', async () => {
+  expect(await linkedGuestIds(ACCOUNT)).toEqual([]);
+  expect(await linkedGuestIds(KEEPER)).toEqual(['guest:stays']);
+  const billing = createBillingService({ client: db });
+  expect(await billing.ledgerKeyFor('guest:gone')).toBeNull();
+  expect(await billing.ledgerKeyFor('guest:stays')).toBe(KEEPER);
 });
