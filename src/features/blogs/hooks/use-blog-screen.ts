@@ -54,8 +54,8 @@ export function useBlogScreen(params: BlogParams, landed: boolean, changeWholePo
   const articles = useQuery(
     createBlogArticlesQueryOptions(blogId ?? '', search.searching ? 'all' : filter, {
       enabled: blogId !== null && landed,
-      // Keep the list on screen while the other filter is read.
-      placeholderData: (previous) => previous,
+      // Keep the list on screen while the other filter is read, but never another blog's.
+      placeholderData: (previous, query) => (query?.queryKey.some((part) => part === blogId) ? previous : undefined),
     }),
   );
 
