@@ -18,6 +18,7 @@ import {
   splitPrefix,
   type Piece,
 } from '@/services/podcasts/transcript/cues';
+import { deeperThan } from '@/utils/tree-depth';
 
 type DomNode = { type: string; name?: string; data?: string; attribs?: Record<string, string>; children?: DomNode[] };
 
@@ -36,6 +37,7 @@ function fromLines(lines: string[]): Piece[] {
 
 export function parseHtmlTranscript(body: string): TranscriptDoc | null {
   const root = parseDocument(body, { decodeEntities: true }) as unknown as DomNode;
+  if (deeperThan(root)) return null;
   const pieces: Piece[] = [];
   const lines: string[] = [];
   let speaker: string | null = null;

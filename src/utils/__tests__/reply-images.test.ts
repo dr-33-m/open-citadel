@@ -23,9 +23,20 @@ describe('withoutImages', () => {
     expect(withoutImages('![x][y] and ![z]')).toBe('\\![x][y] and \\![z]');
   });
 
-  it('does not escape twice, and leaves code as written', () => {
+  it('catches pictures side by side, and one after an escaped backslash', () => {
+    expect(withoutImages('![![a](https://e.example/a.png)')).toBe('\\![\\![a](https://e.example/a.png)');
+    expect(withoutImages('\\\\![a](https://e.example/a.png)')).toBe('\\\\\\![a](https://e.example/a.png)');
+  });
+
+  it('does not escape twice', () => {
     expect(withoutImages('\\![already](u)')).toBe('\\![already](u)');
-    expect(withoutImages('Write `![x](y)` for a picture.')).toBe('Write `![x](y)` for a picture.');
-    expect(withoutImages('```md\n![x](https://e.example/p.png)\n```')).toBe('```md\n![x](https://e.example/p.png)\n```');
+  });
+
+  it('parts the two characters in code, which the parser may not read as code', () => {
+    expect(withoutImages('Write `![x](y)` for a picture.')).toBe('Write `! [x](y)` for a picture.');
+    expect(withoutImages('```md\n![x](https://e.example/p.png)\n```')).toBe('```md\n! [x](https://e.example/p.png)\n```');
+    // Neither of these is code to the parser, and both used to be drawn.
+    expect(withoutImages('\\`![x](https://e.example/p.png)\\`')).not.toContain('![');
+    expect(withoutImages('So ``` ![x](https://e.example/p.png)')).not.toContain('![');
   });
 });

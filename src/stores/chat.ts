@@ -330,8 +330,8 @@ export function uuid(): string {
 // to reach it and nothing renders off it. Null between turns.
 let cloudAbort: AbortController | null = null;
 
-/** How long the server may take to learn what a stopped reply cost. */
-const STOPPED_SETTLE_MS = 6_000;
+/** When to ask what a cut-off reply cost: the server usually knows by the first, and by the last if it was slow. */
+const CUT_OFF_SETTLE_MS = [6_000, 20_000];
 
 function now(): string {
   return new Date().toISOString();
@@ -974,6 +974,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     if (samwellMode === 'cloud') {
       let finalContent = '';
       let brain: SamwellBrain | null = null;
+      let failed = false;
       const metric = startReplyMetric('cloud', ROUTER_MODEL);
       cloudAbort = new AbortController();
       try {
@@ -1056,12 +1057,16 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         // In a toast, not a bubble written into the transcript: a failure is
         // not something Samwell said. Nothing is saved, and the reader's
         // message stays to be sent again.
+        failed = true;
         sayCloudTurnFailed(err);
       } finally {
         cloudAbort = null;
-        // A stopped reply is charged for what was written once the server has
-        // learned what that came to, which is after its stream has closed.
-        if (stopRequested) setTimeout(() => void useSubscriptionStore.getState().refresh(), STOPPED_SETTLE_MS);
+        // A reply cut off, by stop or by the network, is charged for what was
+        // written once the server has learned what that came to, which is after
+        // its stream has closed.
+        if (stopRequested || failed) {
+          for (const ms of CUT_OFF_SETTLE_MS) setTimeout(() => void useSubscriptionStore.getState().refresh(), ms);
+        }
         metric.end(replyOutcome(stopRequested, finalContent.length), finalContent.length);
       }
 

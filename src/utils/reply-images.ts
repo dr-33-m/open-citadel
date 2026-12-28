@@ -9,18 +9,26 @@
  *
  * Matching the forms of a picture was not enough: the parser accepts more of
  * them than a pattern sees (brackets inside the description, a line break in
- * it, a reference defined elsewhere). So nothing is matched. Every `![` outside
- * code has its `!` escaped, which leaves an ordinary link the reader can tap,
- * or plain brackets, and never a picture.
+ * it, a reference defined elsewhere). So nothing is matched. Every `![` has its
+ * `!` escaped, which leaves an ordinary link the reader can tap, or plain
+ * brackets, and never a picture.
  *
- * Code is left as written. Pure, so it can be tested on its own.
+ * What looks like code is not trusted either: this finds code more simply than
+ * the parser does, and a picture between two escaped backticks was let through
+ * as code and then drawn. An escape would show in real code, so there the two
+ * characters are parted by a space instead. Pure, so it can be tested on its own.
  */
 const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g;
+
+/** Escapes a `!` that nothing has escaped yet: after an even run of backslashes, each pair of which is one backslash. */
+function escapeBang(_: string, slashes: string): string {
+  return slashes.length % 2 === 0 ? `${slashes}\\![` : `${slashes}![`;
+}
 
 export function withoutImages(markdown: string): string {
   if (!markdown.includes('![')) return markdown;
   return markdown
     .split(CODE)
-    .map((part, index) => (index % 2 === 1 ? part : part.replace(/(^|[^\\])!\[/g, '$1\\![')))
+    .map((part, index) => (index % 2 === 1 ? part.replaceAll('![', '! [') : part.replace(/(\\*)!\[/g, escapeBang)))
     .join('');
 }

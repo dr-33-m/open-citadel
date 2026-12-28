@@ -15,6 +15,7 @@ import { openingTags } from 'samwell-shared';
 
 import { TEASER_CHARS } from '@/services/blogs/feed/excerpt';
 import { htmlToText } from '@/services/blogs/feed/text';
+import { deeperThan } from '@/utils/tree-depth';
 
 /**
  * The article inside a web page, as HTML, or null when Readability finds
@@ -24,6 +25,7 @@ import { htmlToText } from '@/services/blogs/feed/text';
 export async function extractArticle(pageHtml: string): Promise<string | null> {
   const [{ Readability }, { parseHTML }] = await Promise.all([import('@mozilla/readability'), import('linkedom')]);
   const { document } = parseHTML(pageHtml);
+  if (deeperThan(document as unknown as Parameters<typeof deeperThan>[0])) return null;
   const article = new Readability(document as unknown as Document, { charThreshold: 400 }).parse();
   const content = article?.content?.trim();
   return content && htmlToText(content).length >= TEASER_CHARS / 2 ? content : null;
