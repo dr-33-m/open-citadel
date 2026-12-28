@@ -293,6 +293,10 @@ function samePeriod(a: number | null, b: number | null): boolean {
   return a != null && b != null && Math.abs(a - b) <= SAME_PERIOD_TOLERANCE_MS;
 }
 
+type LinkResult =
+  | { linked: true; balance: CreditBalance }
+  | { linked: false; reason: 'account_has_plan' | 'guest_linked_elsewhere' };
+
 export function createBillingService(options: BillingOptions): BillingService {
   const client = options.client;
   const now = options.now ?? (() => Date.now());
@@ -527,6 +531,16 @@ export function createBillingService(options: BillingOptions): BillingService {
     const atMs = now();
     const apiKey = options.revenueCatApiKey ?? process.env.REVENUECAT_SECRET_API_KEY;
     if (!apiKey) return { status: 'unavailable' };
+
+    /*
+     * A device that has joined an account has nothing of its own to sync: its
+     * subscription is the account's now. Its last token is good for up to an
+     * hour after the link, and asking RevenueCat for it here would grant the
+     * same month a second time, to the device's id.
+     */
+    if (accountId.startsWith(GUEST_PREFIX) && (await ledgerKeyFor(accountId)) !== accountId) {
+      return { status: 'unavailable' };
+    }
 
     const subjects = await revenueCatSubjectsFor(accountId);
     try {
@@ -1137,13 +1151,17 @@ export function createBillingService(options: BillingOptions): BillingService {
    * metering history rather than anything the reader is shown, and rewriting
    * them would be a large write for no one's benefit.
    */
-  async function linkGuest(args: {
-    guestId: string;
-    accountId: string;
-  }): Promise<
-    | { linked: true; balance: CreditBalance }
-    | { linked: false; reason: 'account_has_plan' | 'guest_linked_elsewhere' }
-  > {
+  async function linkGuest(args: { guestId: string; accountId: string }): Promise<LinkResult> {
+    // One link at a time. Each decides from what it reads and then writes, and
+    // two at once would both read a device nobody has joined yet.
+    const result = linking.then(() => linkGuestNow(args));
+    linking = result.catch(() => undefined);
+    return result;
+  }
+
+  let linking: Promise<unknown> = Promise.resolve();
+
+  async function linkGuestNow(args: { guestId: string; accountId: string }): Promise<LinkResult> {
     /*
      * This exact pair, already joined. Answered as a success, because it is
      * one: the work this call asks for is done.
@@ -1215,7 +1233,9 @@ export function createBillingService(options: BillingOptions): BillingService {
           });
         }
         statements.push({
-          sql: 'DELETE FROM account_credits WHERE account_id = ?',
+          // Still without a plan. One granted since it was read keeps its row,
+          // the move below then meets it, and the whole batch is undone.
+          sql: 'DELETE FROM account_credits WHERE account_id = ? AND plan IS NULL AND reserved = 0',
           args: [args.accountId],
         });
       }
@@ -1230,26 +1250,18 @@ export function createBillingService(options: BillingOptions): BillingService {
           args: [args.accountId, args.guestId],
         },
       );
-      if (carried > 0) {
-        // One row, so the ledger still adds up to the balance: the credits
-        // did not appear from nowhere, they were already this reader's.
-        statements.push({
-          sql: `INSERT INTO credit_ledger (
-                  id, account_id, type, credits, balance_after, description, created_at_ms
-                )
-                VALUES (?, ?, 'LINK_CARRY', ?, ?, ?, ?)
-                ON CONFLICT(id) DO NOTHING`,
-          args: [
-            `link:${args.guestId}`,
-            args.accountId,
-            carried,
-            source.balance + carried,
-            'Credits already on this account, kept when a device plan joined it',
-            atMs,
-          ],
-        });
-      }
+      // No ledger row for what was carried: the rows it came from are already
+      // the account's, and a second one would count it twice.
     }
+    /*
+     * A turn or a sentence still running for the device. It is settled against
+     * whoever its event names, and the balance and its hold are moving, so the
+     * open events move with them. Finished ones stay where they are.
+     */
+    statements.push({
+      sql: `UPDATE usage_events SET account_id = ? WHERE account_id = ? AND status = 'started'`,
+      args: [args.accountId, args.guestId],
+    });
     /*
      * Read-aloud's running remainder, the fraction of a credit spent but not
      * yet debited (`tts-billing.ts`). It follows the money: left on the guest
@@ -1270,7 +1282,7 @@ export function createBillingService(options: BillingOptions): BillingService {
     statements.push({
       sql: `UPDATE guest_identities
             SET linked_account_id = ?, linked_at_ms = ?
-            WHERE guest_id = ?`,
+            WHERE guest_id = ? AND linked_account_id IS NULL`,
       args: [args.accountId, atMs, args.guestId],
     });
     await client.batch(statements, 'write');

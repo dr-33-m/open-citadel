@@ -229,11 +229,46 @@ describe('linkGuest', () => {
     // Both: the plan they bought, and the credits that were already theirs.
     expect(balance.balance).toBe(GRANT + leftover);
 
-    // And the ledger says where the extra came from, so it still adds up.
-    const ledger = await billing.readLedger(ACCOUNT, 10);
-    expect(ledger.some((row) => row.type === 'LINK_CARRY' && row.credits === leftover)).toBe(
-      true,
-    );
+    // And the ledger still adds up to it: a reconcile finds nothing to correct.
+    expect(await billing.reconcileBalance(ACCOUNT)).toEqual({ balance: GRANT + leftover, adjusted: 0 });
+  });
+
+  it('joins one account when two ask at once', async () => {
+    await makeGuest();
+    await billing.grantMonthly({ accountId: GUEST, plan: 'maester', periodEndMs: FUTURE });
+    const [first, second] = await Promise.all([
+      billing.linkGuest({ guestId: GUEST, accountId: ACCOUNT }),
+      billing.linkGuest({ guestId: GUEST, accountId: 'account:someone-else' }),
+    ]);
+    expect(first).toMatchObject({ linked: true });
+    expect(second).toEqual({ linked: false, reason: 'guest_linked_elsewhere' });
+    expect(await billing.ledgerKeyFor(GUEST)).toBe(ACCOUNT);
+  });
+
+  it('charges a turn that was running when the device joined, and lets go of its hold', async () => {
+    await makeGuest();
+    await billing.grantMonthly({ accountId: GUEST, plan: 'grand_maester', periodEndMs: FUTURE });
+    await client.execute({
+      sql: `INSERT INTO usage_events (id, account_id, model_id, status, counts_toward_limit, kind, created_at_ms)
+            VALUES ('turn', ?, 'm', 'started', 1, 'chat', ?)`,
+      args: [GUEST, NOW],
+    });
+    await billing.reserveCredits({ accountId: GUEST, usageEventId: 'turn', credits: 50 });
+    await billing.linkGuest({ guestId: GUEST, accountId: ACCOUNT });
+
+    await billing.settleCredits({ usageEventId: 'turn', actualCredits: 30, usage: {}, description: 'A turn' });
+    expect((await billing.readEntitlement(ACCOUNT, { fresh: true })).available).toBe(GRANT - 30);
+  });
+
+  it("grants no second month to the device's last token", async () => {
+    await makeGuest();
+    await billing.grantMonthly({ accountId: GUEST, plan: 'grand_maester', periodEndMs: FUTURE });
+    await billing.linkGuest({ guestId: GUEST, accountId: ACCOUNT });
+
+    const service = build(revenueCatServing({ [GUEST]: 'grand_maester' }));
+    expect((await service.readEntitlement(GUEST)).plan).toBeNull();
+    expect(fetchCalls).toEqual([]);
+    expect(await service.peekCredits(GUEST)).toBeNull();
   });
 
   it('links onto an account that has only ever been signed into', async () => {
