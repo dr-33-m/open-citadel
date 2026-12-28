@@ -4,7 +4,7 @@
  *
  * This file only wires the steps, in the order they have to happen: read the
  * request (`request.ts`), stop a runaway loop, find out who pays
- * (`admission.ts`), build the model request (`model-request.ts`) and its tools
+ * (`admission.ts`) and hold what it may cost (`hold.ts`), build the model request (`model-request.ts`) and its tools
  * (`tools.ts`), run the turn, and meter its stream (`metering.ts`).
  */
 import { chat, combineStrategies, maxIterations, toHttpResponse, untilFinishReason } from '@tanstack/ai';
@@ -18,20 +18,24 @@ import {
   getUtilityModelId,
   listCloudModels,
   recordUsageEvent,
+  updateUsageEvent,
 } from '../db.js';
 import { requireOpenRouterKey } from '../http-helpers.js';
 import { readIdentity } from '../identity.js';
 import { createOneRun } from '../one-run.js';
 import { houseSystemPrompts, runIdentity } from '../run-request.js';
+import { lookupGenerationCost } from '../tts-upstream.js';
 import { TOOL_LOOP_CEILING, admitRequest, turnKey } from '../tool-loop.js';
-import { admitTurn } from './admission.js';
+import { admitTurn, OUT_OF_NEURONS } from './admission.js';
 import { chatCompaction, estimatePromptTokens } from './context.js';
 import { disconnectSignal } from './disconnect.js';
+import { estimateTurnCredits, holdForTurn } from './hold.js';
 import { LAZY_TOOLS_CONFIG } from './lazy-tools.js';
 import { meterStream, type MeteredBilling } from './metering.js';
 import { modelRequestFor } from './model-request.js';
 import { personaPromptsFor } from './prompts.js';
 import { chatBodyLimit, readChatRequest } from './request.js';
+import { createSpendWatch, spentSoFar } from './spend.js';
 import { assembleTools } from './tools.js';
 import { openTurns } from './turn-state.js';
 import { modelsThatSee } from './vision.js';
@@ -125,25 +129,49 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
   const turnLabel = `thread=${threadId.slice(0, 8).replace(/[^\w-]/g, '?')} step=${loop.continuations}`;
   const fallbackModel = await getUtilityModelId();
   const catalogue = await listCloudModels();
+  const promptTokens = estimatePromptTokens(request.conversation, systemPrompts);
+
+  // Held last, with nothing left to wait for before the stream that settles it.
+  let neurons = 0;
+  if (reader) {
+    const estimate = estimateTurnCredits(promptTokens, reader.creditValue, catalogue);
+    const free = await holdForTurn({ accountId, usageEventId, estimate });
+    if (free === null) {
+      await updateUsageEvent(usageEventId, { status: 'errored', error: 'Refused: nothing left to hold' });
+      return c.json(OUT_OF_NEURONS, 402);
+    }
+    neurons = free;
+  }
+
+  const watch = createSpendWatch();
   const model = modelRequestFor({
     fixedModel,
     fallbackModel,
     seeingModels: request.carriesImages ? modelsThatSee(catalogue, fallbackModel) : null,
     accountId,
     threadId,
-    neurons: reader?.neurons ?? 0,
+    neurons,
     creditValue: reader?.creditValue ?? 0,
-    promptTokens: estimatePromptTokens(request.conversation, systemPrompts),
+    promptTokens,
     label: turnLabel,
     depth,
+    watch,
   });
+  const abortController = disconnectSignal(c, turnLabel);
   const billing: MeteredBilling | null = reader && {
     accountId,
     creditValue: reader.creditValue,
     extraCostUsd: toolbox.extraCostUsd,
     calledModel: oneRun.calledModel,
+    stopped: () => abortController.signal.aborted,
+    spent: () =>
+      spentSoFar({
+        watch,
+        promptTokens,
+        catalogue,
+        lookup: (id) => lookupGenerationCost(id, { apiKey: process.env.OPENROUTER_API_KEY as string }),
+      }),
   };
-  const abortController = disconnectSignal(c, turnLabel);
 
   const stream = chat({
     ...model,
@@ -161,7 +189,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
 
   console.log(
     `[Samwell Cloud] ${mode} turn: ${turnLabel} model=${requestedModel}` +
-      (reader ? ` plan=${reader.plan} neurons=${reader.neurons}` : ' billed=house'),
+      (reader ? ` plan=${reader.plan} neurons=${neurons}` : ' billed=house'),
   );
 
   const run = { usageEventId, threadId, requestedModel, catalogue };

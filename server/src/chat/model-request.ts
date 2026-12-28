@@ -21,6 +21,7 @@ import { PROVIDER_PREFERENCES } from '../openrouter.js';
 import { maxPriceFor, type MaxPrice } from './price-ceiling.js';
 import { withPriceFallback } from './price-fallback.js';
 import { routerHttpClient } from './router-log.js';
+import type { SpendWatch } from './spend.js';
 
 /**
  * The conversation, as OpenRouter knows it: the same for every request of a
@@ -90,11 +91,11 @@ function modelOptionsFor({
   };
 }
 
-function adapterFor(model: string, label: string, costTier: string | null = null): AnyTextAdapter {
+function adapterFor(model: string, label: string, watch: SpendWatch, costTier: string | null = null): AnyTextAdapter {
   return openRouterText(model as never, {
     httpReferer: process.env.OPENROUTER_HTTP_REFERER,
     appTitle: process.env.OPENROUTER_APP_TITLE ?? 'Open Citadel',
-    httpClient: routerHttpClient(label, costTier),
+    httpClient: routerHttpClient(label, costTier, watch),
   } as never) as unknown as AnyTextAdapter;
 }
 
@@ -116,6 +117,8 @@ export interface TurnModelInput {
   label: string;
   /** How hard the reader asked him to think. See `depth.ts` in samwell-shared. */
   depth: Depth;
+  /** Notes what each answer is and costs as it streams, for a turn that is stopped. */
+  watch: SpendWatch;
 }
 
 /** The adapter and `chat()` options for one turn. */
@@ -132,13 +135,13 @@ export function modelRequestFor(input: TurnModelInput) {
     modelOptions: modelOptionsFor({ sessionId, routed }),
   });
 
-  if (input.fixedModel) return options(adapterFor(input.fixedModel, label), null);
+  if (input.fixedModel) return options(adapterFor(input.fixedModel, label, input.watch), null);
 
   const maxPrice = maxPriceFor(input);
   const adapter = withPriceFallback(
-    adapterFor(ROUTER_MODEL, label, DEPTH_COST_TIER[input.depth]),
+    adapterFor(ROUTER_MODEL, label, input.watch, DEPTH_COST_TIER[input.depth]),
     {
-      adapter: adapterFor(input.fallbackModel, label),
+      adapter: adapterFor(input.fallbackModel, label, input.watch),
       modelOptions: modelOptionsFor({ sessionId, routed: null }),
     },
     (reason) =>

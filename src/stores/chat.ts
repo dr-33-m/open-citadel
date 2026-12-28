@@ -330,6 +330,9 @@ export function uuid(): string {
 // to reach it and nothing renders off it. Null between turns.
 let cloudAbort: AbortController | null = null;
 
+/** How long the server may take to learn what a stopped reply cost. */
+const STOPPED_SETTLE_MS = 6_000;
+
 function now(): string {
   return new Date().toISOString();
 }
@@ -1056,6 +1059,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         sayCloudTurnFailed(err);
       } finally {
         cloudAbort = null;
+        // A stopped reply is charged for what was written once the server has
+        // learned what that came to, which is after its stream has closed.
+        if (stopRequested) setTimeout(() => void useSubscriptionStore.getState().refresh(), STOPPED_SETTLE_MS);
         metric.end(replyOutcome(stopRequested, finalContent.length), finalContent.length);
       }
 

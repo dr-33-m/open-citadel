@@ -10,6 +10,7 @@ import { updateUsageEvent } from '../db.js';
 import { findServedModel, type KnownModel } from '../model-directory.js';
 import { brainChunk, servedModelId } from './brain.js';
 import { modelCharge } from './charge.js';
+import type { Spent } from './spend.js';
 
 export type MeteredBilling = {
   accountId: string;
@@ -19,6 +20,10 @@ export type MeteredBilling = {
   extraCostUsd: () => number;
   /** False when the run ended without asking the model anything. See `createOneRun`. */
   calledModel: () => boolean;
+  /** Whether the reader's side closed the connection: stop pressed, or the network gone. */
+  stopped: () => boolean;
+  /** What had been spent by then. See `spentSoFar`. */
+  spent: () => Promise<Spent | null>;
 };
 
 export type MeteredRun = {
@@ -95,10 +100,28 @@ async function settle(
   } as StreamChunk;
 }
 
-/** A turn that failed costs nothing: the record says why. */
+/**
+ * A turn that ended without finishing. One the reader stopped is charged what
+ * had been spent by then; one that failed costs nothing, and the record says
+ * why.
+ */
 async function abandon(usageEventId: string, billing: MeteredBilling | null, error: string) {
-  if (billing) await releaseReservation({ usageEventId, error });
-  else await updateUsageEvent(usageEventId, { status: 'errored', error });
+  if (!billing) return updateUsageEvent(usageEventId, { status: 'errored', error });
+  if (billing.stopped()) {
+    const spent = await billing.spent();
+    const costUsd = (spent?.costUsd ?? 0) + billing.extraCostUsd();
+    if (costUsd > 0) {
+      await settleCredits({
+        usageEventId,
+        actualCredits: costToCredits(costUsd, billing.creditValue),
+        modelId: spent?.modelId ?? undefined,
+        usage: { costUsd },
+        description: 'Stopped before the end',
+      });
+      return;
+    }
+  }
+  await releaseReservation({ usageEventId, error });
 }
 
 /**

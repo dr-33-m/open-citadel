@@ -23,7 +23,7 @@ import { knownFromCatalogue, type KnownModel } from '../model-directory.js';
  * provider that reports no split at all: a reported number is always believed,
  * since assuming less caching than happened overcharges the reader.
  */
-const CACHED_SHARE = FORECAST_WORKLOAD.cachedInputTokens / FORECAST_WORKLOAD.inputTokens;
+export const CACHED_SHARE = FORECAST_WORKLOAD.cachedInputTokens / FORECAST_WORKLOAD.inputTokens;
 
 export interface TurnUsage {
   costUsd: number | null;

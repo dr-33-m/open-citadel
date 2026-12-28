@@ -9,6 +9,7 @@
  */
 
 import { withCostTier } from './cost-tier.js';
+import type { SpendWatch } from './spend.js';
 
 type RouterStage = {
   resolved_models?: unknown;
@@ -49,8 +50,8 @@ export function routerLogLine(data: string, label: string): string | null {
   ].join(' ');
 }
 
-/** Passes an event stream through untouched, logging the metadata in it. */
-function tap(label: string, log: (line: string) => void): TransformStream<Uint8Array, Uint8Array> {
+/** Passes an event stream through untouched, logging the metadata in it and noting what it spends. */
+function tap(label: string, log: (line: string) => void, watch: SpendWatch | null): TransformStream<Uint8Array, Uint8Array> {
   const decoder = new TextDecoder();
   let partial = '';
   return new TransformStream({
@@ -60,7 +61,9 @@ function tap(label: string, log: (line: string) => void): TransformStream<Uint8A
       partial = lines.pop() ?? '';
       for (const line of lines) {
         if (!line.startsWith('data:')) continue;
-        const out = routerLogLine(line.slice(5).trim(), label);
+        const data = line.slice(5).trim();
+        watch?.see(data);
+        const out = routerLogLine(data, label);
         if (out) log(out);
       }
     },
@@ -71,7 +74,12 @@ function tap(label: string, log: (line: string) => void): TransformStream<Uint8A
  * The adapter's HTTP client: asks for router metadata, and logs it. With a
  * `costTier`, tells the router how much to spend (`cost-tier.ts`).
  */
-export function routerHttpClient(label: string, costTier: string | null = null, log: (line: string) => void = console.log) {
+export function routerHttpClient(
+  label: string,
+  costTier: string | null = null,
+  watch: SpendWatch | null = null,
+  log: (line: string) => void = console.log,
+) {
   return {
     async request(original: Request): Promise<Response> {
       const request = await withCostTier(original, costTier);
@@ -79,7 +87,7 @@ export function routerHttpClient(label: string, costTier: string | null = null, 
       const response = await fetch(request);
       if (!response.ok || !response.body) return response;
       if (!response.headers.get('content-type')?.includes('text/event-stream')) return response;
-      return new Response(response.body.pipeThrough(tap(label, log)), response);
+      return new Response(response.body.pipeThrough(tap(label, log, watch)), response);
     },
   };
 }

@@ -34,7 +34,7 @@ const SONNET = 'anthropic/claude-sonnet-5.5-20260928';
 
 type Sent = { headers: Headers; body: Record<string, any> };
 let sent: Sent[] = [];
-let upstream: (body: Record<string, any>) => Response;
+let upstream: (body: Record<string, any>, signal: AbortSignal) => Response;
 
 function answer(model: string, usage: Record<string, unknown> = { cost: 0.01 }): Response {
   const base = { id: 'gen-1', object: 'chat.completion.chunk', created: 1, model };
@@ -66,10 +66,17 @@ function refusal(): Response {
   return Response.json({ error: { code: 404, message: 'No endpoints found matching your max price' } }, { status: 404 });
 }
 
-vi.stubGlobal('fetch', async (input: Request) => {
+/** What OpenRouter's record says a generation cost, by its id. */
+const records = new Map<string, number>();
+
+vi.stubGlobal('fetch', async (input: Request | string) => {
+  if (typeof input === 'string') {
+    const cost = records.get(new URL(input).searchParams.get('id') ?? '');
+    return cost === undefined ? new Response('{}', { status: 404 }) : Response.json({ data: { total_cost: cost } });
+  }
   const body = JSON.parse(await input.clone().text());
   sent.push({ headers: input.headers, body });
-  return upstream(body);
+  return upstream(body, input.signal);
 });
 
 let runs = 0;
@@ -294,7 +301,9 @@ describe('what a turn costs', () => {
     expect(row.model_id).toBe(HAIKU);
     expect(row.cost_usd).toBe(0.01);
     expect(row.credits_charged).toBe(13);
-    expect(row.credits_reserved).toBeNull();
+    // What was held while it ran, a small share of the 2,500.
+    expect(row.credits_reserved).toBeGreaterThan(13);
+    expect(row.credits_reserved).toBeLessThan(100);
   });
 
   it('names the brain just ahead of the finish', async () => {
@@ -329,6 +338,89 @@ describe('what a turn costs', () => {
     expect(status).toBe(402);
     expect(json).toEqual({ error: 'insufficient_credits', required: 1, available: 0 });
     expect(sent).toHaveLength(0);
+  });
+});
+
+describe('holding and stopping', () => {
+  const reserved = async () =>
+    Number((await db.execute({ sql: 'SELECT reserved FROM account_credits WHERE account_id = ?', args: [ACCOUNT] })).rows[0].reserved);
+
+  /** A reply that writes `first` and then says nothing more until it is cut off. */
+  function unfinished(first: string, signal: AbortSignal): Response {
+    const event = { id: 'gen-cut', object: 'chat.completion.chunk', created: 1, model: HAIKU, choices: [{ index: 0, delta: { role: 'assistant', content: first }, finish_reason: null }] };
+    const body = new ReadableStream<Uint8Array>({
+      start: (out) => {
+        out.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+        // As a real connection does when it is closed from this side.
+        signal.addEventListener('abort', () => out.error(signal.reason), { once: true });
+      },
+    });
+    return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+  }
+
+  /** Starts a turn and leaves it running. */
+  async function open(): Promise<{ response: Response; runId: string }> {
+    const runId = `run-${++runs}`;
+    const response = await chatRoutes.request('/http', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        threadId: `${THREAD}-${runs}`, runId, state: {}, context: [], tools: [], forwardedProps: { mode: 'samwell' },
+        messages: [{ id: `m-${runs}`, role: 'user', content: SECRET_WORDS }],
+      }),
+    });
+    return { response, runId };
+  }
+
+  /** Reads until his first words arrive, then closes the connection as the stop button does. */
+  async function stopAfterFirstWords(response: Response) {
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (!text.includes('TEXT_MESSAGE_CONTENT')) text += decoder.decode((await reader.read()).value);
+    await reader.cancel();
+  }
+
+  it('holds what the turn may cost while it runs, and lets go of it at the end', async () => {
+    const { response } = await open();
+    const during = await reserved();
+    await response.text();
+    expect(during).toBeGreaterThan(1);
+    expect(during).toBeLessThan(500);
+    expect(await reserved()).toBe(0);
+  });
+
+  it('does not let turns started together spend the same neurons', async () => {
+    upstream = (_body, signal) => unfinished('Hel', signal);
+    records.set('gen-cut', 0);
+    await setBalance(4);
+    const turns = await Promise.all([open(), open(), open()]);
+    // Three of the four held by one, the last by another, and nothing for the third.
+    expect(turns.map((t) => t.response.status).sort()).toEqual([200, 200, 402]);
+    expect(await reserved()).toBe(4);
+    await Promise.all(turns.filter((t) => t.response.ok).map((t) => stopAfterFirstWords(t.response)));
+    await vi.waitFor(async () => expect(await reserved()).toBe(0), { timeout: 4_000 });
+    records.clear();
+  });
+
+  it('charges a stopped reply what OpenRouter says it came to', async () => {
+    records.set('gen-cut', 0.004);
+    upstream = (_body, signal) => unfinished('Hel', signal);
+    const { response, runId } = await open();
+    await stopAfterFirstWords(response);
+    // $0.004 at a maester's $0.0008 a neuron.
+    await vi.waitFor(async () => expect((await event(runId)).credits_charged).toBe(5), { timeout: 5_000 });
+    expect(await balance()).toBe(2_495);
+    expect(await reserved()).toBe(0);
+    records.clear();
+  });
+
+  it('charges nothing for a turn that failed', async () => {
+    upstream = () => Response.json({ error: { code: 400, message: 'Bad request' } }, { status: 400 });
+    const { runId } = await turn();
+    expect((await event(runId)).status).toBe('errored');
+    expect(await balance()).toBe(2_500);
+    expect(await reserved()).toBe(0);
   });
 });
 
