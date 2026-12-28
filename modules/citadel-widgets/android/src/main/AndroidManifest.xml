@@ -1,0 +1,24 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <receiver android:name="expo.modules.citadelwidgets.ContinueReadingReceiver" android:exported="true" android:label="@string/citadel_widget_continue_reading">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/citadel_widget_continue_reading" />
+    </receiver>
+    <receiver android:name="expo.modules.citadelwidgets.ReadingDaysReceiver" android:exported="true" android:label="@string/citadel_widget_reading_days">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/citadel_widget_reading_days" />
+    </receiver>
+    <receiver android:name="expo.modules.citadelwidgets.LineYouKeptReceiver" android:exported="true" android:label="@string/citadel_widget_line_you_kept">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/citadel_widget_line_you_kept" />
+    </receiver>
+    <receiver android:name="expo.modules.citadelwidgets.CompassTodayReceiver" android:exported="true" android:label="@string/citadel_widget_compass_today">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/citadel_widget_compass_today" />
+    </receiver>
+    <receiver android:name="expo.modules.citadelwidgets.AskSamwellReceiver" android:exported="true" android:label="@string/citadel_widget_ask_samwell">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/citadel_widget_ask_samwell" />
+    </receiver>
+  </application>
+</manifest>

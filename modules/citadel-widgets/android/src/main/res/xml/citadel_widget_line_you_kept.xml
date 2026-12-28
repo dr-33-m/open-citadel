@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- updatePeriodMillis: the shortest Android allows. Each refresh re-picks the
+     entry due now from the timeline the app pushed, so a new day or a new
+     highlight shows within half an hour without the app being opened. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/citadel_widget_line_you_kept_description"
+  android:initialLayout="@layout/glance_default_loading_layout"
+  android:minWidth="250dp"
+  android:minHeight="110dp"
+  android:minResizeWidth="110dp"
+  android:minResizeHeight="110dp"
+  android:targetCellWidth="4"
+  android:targetCellHeight="2"
+  android:maxResizeWidth="400dp"
+  android:maxResizeHeight="400dp"
+  android:resizeMode="horizontal|vertical"
+  android:updatePeriodMillis="1800000"
+  android:widgetCategory="home_screen" />

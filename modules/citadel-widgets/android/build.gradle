@@ -1,0 +1,33 @@
+// The Android Home Screen widgets, drawn with Jetpack Glance. On iOS the
+// widgets come from expo-widgets; its Android side is a stub until Expo SDK 58,
+// so Android draws its own here from the same props the app pushes to iOS.
+buildscript {
+  repositories {
+    mavenCentral()
+  }
+  dependencies {
+    classpath("org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:${kotlinVersion}")
+  }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'expo-module-gradle-plugin'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+group = 'online.opencitadel'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.citadelwidgets"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+  buildFeatures {
+    compose true
+  }
+}
+
+dependencies {
+  implementation 'androidx.glance:glance-appwidget:1.1.1'
+}
