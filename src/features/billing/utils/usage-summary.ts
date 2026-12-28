@@ -5,7 +5,7 @@
  *
  * Pure, so it can be tested on its own.
  */
-import { DEEP_COST_FACTOR, type CreditBalance, type Depth, type PeriodSpend } from 'samwell-shared';
+import { DEEP_COST_FACTOR, neuronsLeft, type CreditBalance, type Depth, type PeriodSpend } from 'samwell-shared';
 
 import { insiderMeterDetail } from '@/features/billing/utils/insider';
 import { MESSAGE_MIXES, roundDownToTwoFigures } from '@/features/billing/utils/plan-facts';
@@ -73,12 +73,12 @@ export function usageSummary({
   /** Hours the plan's whole month buys on the voice the reader listens in. */
   listeningHours: number | null;
 }): UsageSummary {
-  const available = Math.max(0, balance.available);
+  const left = neuronsLeft(balance);
   const grant = Math.max(0, balance.grant);
   const gone = spend ? ORDER.reduce((sum, key) => sum + spend[key], 0) : 0;
   // What there was to spend: what is left and what went. Without the second,
   // the month's grant, or the balance where rollover has taken it past that.
-  const total = spend ? available + gone : Math.max(grant, available);
+  const total = spend ? left + gone : Math.max(grant, left);
   const spent = spend
     ? ORDER.filter((key) => spend[key] > 0).map((key) => ({
         key,
@@ -86,14 +86,14 @@ export function usageSummary({
         amount: spend[key].toLocaleString('en-US'),
       }))
     : [];
-  const messages = roundDownToTwoFigures(available / (TYPICAL_MESSAGE * (depth === 'deep' ? DEEP_COST_FACTOR : 1)));
-  const hours = listeningHours != null && grant > 0 ? (available / grant) * listeningHours : null;
+  const messages = roundDownToTwoFigures(left / (TYPICAL_MESSAGE * (depth === 'deep' ? DEEP_COST_FACTOR : 1)));
+  const hours = listeningHours != null && grant > 0 ? (left / grant) * listeningHours : null;
 
   return {
-    left: available.toLocaleString('en-US'),
+    left: left.toLocaleString('en-US'),
     total: total.toLocaleString('en-US'),
-    low: isLow(available, grant),
-    leftShare: total > 0 ? available / total : 0,
+    low: isLow(left, grant),
+    leftShare: total > 0 ? left / total : 0,
     spent,
     resets: resetLine(balance, lifecycle),
     enough:

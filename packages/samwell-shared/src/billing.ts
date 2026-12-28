@@ -285,10 +285,10 @@ export type LedgerEntryType =
 /**
  * What the app draws, and what `GET /billing/me` answers.
  *
- * `available` is `balance - reserved` and is the only one of the three a
- * reader is ever shown. Reserved credits belong to turns already in flight;
- * showing a balance that includes them would let somebody start a message the
- * server is about to refuse.
+ * `available` is `balance - reserved`, and decides whether something can be
+ * started: what is reserved belongs to turns already in flight. It is not what
+ * a reader has left, since a hold is a guess at a cost and most of it comes
+ * back. That is `neuronsLeft`, and it is what the app shows.
  */
 export interface CreditBalance {
   plan: PlanId | null;
@@ -305,6 +305,18 @@ export interface CreditBalance {
    * end is the store's to say.
    */
   termEndsAt: string | null;
+}
+
+/** What a finished turn says is left (`samwell-credits`): both already at or above nothing. */
+export type TurnCredits = Pick<CreditBalance, 'available' | 'balance'>;
+
+/**
+ * What a reader has left, holds included: a reply being written is not spent
+ * yet, and showing its hold as spent read as a charge of many times its cost.
+ * None without a plan, whose leftover balance cannot be spent.
+ */
+export function neuronsLeft(balance: Pick<CreditBalance, 'plan' | 'balance'>): number {
+  return balance.plan ? Math.max(0, balance.balance) : 0;
 }
 
 /** Neurons spent since this period began, by what they went on. For the usage page. */

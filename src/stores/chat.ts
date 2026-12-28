@@ -330,8 +330,8 @@ export function uuid(): string {
 // to reach it and nothing renders off it. Null between turns.
 let cloudAbort: AbortController | null = null;
 
-/** When to ask what a cut-off reply cost: the server usually knows by the first, and by the last if it was slow. */
-const CUT_OFF_SETTLE_MS = [6_000, 20_000];
+/** When to ask what a cut-off reply cost. OpenRouter took up to about half a minute to say, on the 1.7.0 preview. */
+const CUT_OFF_SETTLE_MS = [6_000, 20_000, 60_000];
 
 function now(): string {
   return new Date().toISOString();
@@ -1035,8 +1035,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
            * after every message to fetch a number the metered route had
            * already sent in a chunk before it finished.
            */
-          onCredits: (available) => {
-            useSubscriptionStore.getState().applyCreditsFromTurn(available);
+          onCredits: (credits) => {
+            useSubscriptionStore.getState().applyCreditsFromTurn(credits);
           },
           onBrain: (served) => {
             brain = served;

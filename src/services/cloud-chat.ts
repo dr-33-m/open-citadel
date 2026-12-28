@@ -67,6 +67,7 @@ import {
   listMyBlogsTool,
   searchBlogPostsTool,
   TOOL_LOOP_CEILING,
+  type TurnCredits,
 } from 'samwell-shared';
 
 import {
@@ -429,7 +430,7 @@ export interface CloudChatTurnOptions {
    * round trip per message, which the app was making every turn to learn
    * something it had already been told.
    */
-  onCredits?: (available: number) => void;
+  onCredits?: (credits: TurnCredits) => void;
   /**
    * The brain that answered, which the metered route names just before it
    * finishes. A turn that went back to him after a tool is named more than
@@ -1423,8 +1424,12 @@ export async function sendCloudChatTurn({
       }
 
       if (chunk.type === 'CUSTOM' && chunk.name === 'samwell-credits') {
-        const value = chunk.value as { available?: unknown } | undefined;
-        if (typeof value?.available === 'number') onCredits?.(value.available);
+        const value = chunk.value as { available?: unknown; balance?: unknown } | undefined;
+        if (typeof value?.available === 'number') {
+          // More than what is free when something else, such as a transcript, is still held for.
+          const balance = typeof value.balance === 'number' ? value.balance : value.available;
+          onCredits?.({ available: value.available, balance: Math.max(balance, value.available) });
+        }
       }
       if (chunk.type === 'CUSTOM' && chunk.name === SAMWELL_BRAIN_EVENT) {
         const brain = readSamwellBrain(chunk.value);

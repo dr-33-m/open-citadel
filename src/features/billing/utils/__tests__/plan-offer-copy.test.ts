@@ -23,15 +23,15 @@ const WALL = 'Samwell Cloud needs a plan to answer.';
 const NEW: PlanOfferFacts = {
   plan: null,
   insider: false,
-  available: 0,
+  left: 0,
   grant: 0,
   until: null,
   ending: false,
 };
-const on = (plan: PlanId, available: number, grant: number): PlanOfferFacts => ({
+const on = (plan: PlanId, left: number, grant: number): PlanOfferFacts => ({
   ...NEW,
   plan,
-  available,
+  left,
   grant,
   until: '10 Jan',
 });
@@ -94,7 +94,7 @@ describe('Maester, low or out', () => {
     expect(defaultSize(MAESTER_LOW)).toBe('grand_maester');
     expect(s).toMatchObject({ title: 'Get more neurons', dismiss: 'NOT NOW' });
     expect(s.action).toMatchObject({ plan: 'grand_maester', label: 'UPGRADE TO GRAND MAESTER' });
-    expect(opening({ ...MAESTER_LOW, available: 0 }).view).toBe('sizes');
+    expect(opening({ ...MAESTER_LOW, left: 0 }).view).toBe('sizes');
   });
 
   it('marks their own row with what is left and when it renews', () => {
@@ -150,7 +150,7 @@ describe('Archmaester', () => {
   });
 
   it('is told when the neurons come back, once they are low', () => {
-    expect(opening({ ...ARCH, available: 10 }).screen.line).toBe('You are on the largest plan. Your neurons renew on 10 Jan.');
+    expect(opening({ ...ARCH, left: 10 }).screen.line).toBe('You are on the largest plan. Your neurons renew on 10 Jan.');
   });
 });
 
@@ -204,7 +204,7 @@ describe('a downgrade', () => {
 });
 
 describe('the facts', () => {
-  const balance = { ...NO_PLAN_BALANCE, plan: 'maester' as const, source: 'subscription' as const, available: 140, grant: 2_500 };
+  const balance = { ...NO_PLAN_BALANCE, plan: 'maester' as const, source: 'subscription' as const, balance: 140, available: 76, reserved: 64, grant: 2_500 };
 
   it('takes the renewal from the store when it is about the plan held', () => {
     const lifecycle = {
@@ -215,7 +215,7 @@ describe('the facts', () => {
       billingIssueDetectedAt: null,
     };
     const facts = planOfferFacts({ plan: 'maester', balance, lifecycle });
-    expect(facts).toMatchObject({ insider: false, ending: true, available: 140, grant: 2_500 });
+    expect(facts).toMatchObject({ insider: false, ending: true, left: 140, grant: 2_500 });
     expect(facts.until).toContain('10');
     expect(planOfferFacts({ plan: 'maester', balance, lifecycle: { ...lifecycle, plan: 'archmaester' } })).toMatchObject({
       until: null,

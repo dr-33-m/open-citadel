@@ -31,7 +31,12 @@ describe('usageSummary', () => {
   it('draws a bar that starts full and drains', () => {
     expect(read({ spend: { chats: 0, listening: 0, transcripts: 0 } }).leftShare).toBe(1);
     expect(read().leftShare).toBeCloseTo(2140 / 3580);
-    expect(read({ balance: { ...balance, available: 0 } }).leftShare).toBe(0);
+    expect(read({ balance: { ...balance, balance: 0, available: 0 } }).leftShare).toBe(0);
+  });
+
+  it('does not show what a running reply holds as spent', () => {
+    const held = read({ balance: { ...balance, reserved: 64, available: 2140 - 64 } });
+    expect(held).toEqual(read());
   });
 
   it('lists nothing that was not spent on', () => {
@@ -56,7 +61,7 @@ describe('usageSummary', () => {
   });
 
   it('offers no figures with nothing left, and says it is low', () => {
-    const summary = read({ balance: { ...balance, available: 0 } });
+    const summary = read({ balance: { ...balance, balance: 0, available: 0 } });
     expect(summary.enough).toBeNull();
     expect(summary.low).toBe(true);
   });

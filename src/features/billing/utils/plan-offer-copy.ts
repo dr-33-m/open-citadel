@@ -39,7 +39,7 @@ export interface SizeRow {
 
 function heldDetail(facts: PlanOfferFacts): string {
   const until = facts.until ? `${facts.insider ? 'until' : facts.ending ? 'ends' : 'renews'} ${facts.until}` : null;
-  const left = facts.insider ? null : `${facts.available.toLocaleString('en-US')} left`;
+  const left = facts.insider ? null : `${facts.left.toLocaleString('en-US')} left`;
   return ['YOUR PLAN', left, until].filter(Boolean).join(' · ');
 }
 
@@ -164,7 +164,7 @@ function sizesScreen(facts: PlanOfferFacts, selected: PlanId, price: string | nu
         ...NOTHING,
         title,
         line:
-          isLow(facts.available, facts.grant) && facts.until && !facts.ending
+          isLow(facts.left, facts.grant) && facts.until && !facts.ending
             ? `You are on the largest plan. Your neurons renew on ${facts.until}.`
             : 'You are on the largest plan.',
         dismiss: 'CLOSE',

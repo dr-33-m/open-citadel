@@ -5,7 +5,7 @@
  *
  * Pure, so it can be tested on its own.
  */
-import { CREDIT_PLANS, PLAN_ORDER, planRank, type CreditBalance, type PlanId } from 'samwell-shared';
+import { CREDIT_PLANS, neuronsLeft, PLAN_ORDER, planRank, type CreditBalance, type PlanId } from 'samwell-shared';
 
 import { insiderEndsAt } from '@/features/billing/utils/insider';
 import { formatSubscriptionDate, formatTermDate } from '@/features/billing/utils/subscription-lifecycle';
@@ -14,8 +14,8 @@ import type { SubscriptionLifecycle } from '@/services/purchase-lifecycle';
 /** Below this share of the grant, the reader is running low. */
 export const LOW_SHARE = 0.1;
 
-export function isLow(available: number, grant: number): boolean {
-  return grant > 0 && available <= grant * LOW_SHARE;
+export function isLow(left: number, grant: number): boolean {
+  return grant > 0 && left <= grant * LOW_SHARE;
 }
 
 /** The next size up, or null on the largest. */
@@ -38,7 +38,8 @@ export interface PlanOfferFacts {
   /** The plan held, or null for none. */
   plan: PlanId | null;
   insider: boolean;
-  available: number;
+  /** Neurons left. */
+  left: number;
   grant: number;
   /** When the month renews, or an insider plan ends: "10 Jan". Null when unknown. */
   until: string | null;
@@ -62,7 +63,7 @@ export function planOfferFacts({
   return {
     plan,
     insider,
-    available: Math.max(0, balance.available),
+    left: neuronsLeft(balance),
     grant: Math.max(0, balance.grant),
     until: insider
       ? formatTermDate(insiderEndsAt(balance))
@@ -75,7 +76,7 @@ export function planReader(facts: PlanOfferFacts): PlanReader {
   if (!facts.plan) return 'new';
   if (facts.insider) return 'insider';
   if (!biggerPlan(facts.plan)) return 'top';
-  return isLow(facts.available, facts.grant) ? 'low' : 'holder';
+  return isLow(facts.left, facts.grant) ? 'low' : 'holder';
 }
 
 /** A reader on a bought plan is here for more, so they land on the sizes. */

@@ -322,3 +322,10 @@ describe('redeeming an insider code', () => {
     expect(outcome).toMatchObject({ ok: false, reason: null });
   });
 });
+
+describe('the balance a finished reply carries', () => {
+  it('keeps what is held for something else apart from what is free', () => {
+    useSubscriptionStore.getState().applyCreditsFromTurn({ available: 2_300, balance: 2_400 });
+    expect(useSubscriptionStore.getState().balance).toMatchObject({ available: 2_300, balance: 2_400, reserved: 100 });
+  });
+});

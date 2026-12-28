@@ -6,6 +6,7 @@ import {
     CREDIT_PLANS,
     NO_PLAN_BALANCE,
     type PeriodSpend,
+    type TurnCredits,
     planRank,
     type CreditBalance,
     type InsiderRedemption,
@@ -94,7 +95,7 @@ type SubscriptionState = {
    * Patches only what the chunk knows. The grant and the renewal date do not
    * move inside a month, so they are left alone rather than being invented.
    */
-  applyCreditsFromTurn: (available: number) => void;
+  applyCreditsFromTurn: (credits: TurnCredits) => void;
   purchase: (packageToBuy: PurchasesPackage, plan: PlanId) => Promise<PurchaseOutcome>;
   restore: () => Promise<boolean>;
   manage: () => Promise<'opened' | 'test-store' | false>;
@@ -295,11 +296,10 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     return operation;
   },
 
-  applyCreditsFromTurn: (available) => {
+  applyCreditsFromTurn: ({ available, balance }) => {
     const current = get().balance;
-    const next = Math.max(0, available);
-    if (current.available === next) return;
-    set({ balance: { ...current, available: next, balance: next } });
+    if (current.available === available && current.balance === balance) return;
+    set({ balance: { ...current, available, balance, reserved: balance - available } });
   },
 
   /**
