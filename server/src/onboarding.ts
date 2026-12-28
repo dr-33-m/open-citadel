@@ -24,6 +24,7 @@ import { cachedOnboardingPrompt, PROVIDER_PREFERENCES } from './openrouter.js';
 import {
   MAX_CONVERSATION_TEXT_BYTES,
   readRunParams,
+  houseSystemPrompts,
   requestBodyLimit,
   requireAllowedAttachments,
   runIdentity,
@@ -69,16 +70,26 @@ export const onboardingRoutes = new Hono();
  * or picked up a second device. Their phone thinks it is a first run; their
  * account knows better.
  */
+/*
+ * The free introduction is for an account, once. A guest is a device, and a
+ * device can be made at will, so a guest id is never handed the grant: each
+ * new one would be another free conversation with the house's model.
+ */
+const ACCOUNT_ONLY = { error: 'account_required', message: 'The introduction is for a signed-in account.' };
+
 onboardingRoutes.get('/status', async (c) => {
-  const { id: accountId } = await readIdentity(c);
-  return c.json({ open: await onboardingGrantOpen(accountId) });
+  const identity = await readIdentity(c);
+  if (identity.kind !== 'account') return c.json({ open: false });
+  return c.json({ open: await onboardingGrantOpen(identity.id) });
 });
 
 // Words only, so no room for anything else.
 onboardingRoutes.post('/chat', requestBodyLimit(MAX_CONVERSATION_TEXT_BYTES), async (c) => {
   requireOpenRouterKey();
 
-  const { id: accountId } = await readIdentity(c);
+  const identity = await readIdentity(c);
+  if (identity.kind !== 'account') return c.json(ACCOUNT_ONLY, 403);
+  const accountId = identity.id;
 
   const grant = await claimOnboardingTurn(accountId);
   if (!grant.open) {
@@ -119,7 +130,7 @@ onboardingRoutes.post('/chat', requestBodyLimit(MAX_CONVERSATION_TEXT_BYTES), as
     messages: conversationMessages as any,
     systemPrompts: [
       cachedOnboardingPrompt(onboardingSystemPrompt({ feeds }), modelId),
-      ...sessionSystemPrompts,
+      ...houseSystemPrompts(sessionSystemPrompts),
     ],
     tools: onboardingClientToolDefinitions({ feeds }),
     ...runIdentity(params),
@@ -178,7 +189,8 @@ onboardingRoutes.post('/chat', requestBodyLimit(MAX_CONVERSATION_TEXT_BYTES), as
  * second onboarding.
  */
 onboardingRoutes.post('/complete', async (c) => {
-  const { id: accountId } = await readIdentity(c);
-  await completeOnboardingGrant(accountId);
+  const identity = await readIdentity(c);
+  if (identity.kind !== 'account') return c.json(ACCOUNT_ONLY, 403);
+  await completeOnboardingGrant(identity.id);
   return c.json({ ok: true });
 });

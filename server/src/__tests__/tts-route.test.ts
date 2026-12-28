@@ -173,6 +173,12 @@ describe('POST /tts/speak', () => {
   it('believes a cost of nothing for a piece the reader cut short', async () => {
     await seedPlan('maester');
     generationCost = 0;
+    // A maker still talking: one that has sent the whole piece was not cut short.
+    speechReply = () =>
+      new Response(new ReadableStream<Uint8Array>({ start: (controller) => controller.enqueue(PCM) }), {
+        status: 200,
+        headers: { 'Content-Type': 'audio/pcm;rate=24000;channels=1', 'X-Generation-Id': 'gen-1' },
+      });
     const response = await speak(kokoro);
     const reader = response.body!.getReader();
     await reader.read();

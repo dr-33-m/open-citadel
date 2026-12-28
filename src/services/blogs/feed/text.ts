@@ -3,7 +3,7 @@
  * first picture worth showing. Pure; the reader itself never sees this, it
  * gets the HTML.
  */
-import { stripMarkup } from 'samwell-shared';
+import { openingTags, stripMarkup } from 'samwell-shared';
 
 import { decodeEntities } from '@/utils/html-entities';
 import { resolveUrl } from '@/utils/urls';
@@ -47,19 +47,10 @@ const MAX_IMG_TAG = 4_000;
  */
 export function firstImage(html: string | null, base: string | null): string | null {
   if (!html) return null;
-  // Tag by tag, each looked at once: a pattern for "an img with a src" started again from each
-  // `<img` and ran to the end of the post when there was none.
-  const lower = html.toLowerCase();
-  let at = 0;
-  for (let seen = 0; seen < 5; ) {
-    const open = lower.indexOf('<img', at);
-    if (open === -1) return null;
-    at = open + 4;
-    if (/\w/.test(lower.charAt(at))) continue;
-    const close = html.indexOf('>', open);
-    if (close === -1) return null;
-    at = close + 1;
-    const tag = html.slice(open, close + 1);
+  // Tag by tag (`openingTags`): a pattern for "an img with a src" started again from each `<img`.
+  let seen = 0;
+  for (const tag of openingTags(html, 'img')) {
+    if (seen === 5) return null;
     const match = tag.length <= MAX_IMG_TAG ? IMG_SRC.exec(tag) : null;
     if (!match) continue;
     seen += 1;

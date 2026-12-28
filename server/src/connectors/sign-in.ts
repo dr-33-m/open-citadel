@@ -39,7 +39,10 @@ const hashed = (value: string) => createHash('sha256').update(value, 'utf8').dig
  * same return address can reach us twice (a reload, a back button, a browser
  * that asks again after it would not open the app), and the second is the same
  * sign-in, not a new one: it gets the same link, and the code is not spent
- * again. In memory, so a restart forgets it, which is only a reload that has
+ * again. The same return means the same `code` as well as the same `state`:
+ * whoever started a sign-in knows its `state`, so on `state` alone they could
+ * ask here for the ticket of the person who approved it.
+ * In memory, so a restart forgets it, which is only a reload that has
  * to start over. The link carries a one-time ticket that only the account that
  * began the sign-in can use.
  */
@@ -89,12 +92,13 @@ export async function handleCallback(
   query: { state?: string; code?: string; iss?: string; error?: string },
 ): Promise<string | null> {
   if (!query.state) return null;
-  const key = hashed(query.state);
+  const signInId = hashed(query.state);
+  const key = hashed(JSON.stringify([query.state, query.code ?? null, query.error ?? null]));
   const again = recentReturns.get(key);
   if (again && again.until > Date.now()) return again.next;
   // Remembered while it is still being worked out, so two requests at once are
   // one sign-in; forgotten again if there was nothing to send the browser to.
-  const next = returnAddress(store, query, key);
+  const next = returnAddress(store, query, signInId);
   rememberReturn(key, next);
   try {
     const address = await next;

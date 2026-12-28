@@ -12,8 +12,12 @@ const squeeze = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 /** Text with every tag and entity gone, on one line. */
 export function plainText(html: string): string {
-  return squeeze(decodeEntities(html.replace(/<[^>]+>/g, ' ')));
+  return squeeze(decodeEntities(stripMarkup(html, { skip: NOTHING, otherText: ' ' })));
 }
+
+const NOTHING: ReadonlySet<string> = new Set();
+/** Longer than any heading: a "title" that runs on is not one, and is not read whole. */
+const MAX_HEADING_SOURCE = 2_000;
 
 /**
  * A run of text with no paragraphs in it, cut at sentence ends into pieces no
@@ -68,7 +72,7 @@ export function htmlToParagraphs(html: string): string[] {
  */
 export function sectionTitle(html: string): string | null {
   const heading = firstElementText(html, 'title') ?? firstElementText(html, 'h1') ?? firstElementText(html, 'h2');
-  if (!heading) return null;
+  if (!heading || heading.length > MAX_HEADING_SOURCE) return null;
   const text = plainText(heading);
   return text.length > 0 && text.length <= 120 ? text : null;
 }

@@ -83,6 +83,23 @@ export function splitSystemMessages(messages: RunParams['messages']) {
   return { systemPrompts, conversation };
 }
 
+/** Far more than the setup notes, which are a few facts about the device. */
+const MAX_HOUSE_NOTES_CHARS = 16_000;
+
+/**
+ * The setup notes of a turn the house pays for, cut at a size. Compaction keeps
+ * the conversation within its budget and never touches the system prompts, so
+ * these were the one part of a free turn a client could make as long as it liked.
+ */
+export function houseSystemPrompts(prompts: readonly string[]): string[] {
+  let room = MAX_HOUSE_NOTES_CHARS;
+  return prompts.flatMap((prompt) => {
+    const kept = prompt.slice(0, room);
+    room -= kept.length;
+    return kept ? [kept] : [];
+  });
+}
+
 /** The `chat()` options that tie a run to its thread and to the run it continues. */
 export function runIdentity(params: RunParams) {
   return {

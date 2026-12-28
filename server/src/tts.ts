@@ -19,6 +19,7 @@ import { speechFormatFor, ttsCostUsd, type CloudVoiceModel, type PlanId } from '
 import { z } from 'zod';
 
 import type { BillingService } from './billing.js';
+import { requestBodyLimit } from './run-request.js';
 import type { SpeechCharging } from './tts-billing.js';
 import type { SpeechGuards } from './tts-guards.js';
 import { lookupGeneration, parseAudioFormat, requestSpeech } from './tts-upstream.js';
@@ -55,7 +56,7 @@ export interface TtsDeps {
 const SpeakSchema = z.object({
   modelId: z.string().min(1).max(200),
   voice: z.string().min(1).max(100),
-  text: z.string().min(1),
+  text: z.string().min(1).max(20_000),
   speed: z.number().min(0.5).max(2).optional(),
   /*
    * What the app can play. PCM is the default and what an older build asks
@@ -71,7 +72,8 @@ const SpeakSchema = z.object({
 export function createTtsRoutes(deps: TtsDeps): Hono {
   const routes = new Hono();
 
-  routes.post('/speak', async (c) => {
+  // A piece is at most a page of text; each voice's own cap is checked once the voice is known.
+  routes.post('/speak', requestBodyLimit(64 * 1024), async (c) => {
     const apiKey = deps.apiKey();
     if (!apiKey) {
       throw new HTTPException(500, { message: 'No OpenRouter key is configured for voices on the server.' });

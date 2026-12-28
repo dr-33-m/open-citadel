@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { firstElementText, stripMarkup, type StripOptions } from '../html-text';
+import { elementTexts, firstElementText, openingTags, stripMarkup, unwrapCdata, type StripOptions } from '../html-text';
 
 const plain: StripOptions = {
   skip: new Set(['script', 'style']),
@@ -58,5 +58,32 @@ describe('stripMarkup on input built to be slow', () => {
     const started = Date.now();
     stripMarkup(`<p>start</p>${html}<p>end</p>`, plain);
     expect(Date.now() - started).toBeLessThan(1_500);
+  });
+});
+
+describe('text whose lower case is longer than it is', () => {
+  // `İ`.toLowerCase() is two characters.
+  const turkish = 'İİİİİİ';
+  it('does not move where a tag begins', () => {
+    expect(stripMarkup(`${turkish}<SCRIPT>bad()</SCRIPT><p>ok</p>`, plain)).toBe(`${turkish}  ok\n`);
+    expect(firstElementText(`${turkish}<Title>Kitap</Title>`, 'title')).toBe('Kitap');
+    expect(openingTags(`${turkish}<ITEM id="a">`, 'item')).toEqual(['<ITEM id="a">']);
+    expect(elementTexts(`${turkish}<dc:Title>x</dc:Title>`, 'dc:title')).toEqual(['x']);
+  });
+});
+
+describe('openingTags, elementTexts and unwrapCdata', () => {
+  it('give each tag whole, and do not take a longer name for the name', () => {
+    expect(openingTags('<item a="1"/><itemref b="2"/><item\nc="3">', 'item')).toEqual(['<item a="1"/>', '<item\nc="3">']);
+    expect(elementTexts('<s:x>1</s:x><s:xy>no</s:xy><s:x a="b">2</s:x>', 's:x')).toEqual(['1', '2']);
+    expect(unwrapCdata('a<![CDATA[<b>]]>c<![CDATA[d]]>')).toBe('a<b>cd');
+    expect(unwrapCdata('a<![CDATA[open')).toBe('a<![CDATA[open');
+  });
+  it('take a moment on nothing but openings', () => {
+    const started = Date.now();
+    openingTags('<item '.repeat(100_000), 'item');
+    elementTexts('<dc:title>'.repeat(100_000), 'dc:title');
+    unwrapCdata('<![CDATA['.repeat(100_000));
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 });

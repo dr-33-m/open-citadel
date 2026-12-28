@@ -19,4 +19,12 @@ describe('the guest routes', () => {
     // The token route is counted separately from registering, and a caller on its own is untouched.
     expect((await post('/guest/token', '10.1.0.2')).status).not.toBe(429);
   });
+
+  it('read no more than an id and a secret could need', async () => {
+    const body = 'x'.repeat(10_000);
+    for (const path of ['/guest', '/guest/token']) {
+      const headers = { 'x-forwarded-for': '10.1.0.9', 'content-length': String(body.length) };
+      expect((await app.request(`/account${path}`, { method: 'POST', headers, body })).status).toBe(413);
+    }
+  });
 });

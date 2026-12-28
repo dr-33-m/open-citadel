@@ -98,7 +98,7 @@ export function audioFormatFor(raw: string, mimeType?: string | null): string {
  */
 export function keytermsFrom(...texts: (string | null | undefined)[]): string[] {
   const found = new Set<string>();
-  const run = /\b[A-Z][\p{L}'’.-]+(?:\s+(?:[A-Z][\p{L}'’.-]+|de|van|von|da|al|bin))*\s+[A-Z][\p{L}'’-]+\b/gu;
+  const run = /\b[A-Z][\p{L}'’.-]{1,40}(?:\s+(?:[A-Z][\p{L}'’.-]{1,40}|de|van|von|da|al|bin))*\s+[A-Z][\p{L}'’-]{1,40}\b/gu;
   for (const text of texts) {
     for (const match of (text ?? '').matchAll(run)) {
       const term = match[0].replace(/[.’']+$/, '').trim();

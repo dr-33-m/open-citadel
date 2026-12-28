@@ -9,7 +9,7 @@ vi.hoisted(() => {
   process.env.DATABASE_URL = 'file::memory:';
   process.env.OPENROUTER_API_KEY = 'test-key';
 });
-vi.mock('../identity.js', () => ({ readIdentity: async () => ({ id: 'reader' }) }));
+vi.mock('../identity.js', () => ({ readIdentity: async () => ({ id: 'reader', sub: 'reader', kind: 'account' }) }));
 vi.mock('../db.js', async (original) => ({
   ...(await original<typeof import('../db.js')>()),
   claimOnboardingTurn: async () => ({ open: true }),

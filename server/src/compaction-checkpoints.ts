@@ -14,6 +14,9 @@ const CHECKPOINT_TTL_MS = 12 * 60 * 60_000;
 /** Conversations held at once. The oldest goes first. */
 const MAX_CHECKPOINTS = 2_000;
 
+/** And for any one account, so a client making up threads pushes out only its own. */
+const MAX_PER_ACCOUNT = 100;
+
 type Held = Checkpoint & { at: number };
 
 const held = new Map<string, Held>();
@@ -44,6 +47,8 @@ export function threadCheckpoints(
       // Deleted first so the Map's order is the order of use.
       held.delete(key);
       held.set(key, { ...checkpoint, at: now() });
+      const own = [...held.keys()].filter((one) => one.startsWith(`${accountId}\u0000`));
+      for (const oldest of own.slice(0, Math.max(0, own.length - MAX_PER_ACCOUNT))) held.delete(oldest);
       while (held.size > MAX_CHECKPOINTS) {
         const oldest = held.keys().next().value;
         if (oldest === undefined) break;

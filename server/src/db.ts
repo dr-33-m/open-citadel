@@ -654,31 +654,22 @@ export type OnboardingGrant =
  * second run costs the reader rather than failing in their face.
  */
 export async function claimOnboardingTurn(accountId: string): Promise<OnboardingGrant> {
-  const existing = await db.execute({
-    sql: 'SELECT turns, completed_at_ms FROM onboarding_grants WHERE account_id = ?',
+  // One statement, so requests sent at once each spend a turn of their own.
+  const claimed = await db.execute({
+    sql: `INSERT INTO onboarding_grants (account_id, turns, started_at_ms)
+          VALUES (?, 1, ?)
+          ON CONFLICT(account_id) DO UPDATE SET turns = onboarding_grants.turns + 1
+            WHERE onboarding_grants.completed_at_ms IS NULL AND onboarding_grants.turns < ?
+          RETURNING turns`,
+    args: [accountId, Date.now(), ONBOARDING_TURN_CEILING],
+  });
+  if (claimed.rows[0]) return { open: true, turns: Number(claimed.rows[0].turns) };
+
+  const refused = await db.execute({
+    sql: 'SELECT completed_at_ms FROM onboarding_grants WHERE account_id = ?',
     args: [accountId],
   });
-
-  const row = existing.rows[0];
-  if (!row) {
-    await db.execute({
-      sql: `INSERT INTO onboarding_grants (account_id, turns, started_at_ms)
-            VALUES (?, 1, ?)`,
-      args: [accountId, Date.now()],
-    });
-    return { open: true, turns: 1 };
-  }
-
-  if (row.completed_at_ms !== null) return { open: false, reason: 'completed' };
-
-  const turns = Number(row.turns) + 1;
-  if (turns > ONBOARDING_TURN_CEILING) return { open: false, reason: 'exhausted' };
-
-  await db.execute({
-    sql: 'UPDATE onboarding_grants SET turns = ? WHERE account_id = ?',
-    args: [turns, accountId],
-  });
-  return { open: true, turns };
+  return { open: false, reason: refused.rows[0]?.completed_at_ms != null ? 'completed' : 'exhausted' };
 }
 
 /**
@@ -705,29 +696,16 @@ const ONBOARDING_HOUSE_CEILING = ONBOARDING_TURN_CEILING * 3;
  * the lifetime ceiling can refuse.
  */
 export async function claimHouseOnboardingTurn(accountId: string): Promise<boolean> {
-  const existing = await db.execute({
-    sql: 'SELECT turns FROM onboarding_grants WHERE account_id = ?',
-    args: [accountId],
+  // One statement, for the same reason as the claim above.
+  const claimed = await db.execute({
+    sql: `INSERT INTO onboarding_grants (account_id, turns, started_at_ms)
+          VALUES (?, 1, ?)
+          ON CONFLICT(account_id) DO UPDATE SET turns = onboarding_grants.turns + 1
+            WHERE onboarding_grants.turns < ?
+          RETURNING turns`,
+    args: [accountId, Date.now(), ONBOARDING_HOUSE_CEILING],
   });
-
-  const row = existing.rows[0];
-  if (!row) {
-    await db.execute({
-      sql: `INSERT INTO onboarding_grants (account_id, turns, started_at_ms)
-            VALUES (?, 1, ?)`,
-      args: [accountId, Date.now()],
-    });
-    return true;
-  }
-
-  const turns = Number(row.turns) + 1;
-  if (turns > ONBOARDING_HOUSE_CEILING) return false;
-
-  await db.execute({
-    sql: 'UPDATE onboarding_grants SET turns = ? WHERE account_id = ?',
-    args: [turns, accountId],
-  });
-  return true;
+  return claimed.rows.length > 0;
 }
 
 /**

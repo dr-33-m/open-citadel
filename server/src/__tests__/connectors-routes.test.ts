@@ -189,6 +189,21 @@ describe('signing in', () => {
     expect((await send('POST', '/finish', { ticket })).status).toBe(400);
   });
 
+  it('gives the ticket to nobody who knows only the state', async () => {
+    const callback = notion.approve(await start());
+    await comeBack(callback);
+    // Whoever began the sign-in has seen its state, and never the code the approver came back with.
+    const stateOnly = new URL(callback);
+    stateOnly.searchParams.delete('code');
+    const otherCode = new URL(callback);
+    otherCode.searchParams.set('code', 'guessed');
+    for (const url of [stateOnly, otherCode]) {
+      const response = await comeBack(url.toString());
+      expect(response.status).toBe(400);
+      expect(await response.text()).not.toContain('ticket=');
+    }
+  });
+
   it('treats two requests at once as one sign-in', async () => {
     const callback = notion.approve(await start());
     const [a, b] = await Promise.all([comeBack(callback), comeBack(callback)]);

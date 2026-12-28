@@ -7,7 +7,7 @@
  * of its own choosing on the app's one thread. Each `<item>` tag is found with a
  * pattern of fixed shape, and its attributes are read one at a time.
  */
-const ITEM = /<item\b[^>]*>/gi;
+import { openingTags } from 'samwell-shared';
 
 function attribute(tag: string, name: 'id' | 'href'): string | null {
   return new RegExp(`\\s${name}="([^"]*)"`, 'i').exec(tag)?.[1] ?? null;
@@ -15,7 +15,7 @@ function attribute(tag: string, name: 'id' | 'href'): string | null {
 
 /** The `href` of the manifest item with this id, or null. */
 export function coverHrefById(opf: string, coverId: string): string | null {
-  for (const [tag] of opf.matchAll(ITEM)) {
+  for (const tag of openingTags(opf, 'item')) {
     if (attribute(tag, 'id') === coverId) return attribute(tag, 'href');
   }
   return null;

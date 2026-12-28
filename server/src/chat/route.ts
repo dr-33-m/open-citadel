@@ -22,7 +22,7 @@ import {
 import { requireOpenRouterKey } from '../http-helpers.js';
 import { readIdentity } from '../identity.js';
 import { createOneRun } from '../one-run.js';
-import { runIdentity } from '../run-request.js';
+import { houseSystemPrompts, runIdentity } from '../run-request.js';
 import { TOOL_LOOP_CEILING, admitRequest, turnKey } from '../tool-loop.js';
 import { admitTurn } from './admission.js';
 import { chatCompaction, estimatePromptTokens } from './context.js';
@@ -83,7 +83,8 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
    * client makes. Past that ceiling the turns count again, which degrades
    * rather than refuses.
    */
-  const onTheHouse = mode === 'onboarding' && (await claimHouseOnboardingTurn(accountId));
+  // Only an account's introduction is on the house: a guest id can be made at will.
+  const onTheHouse = mode === 'onboarding' && identity.kind === 'account' && (await claimHouseOnboardingTurn(accountId));
 
   // Who pays. A turn the reader pays for needs a plan and a neuron to spend.
   const reader = onTheHouse ? null : await admitTurn(accountId);
@@ -110,7 +111,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
   const toolbox = assembleTools({ mode, onboardingFeeds, declaredTools: params.tools, accountId, connectors });
   const systemPrompts = [
     ...personaPromptsFor(mode, onboardingFeeds, params.tools, connectors),
-    ...request.sessionSystemPrompts,
+    ...(onTheHouse ? houseSystemPrompts(request.sessionSystemPrompts) : request.sessionSystemPrompts),
   ];
   const oneRun = createOneRun();
   /*
@@ -121,7 +122,7 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
    * logs could not say whether a run of requests was one turn or three, which
    * is the first question about any turn that stopped early.
    */
-  const turnLabel = `thread=${threadId.slice(0, 8)} step=${loop.continuations}`;
+  const turnLabel = `thread=${threadId.slice(0, 8).replace(/[^\w-]/g, '?')} step=${loop.continuations}`;
   const fallbackModel = await getUtilityModelId();
   const catalogue = await listCloudModels();
   const model = modelRequestFor({

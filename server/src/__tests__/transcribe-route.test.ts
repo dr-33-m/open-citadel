@@ -137,6 +137,32 @@ describe('/transcribe', () => {
     expect(await credits()).toMatchObject({ balance: 2_085 });
   });
 
+  it('starts one job for two starts sent at once', async () => {
+    await seedPlan('maester');
+    // A maker that takes its time, so the first job is still running when the last start is decided.
+    const reply = scribeReply();
+    let answer = () => {};
+    const held = new Promise<Response>((resolve) => (answer = () => resolve(reply)));
+    scribeReply = () => held as unknown as Response;
+    const routes = app();
+    const start = (body: Record<string, unknown>) =>
+      routes.request('/', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const [first, same, other] = await Promise.all([start(episode), start(episode), start({ ...episode, episodeKey: 'guid-413' })]);
+    const { jobId } = (await first.json()) as { jobId: string };
+    expect(await same.json()).toMatchObject({ jobId });
+    expect(other.status).toBe(429);
+    answer();
+    await worker.settled(jobId);
+    expect(scribeCalls).toHaveLength(1);
+  });
+
+  it('reads no more of a request than an episode could need', async () => {
+    const huge = { ...episode, notes: 'x'.repeat(300_000) };
+    const body = JSON.stringify(huge);
+    const response = await app().request('/', { method: 'POST', headers: { 'content-length': String(body.length) }, body });
+    expect(response.status).toBe(413);
+  });
+
   it('hands back the running job for a second tap on the same episode', async () => {
     await seedPlan('maester');
     const first = (await (await post()).json()) as { jobId: string };

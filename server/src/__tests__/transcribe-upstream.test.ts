@@ -39,6 +39,12 @@ describe('audioFormatFor', () => {
 });
 
 describe('keytermsFrom', () => {
+  it('takes a moment on notes with no end to a word', () => {
+    const started = Date.now();
+    keytermsFrom('A.'.repeat(10_000), `${'Aa.'.repeat(6_600)} x`);
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it('pulls names out of the notes', () => {
     const terms = keytermsFrom('#412 Sam Altman: OpenAI', 'Lex Fridman talks to Sam Altman about the Federal Reserve Bank.');
     expect(terms).toEqual(expect.arrayContaining(['Sam Altman', 'Lex Fridman', 'Federal Reserve Bank']));

@@ -27,10 +27,20 @@ export interface StripOptions {
   removedText?: string;
 }
 
+/**
+ * Lower case, with every character still where it was. `toLowerCase` makes two
+ * characters of the Turkish `İ`, so after one of those a position found in the
+ * lowered copy was one off in the original, and tags were cut in the wrong place.
+ */
+function sameLengthLower(html: string): string {
+  const lower = html.toLowerCase();
+  return lower.length === html.length ? lower : html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+}
+
 const TAG_NAME = /^<(\/?)([a-z][a-z0-9]*)/;
 
 export function stripMarkup(html: string, { skip, tagText, otherText, removedText = otherText }: StripOptions): string {
-  const lower = html.toLowerCase();
+  const lower = sameLengthLower(html);
   const unclosed = new Set<string>();
   let noMoreTagEnds = false;
   let noMoreCommentEnds = false;
@@ -80,25 +90,95 @@ export function stripMarkup(html: string, { skip, tagText, otherText, removedTex
   return out;
 }
 
+/** Whether the character after `<name` ends the name, so `<item` is not read as `<itemref`. */
+const endsName = (next: string) => next === '>' || next === '/' || /\s/.test(next);
+
 /**
- * The text between the first `<name>` and the `</name>` after it, as written
- * (markup inside it is still there), or undefined. Found with `indexOf`, so a
- * page of unclosed `<title` costs one scan, not one for each.
+ * Each `<name …>` opening tag, in order, cut at its real `>`, so a pattern run
+ * on one afterwards reads one tag and never the rest of the file. Found with
+ * `indexOf`: a file of `<item ` with no `>` costs one scan, where `<item\b[^>]*>`
+ * scanned to its end from each of them.
  */
-export function firstElementText(html: string, name: string): string | undefined {
-  const lower = html.toLowerCase();
+export function openingTags(html: string, name: string): string[] {
+  const lower = sameLengthLower(html);
+  const open = `<${name}`;
+  const tags: string[] = [];
+  let from = 0;
+  for (;;) {
+    const at = lower.indexOf(open, from);
+    if (at === -1) return tags;
+    from = at + open.length;
+    if (!endsName(lower.charAt(from))) continue;
+    const gt = html.indexOf('>', from);
+    if (gt === -1) return tags;
+    tags.push(html.slice(at, gt + 1));
+    from = gt + 1;
+  }
+}
+
+/**
+ * The text between the first `<name>` (whose opening tag `accept` takes, when
+ * given) and the `</name>` after it, as written: markup inside it is still
+ * there. Undefined when there is none, or it never closes. One scan, so a page
+ * of unclosed `<title` costs the same as one.
+ */
+export function firstElementText(
+  html: string,
+  name: string,
+  accept: (openingTag: string) => boolean = () => true,
+): string | undefined {
+  const lower = sameLengthLower(html);
   const open = `<${name}`;
   let from = 0;
   for (;;) {
     const at = lower.indexOf(open, from);
     if (at === -1) return undefined;
-    const next = lower.charAt(at + open.length);
-    if (next === '>' || next === '/' || /\s/.test(next)) {
-      const gt = html.indexOf('>', at);
-      if (gt === -1) return undefined;
-      const close = lower.indexOf(`</${name}`, gt + 1);
-      return close === -1 ? undefined : html.slice(gt + 1, close);
-    }
     from = at + open.length;
+    if (!endsName(lower.charAt(from))) continue;
+    const gt = html.indexOf('>', from);
+    if (gt === -1) return undefined;
+    from = gt + 1;
+    if (!accept(html.slice(at, gt + 1))) continue;
+    const close = lower.indexOf(`</${name}`, gt + 1);
+    return close === -1 ? undefined : html.slice(gt + 1, close);
+  }
+}
+
+/**
+ * The text inside every `<name …>…</name>`, in order (not nested), as written.
+ * One scan: from each opening to its close, then on from there.
+ */
+export function elementTexts(html: string, name: string): string[] {
+  const lower = sameLengthLower(html);
+  const open = `<${name}`;
+  const close = `</${name}`;
+  const texts: string[] = [];
+  let from = 0;
+  for (;;) {
+    const at = lower.indexOf(open, from);
+    if (at === -1) return texts;
+    from = at + open.length;
+    if (!endsName(lower.charAt(from))) continue;
+    const gt = html.indexOf('>', from);
+    if (gt === -1) return texts;
+    const end = lower.indexOf(close, gt + 1);
+    if (end === -1) return texts;
+    texts.push(html.slice(gt + 1, end));
+    from = end + close.length;
+  }
+}
+
+/** `<![CDATA[x]]>` as `x`, in one pass. */
+export function unwrapCdata(text: string): string {
+  const OPEN = '<![CDATA[';
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const at = text.indexOf(OPEN, from);
+    if (at === -1) return out + text.slice(from);
+    const end = text.indexOf(']]>', at + OPEN.length);
+    if (end === -1) return out + text.slice(from);
+    out += text.slice(from, at) + text.slice(at + OPEN.length, end);
+    from = end + 3;
   }
 }
