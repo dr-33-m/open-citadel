@@ -10,7 +10,6 @@ import type { Context } from 'hono';
  */
 export function disconnectSignal(c: Context, turnLabel: string): AbortController {
   const controller = new AbortController();
-  c.req.raw.signal?.addEventListener('abort', () => controller.abort(), { once: true });
   /*
    * The reader's side closed the connection before the reply was done: stop
    * pressed, the app stopping a turn itself, or the network dropping. Nothing
@@ -24,5 +23,9 @@ export function disconnectSignal(c: Context, turnLabel: string): AbortController
     () => console.log(`[Samwell Cloud] Reader disconnected mid-reply: ${turnLabel}`),
     { once: true },
   );
+  // They may have gone already: a listener added after that is never called.
+  const request = c.req.raw.signal;
+  if (request?.aborted) controller.abort();
+  else request?.addEventListener('abort', () => controller.abort(), { once: true });
   return controller;
 }

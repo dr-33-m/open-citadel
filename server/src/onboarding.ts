@@ -58,6 +58,13 @@ import {
  */
 export const onboardingRoutes = new Hono();
 
+/*
+ * The free introduction is for an account, once. A guest is a device, and a
+ * device can be made at will, so a guest id is never handed the grant: each
+ * new one would be another free conversation with the house's model.
+ */
+const ACCOUNT_ONLY = { error: 'account_required', message: 'The introduction is for a signed-in account.' };
+
 /**
  * Whether this account still has its free conversation.
  *
@@ -70,13 +77,6 @@ export const onboardingRoutes = new Hono();
  * or picked up a second device. Their phone thinks it is a first run; their
  * account knows better.
  */
-/*
- * The free introduction is for an account, once. A guest is a device, and a
- * device can be made at will, so a guest id is never handed the grant: each
- * new one would be another free conversation with the house's model.
- */
-const ACCOUNT_ONLY = { error: 'account_required', message: 'The introduction is for a signed-in account.' };
-
 onboardingRoutes.get('/status', async (c) => {
   const identity = await readIdentity(c);
   if (identity.kind !== 'account') return c.json({ open: false });

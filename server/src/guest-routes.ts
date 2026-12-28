@@ -23,13 +23,14 @@ import { requestBodyLimit } from './run-request.js';
 
 export const guestRoutes = new Hono();
 
+/** An id and a secret, both short. */
+const credentialsLimit = requestBodyLimit(4 * 1024);
+
 /*
  * Nobody is signed in here, so the caller is all there is to count. A device
  * registers once and asks for a token about once an hour, so this is generous;
  * what it stops is a script writing rows, or guessing a secret, at its leisure.
  */
-/** An id and a secret, both short. */
-const credentialsLimit = requestBodyLimit(4 * 1024);
 guestRoutes.use('/guest', rateLimit({ limit: 60, windowMs: 60_000 }));
 guestRoutes.use('/guest/*', rateLimit({ limit: 60, windowMs: 60_000 }));
 

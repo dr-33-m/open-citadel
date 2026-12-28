@@ -17,6 +17,9 @@ import { runStructuredAnalysis } from './structured-analysis.js';
 
 export const journalRoutes = new Hono();
 
+/** `JournalRequestSchema`'s caps come to about 25,000 characters, at up to three bytes each. */
+const BODY_LIMIT_BYTES = 128 * 1024;
+
 /**
  * What Samwell writes down about someone after a conversation goes quiet.
  *
@@ -30,9 +33,6 @@ export const journalRoutes = new Hono();
  * charge for something they cannot see. A plan is still required, so the route
  * is not a free summarizer for anyone holding an account.
  */
-/** `JournalRequestSchema`'s caps come to about 25,000 characters, at up to three bytes each. */
-const BODY_LIMIT_BYTES = 128 * 1024;
-
 journalRoutes.post('/notes', requestBodyLimit(BODY_LIMIT_BYTES), async (c) => {
   requireOpenRouterKey();
   const { id: accountId } = await readIdentity(c);

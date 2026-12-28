@@ -355,6 +355,15 @@ describe('sweepStaleReservations', () => {
     expect(Number((await accountRow())?.reserved)).toBe(200);
   });
 
+  it('leaves a long turn that is still going, so it can be charged when it ends', async () => {
+    await seedPlan({ balance: 1_000, reserved: 200 });
+    await seedEvent('long', { createdAtMs: NOW - STALE_RESERVATION_MS - 1_000, creditsReserved: 200 });
+
+    expect(await billing.sweepStaleReservations((id) => id === 'long')).toBe(0);
+    expect(await billing.settleCredits({ usageEventId: 'long', actualCredits: 100 })).toEqual({ settled: true, balance: 900 });
+    expect(Number((await accountRow())?.reserved)).toBe(0);
+  });
+
   it('never releases an event twice', async () => {
     // A turn that settles a moment after being swept loses the race and must
     // not debit, because the sweep already gave the hold back.

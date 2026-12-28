@@ -13,6 +13,7 @@ import { APP_HEADERS, appGate, appGateRoutes, gateConfigFromEnv } from './app-ga
 import { guestRoutes } from './guest-routes.js';
 import { managementConfigured } from './logto-management.js';
 import { chatRoutes } from './chat/route.js';
+import { turnRunning } from './chat/running.js';
 import { chatTitleRoutes } from './chat-title.js';
 import { availableConnectors } from './connectors/config.js';
 import { connectorRoutes, redactSignInQuery } from './connectors/routes.js';
@@ -61,14 +62,14 @@ startVoiceMetadataRefresh();
  *
  * The reservation sweep exists for the crash a stream's `finally` cannot
  * cover - the process died mid-turn and the hold is still on the balance.
- * Quarterly of the staleness window is often enough; the window itself is
- * deliberately much longer than any legitimate turn.
+ * A third of the staleness window is often enough. A turn that outlasts the
+ * window and is still going is left alone.
  *
  * The insider regrant is a subscription renewal with no store behind it, so
  * a timer plays the webhook's part. Hourly, against terms measured in weeks.
  */
 const reservationSweeper = setInterval(() => {
-  sweepStaleReservations().catch((error) => {
+  sweepStaleReservations(turnRunning).catch((error) => {
     console.error('[Samwell Cloud] Reservation sweep failed:', error);
   });
 }, 5 * 60_000);

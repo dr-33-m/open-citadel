@@ -74,9 +74,9 @@ import { db, DELETED_ACCOUNT } from './db.js';
 
 /**
  * How long a reservation may sit on a `'started'` event before the sweep
- * releases it. Longer than any legitimate turn (the app itself gives up at
- * ten minutes) and shorter than "a while". Only the server enforces this, so
- * it lives here rather than in samwell-shared.
+ * releases it. A turn has no time limit, so a longer one that is still going is
+ * passed over (`isRunning`). Only the server enforces this, so it lives here
+ * rather than in samwell-shared.
  */
 export const STALE_RESERVATION_MS = 15 * 60_000;
 
@@ -236,7 +236,7 @@ export interface BillingService {
     omitZeroLedgerRow?: boolean;
   }): Promise<SettleResult>;
   releaseReservation(args: { usageEventId: string; error?: string }): Promise<boolean>;
-  sweepStaleReservations(): Promise<number>;
+  sweepStaleReservations(isRunning?: (usageEventId: string) => boolean): Promise<number>;
   reconcileBalance(accountId: string): Promise<ReconcileResult>;
   issueInsiderInvite(args: {
     plan: PlanId;
@@ -1529,8 +1529,9 @@ export function createBillingService(options: BillingOptions): BillingService {
    * nothing else will ever touch either. The same single-winner gate applies,
    * so a turn that settles a moment after being swept is not released twice -
    * and a settle that wins the row first makes the sweep's update a no-op.
+   * `isRunning` names the ones still going, which will settle themselves.
    */
-  async function sweepStaleReservations(): Promise<number> {
+  async function sweepStaleReservations(isRunning: (usageEventId: string) => boolean = () => false): Promise<number> {
     const atMs = now();
     const stale = await client.execute({
       sql: `SELECT id FROM usage_events
@@ -1544,6 +1545,7 @@ export function createBillingService(options: BillingOptions): BillingService {
     let swept = 0;
     for (const row of stale.rows) {
       const id = String(row.id);
+      if (isRunning(id)) continue;
       const transition = await client.execute({
         sql: `UPDATE usage_events SET
             status = 'errored',

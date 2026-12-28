@@ -24,6 +24,7 @@ vi.mock('../identity.js', () => ({ readIdentity: async () => ({ id: 'account:rea
 const { CLOUD_MODEL_CATALOG } = await import('samwell-shared');
 const { db, initDb } = await import('../db.js');
 const { chatRoutes } = await import('../chat/route.js');
+const { turnRunning } = await import('../chat/running.js');
 const { sessionIdFor } = await import('../chat/model-request.js');
 
 const ACCOUNT = 'account:reader';
@@ -413,6 +414,34 @@ describe('holding and stopping', () => {
     expect(await balance()).toBe(2_495);
     expect(await reserved()).toBe(0);
     records.clear();
+  });
+
+  it('is known to be running until it has been charged', async () => {
+    records.set('gen-cut', 0.004);
+    upstream = (_body, signal) => unfinished('Hel', signal);
+    const { response, runId } = await open();
+    expect(turnRunning(runId)).toBe(true);
+    await stopAfterFirstWords(response);
+    await vi.waitFor(() => expect(turnRunning(runId)).toBe(false), { timeout: 5_000 });
+    expect((await event(runId)).credits_charged).toBe(5);
+    records.clear();
+  });
+
+  it('lets go of what it held when the reader left before the reply began', async () => {
+    const runId = `run-${++runs}`;
+    const response = await chatRoutes.request('/http', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: AbortSignal.abort(),
+      body: JSON.stringify({
+        threadId: `${THREAD}-${runs}`, runId, state: {}, context: [], tools: [], forwardedProps: { mode: 'samwell' },
+        messages: [{ id: `m-${runs}`, role: 'user', content: SECRET_WORDS }],
+      }),
+    });
+    expect(response.status).toBe(408);
+    expect((await event(runId)).status).toBe('errored');
+    expect(await reserved()).toBe(0);
+    expect(await balance()).toBe(2_500);
   });
 
   it('charges nothing for a turn that failed', async () => {

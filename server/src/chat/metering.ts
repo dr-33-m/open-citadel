@@ -10,6 +10,7 @@ import { updateUsageEvent } from '../db.js';
 import { findServedModel, type KnownModel } from '../model-directory.js';
 import { brainChunk, servedModelId } from './brain.js';
 import { modelCharge } from './charge.js';
+import { markTurnOver, markTurnRunning } from './running.js';
 import type { Spent } from './spend.js';
 
 export type MeteredBilling = {
@@ -135,6 +136,7 @@ export async function* meterStream(
 ): AsyncIterable<StreamChunk> {
   const { usageEventId, threadId, requestedModel } = run;
   let settled = false;
+  markTurnRunning(usageEventId);
 
   try {
     for await (const chunk of stream) {
@@ -183,6 +185,10 @@ export async function* meterStream(
       message,
     } as StreamChunk;
   } finally {
-    if (!settled) await abandon(usageEventId, billing, 'Stream closed before a terminal event.');
+    try {
+      if (!settled) await abandon(usageEventId, billing, 'Stream closed before a terminal event.');
+    } finally {
+      markTurnOver(usageEventId);
+    }
   }
 }

@@ -4,13 +4,15 @@
  *
  * This file only wires the steps, in the order they have to happen: read the
  * request (`request.ts`), stop a runaway loop, find out who pays
- * (`admission.ts`) and hold what it may cost (`hold.ts`), build the model request (`model-request.ts`) and its tools
- * (`tools.ts`), run the turn, and meter its stream (`metering.ts`).
+ * (`admission.ts`) and hold what it may cost (`hold.ts`), build the model
+ * request (`model-request.ts`) and its tools (`tools.ts`), run the turn, and
+ * meter its stream (`metering.ts`).
  */
 import { chat, combineStrategies, maxIterations, toHttpResponse, untilFinishReason } from '@tanstack/ai';
 import { Hono } from 'hono';
 import { ROUTER_MODEL } from 'samwell-shared';
 
+import { releaseReservation } from '../billing.js';
 import { connectorsForTurn } from '../connectors/for-turn.js';
 import {
   claimHouseOnboardingTurn,
@@ -143,6 +145,14 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
     neurons = free;
   }
 
+  // Gone while this was being set up. A stream closed before it began never
+  // reaches the meter, so what was held is let go here.
+  const abortController = disconnectSignal(c, turnLabel);
+  if (abortController.signal.aborted) {
+    await releaseReservation({ usageEventId, error: 'The reader left before the reply began' });
+    return c.json({ error: 'closed' }, 408);
+  }
+
   const watch = createSpendWatch();
   const model = modelRequestFor({
     fixedModel,
@@ -157,7 +167,6 @@ chatRoutes.post('/http', chatBodyLimit, async (c) => {
     depth,
     watch,
   });
-  const abortController = disconnectSignal(c, turnLabel);
   const billing: MeteredBilling | null = reader && {
     accountId,
     creditValue: reader.creditValue,
