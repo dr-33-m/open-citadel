@@ -8,7 +8,6 @@ import { z } from 'zod';
 
 export const SuggestChatTitleRequestSchema = z.object({
   conversation: z.string().min(1).max(6000),
-  modelId: z.string().optional(),
 });
 export type SuggestChatTitleRequest = z.infer<typeof SuggestChatTitleRequestSchema>;
 

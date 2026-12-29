@@ -18,8 +18,21 @@ import {
   verifyGuestToken,
 } from './guest-identity.js';
 import { readIdentity } from './identity.js';
+import { rateLimit } from './rate-limit.js';
+import { requestBodyLimit } from './run-request.js';
 
 export const guestRoutes = new Hono();
+
+/** An id and a secret, both short. */
+const credentialsLimit = requestBodyLimit(4 * 1024);
+
+/*
+ * Nobody is signed in here, so the caller is all there is to count. A device
+ * registers once and asks for a token about once an hour, so this is generous;
+ * what it stops is a script writing rows, or guessing a secret, at its leisure.
+ */
+guestRoutes.use('/guest', rateLimit({ limit: 60, windowMs: 60_000 }));
+guestRoutes.use('/guest/*', rateLimit({ limit: 60, windowMs: 60_000 }));
 
 const CredentialsSchema = z.object({
   guestId: z.string().refine(isGuestId, 'Not a guest id.'),
@@ -41,7 +54,7 @@ function unavailable(): Response {
  * purchase lands on it, which is what keeps the free onboarding grant
  * account-only and out of reach of a reinstall.
  */
-guestRoutes.post('/guest', async (c) => {
+guestRoutes.post('/guest', credentialsLimit, async (c) => {
   if (!guestAccessConfigured()) return unavailable();
 
   const parsed = CredentialsSchema.safeParse(await c.req.json().catch(() => null));
@@ -59,7 +72,7 @@ guestRoutes.post('/guest', async (c) => {
 });
 
 /** Trade the device secret for a short-lived token. */
-guestRoutes.post('/guest/token', async (c) => {
+guestRoutes.post('/guest/token', credentialsLimit, async (c) => {
   if (!guestAccessConfigured()) return unavailable();
 
   const parsed = CredentialsSchema.safeParse(await c.req.json().catch(() => null));

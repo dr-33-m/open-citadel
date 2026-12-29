@@ -9,8 +9,8 @@ import type { EpisodeItem } from '@/services/podcasts/records';
 const BOX = 32;
 
 type DownloadButtonProps = {
-  episode: Pick<EpisodeItem, 'id' | 'downloadStatus'>;
-  onDownload: (episodeId: string) => void;
+  episode: EpisodeItem;
+  onDownload: (episode: EpisodeItem) => void;
   /** Cancel a running download, or remove a finished one. */
   onRemove: (episodeId: string) => void;
 };
@@ -36,7 +36,7 @@ function DownloadButtonBase({ episode, onDownload, onRemove }: DownloadButtonPro
           ? 'Download failed. Try again'
           : 'Download';
 
-  const press = () => (status === 'downloaded' || busy ? onRemove(episode.id) : onDownload(episode.id));
+  const press = () => (status === 'downloaded' || busy ? onRemove(episode.id) : onDownload(episode));
 
   return (
     <Touchable

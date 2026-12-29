@@ -10,6 +10,7 @@
 export interface TranscriptMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
+  images?: readonly unknown[];
 }
 
 /**
@@ -42,5 +43,6 @@ export function isVisibleChatMessage(m: TranscriptMessage): boolean {
   if (isToolCallMessage(m.content)) return false;
   // Catches legacy tool-call rows whose marker was lost in storage, and any
   // other blank row: an empty bubble is never something worth rendering.
-  return m.content.trim().length > 0;
+  // Photos sent without words are not blank.
+  return m.content.trim().length > 0 || (m.images?.length ?? 0) > 0;
 }

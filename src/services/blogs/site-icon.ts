@@ -2,6 +2,8 @@
  * A blog's picture, when its feed has none: the square icon its site
  * publishes for phones' home screens, the same idea as Read You's icon finder.
  */
+import { openingTags } from 'samwell-shared';
+
 import { DIRECTORY_BLOGS } from '@/services/blogs/directory';
 import { fetchPage } from '@/services/feeds/fetch';
 import { decodeEntities } from '@/utils/html-entities';
@@ -24,7 +26,7 @@ function attribute(tag: string, name: string): string | null {
 export function iconsInPage(html: string, pageUrl: string): string[] {
   const head = html.split(/<\/head>/i)[0];
   const found: { url: string; rank: number; size: number }[] = [];
-  for (const tag of head.match(/<link\b[^>]*>/gi) ?? []) {
+  for (const tag of openingTags(head, 'link')) {
     const rel = (attribute(tag, 'rel') ?? '').toLowerCase();
     const href = attribute(tag, 'href');
     if (!href || /\.(ico|svg)(\?|$)/i.test(href)) continue;

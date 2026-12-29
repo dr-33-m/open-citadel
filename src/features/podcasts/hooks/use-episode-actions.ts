@@ -1,5 +1,4 @@
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import React from 'react';
 import { Share } from 'react-native';
 
@@ -7,10 +6,11 @@ import { showToast } from '@/components/toast/toast-provider';
 import { downloadWithToast } from '@/features/podcasts/hooks/download-with-toast';
 import { openEpisodePage, openShowPage } from '@/features/podcasts/hooks/open-podcast-page';
 import type { EpisodeAction } from '@/features/podcasts/utils/episode-menu';
+import { openWebPage } from '@/lib/open-web-page';
 import * as actions from '@/services/podcasts/actions';
 import { playEpisode, toggleEpisode } from '@/services/podcasts/player';
 import type { EpisodeItem } from '@/services/podcasts/records';
-import { selectEpisodeId, usePlayer } from '@/stores/player';
+import { selectEpisodeId, selectPlaying, usePlayer } from '@/stores/player';
 
 /**
  * Playing an episode from anywhere: its own play control pauses it when it
@@ -45,6 +45,12 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
           const player = usePlayer.getState();
           if (selectEpisodeId(player) !== episode.id) void playEpisode(episode.id);
           else if (!player.isPlaying) void toggleEpisode();
+          return;
+        }
+        case 'pause': {
+          // Only if it is still playing: a press after it ended must not start it again.
+          const player = usePlayer.getState();
+          if (selectEpisodeId(player) === episode.id && selectPlaying(player)) void toggleEpisode();
           return;
         }
         case 'play-next':
@@ -87,7 +93,7 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
           void Share.share({ message: `${episode.title}\n${episode.link ?? episode.audioUrl}` }).catch(() => {});
           return;
         case 'website':
-          if (episode.link) void WebBrowser.openBrowserAsync(episode.link).catch(() => {});
+          if (episode.link) openWebPage(episode.link);
           return;
         case 'show':
           openShow(episode.podcastId);
@@ -101,6 +107,7 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
   );
 
   const currentId = usePlayer(selectEpisodeId);
+  const playing = usePlayer(selectPlaying);
 
   return {
     menuEpisode,
@@ -115,6 +122,7 @@ export function useEpisodeActions({ onHighlights }: { onHighlights?: () => void 
       visible: menuEpisode !== null,
       episode: menuEpisode,
       isCurrent: menuEpisode !== null && menuEpisode.id === currentId,
+      isPlaying: menuEpisode !== null && menuEpisode.id === currentId && playing,
       highlights: onHighlights !== undefined,
       onClose: closeMenu,
       onAction,

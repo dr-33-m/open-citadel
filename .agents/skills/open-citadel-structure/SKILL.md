@@ -179,7 +179,7 @@ bug this codebase keeps having.
 | What a circled "i" opens: a kicker, a title, a line, figures, points | `InfoSheet` + `InfoContent` (`components/info-sheet`) |
 | Choosing a voice of any kind (phone, Enhanced, cloud): the row, the list, the samples | `VoiceListPicker` + `useVoiceListPicker` (`features/tts`); a new kind of voice is new wiring, never a second list |
 | "Checking subscription", or the server never answered | `PlanCheckCard` (`features/billing/components/plan-check-card`) |
-| Selling a plan anywhere | `usePlanSale` + `PlanCarousel` / `PlanPicker` / `PlansSheet` (`features/billing`); never a second checkout |
+| Selling a plan anywhere | `usePlanSale` + `PlanPicker` / `PlansSheet` / `PlanSizesSheet` (`features/billing`); never a second checkout |
 | A staged first-run or result screen | `OnboardingStage`, `StageGlyph`, `StageHeading`, `WelcomeChoice` (`components/stage/`) |
 | Fetching a feed or page politely (UA, timeout, 304s) | `fetchFeed` / `fetchPage` / `normalizeFeedUrl` (`services/feeds/fetch`) |
 | Feed XML reading, feed dates, OPML | `services/feeds/xml`, `parseFeedDate` (`services/feeds/dates`), `parseOpml`/`buildOpml` (`services/feeds/opml`) |

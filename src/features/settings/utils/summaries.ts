@@ -28,13 +28,11 @@ export type SamwellFacts = {
   mode: 'offline' | 'cloud';
   /** The chosen on-device brain's name. */
   brain: string | null;
-  /** The chosen cloud brain's name. */
-  cloudBrain: string | null;
   plan: string | null;
 };
 
-export function samwellSummary({ mode, brain, cloudBrain, plan }: SamwellFacts): string {
-  if (mode === 'cloud') return `Cloud${DOT}${cloudBrain ?? plan ?? 'No plan yet'}`;
+export function samwellSummary({ mode, brain, plan }: SamwellFacts): string {
+  if (mode === 'cloud') return `Cloud${DOT}${plan ?? 'No plan yet'}`;
   return `On-device${DOT}${brain ?? 'No brain chosen'}`;
 }
 

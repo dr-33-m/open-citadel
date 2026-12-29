@@ -70,7 +70,7 @@ export function useAudiobookLifecycle(ready: boolean) {
     visible: selling,
     onClose: () => setSelling(false),
     line: listenPlansLine(post),
-    infoOpensOn: 'voices' as const,
+    pitch: 'voices' as const,
     onActivated: () => {
       const bought = useSubscriptionStore.getState().plan;
       if (bought) landOnCloud(bought);

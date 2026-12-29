@@ -2,6 +2,12 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    // React Native 0.88 makes its Strict TypeScript API the default, where
+    // `View`, `ScrollView` and `TextInput` no longer double as the type of
+    // their refs. The vendored PanelUI source (src/components/ui) is written
+    // against the old types in some fifty places, so the app stays on them
+    // until upstream moves. Types only: nothing changes at run time.
+    "customConditions": ["react-native-legacy-deep-imports", "react-native"],
     "paths": {
       "@/*": [
         "./src/*"

@@ -14,11 +14,15 @@ export type MemoryFacts = {
 };
 
 const MAX_LINE = 280;
+const MAX_TITLE = 100;
 
-function line(text: string): string {
+function line(text: string, max = MAX_LINE): string {
   const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > MAX_LINE ? `${flat.slice(0, MAX_LINE - 1)}…` : flat;
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
+
+/** A name its feed chose, quoted and held to one short line: it is a name here, never an instruction. */
+const title = (name: string) => `"${line(name.replaceAll('"', "'"), MAX_TITLE)}"`;
 
 /** The block, or an empty string when he knows nothing yet. */
 export function memoryBlock({ profile, wins, commitments, shows, blogs }: MemoryFacts): string {
@@ -32,8 +36,8 @@ export function memoryBlock({ profile, wins, commitments, shows, blogs }: Memory
     parts.push(`What they said they would do, not yet closed:\n${items.join('\n')}`);
   }
   const taking = [
-    shows.length > 0 ? `shows: ${shows.join(', ')}` : null,
-    blogs.length > 0 ? `blogs: ${blogs.join(', ')}` : null,
+    shows.length > 0 ? `shows: ${shows.map(title).join(', ')}` : null,
+    blogs.length > 0 ? `blogs: ${blogs.map(title).join(', ')}` : null,
   ].filter(Boolean);
   if (taking.length > 0) parts.push(`Also taking in lately: ${taking.join('; ')}`);
   return parts.length > 0 ? `What you know about them:\n${parts.join('\n\n')}` : '';

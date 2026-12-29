@@ -1,9 +1,9 @@
 /**
  * `POST /tts/speak`: one piece of a book, read aloud by a cloud voice.
  *
- * The same metering shape as `/chat/http` in `index.ts`, shortened to what a
- * sentence needs: who is asking, whether their plan reaches this voice, an
- * event row, a one-credit hold so an empty balance is refused before the maker
+ * The same metering shape as `/chat/http` in `chat/`, shortened to what a
+ * sentence needs: who is asking, whether they hold a plan (any plan reaches
+ * every voice), an event row, a one-credit hold so an empty balance is refused before the maker
  * is paid, then the audio streamed straight through as it arrives, so the
  * reader hears the first words while the rest is still being made. The charge
  * is settled after the stream ends, off the audio path, at OpenRouter's own
@@ -15,10 +15,11 @@
  */
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { planIncludes, speechFormatFor, ttsCostUsd, type CloudVoiceModel, type PlanId } from 'samwell-shared';
+import { speechFormatFor, ttsCostUsd, type CloudVoiceModel, type PlanId } from 'samwell-shared';
 import { z } from 'zod';
 
 import type { BillingService } from './billing.js';
+import { requestBodyLimit } from './run-request.js';
 import type { SpeechCharging } from './tts-billing.js';
 import type { SpeechGuards } from './tts-guards.js';
 import { lookupGeneration, parseAudioFormat, requestSpeech } from './tts-upstream.js';
@@ -55,7 +56,7 @@ export interface TtsDeps {
 const SpeakSchema = z.object({
   modelId: z.string().min(1).max(200),
   voice: z.string().min(1).max(100),
-  text: z.string().min(1),
+  text: z.string().min(1).max(20_000),
   speed: z.number().min(0.5).max(2).optional(),
   /*
    * What the app can play. PCM is the default and what an older build asks
@@ -71,10 +72,11 @@ const SpeakSchema = z.object({
 export function createTtsRoutes(deps: TtsDeps): Hono {
   const routes = new Hono();
 
-  routes.post('/speak', async (c) => {
+  // A piece is at most a page of text; each voice's own cap is checked once the voice is known.
+  routes.post('/speak', requestBodyLimit(64 * 1024), async (c) => {
     const apiKey = deps.apiKey();
     if (!apiKey) {
-      throw new HTTPException(500, { message: 'OPENROUTER_API_KEY is not configured on the server.' });
+      throw new HTTPException(500, { message: 'No OpenRouter key is configured for voices on the server.' });
     }
     const { id: accountId } = await deps.identify(c);
 
@@ -92,9 +94,6 @@ export function createTtsRoutes(deps: TtsDeps): Hono {
     const entitlement = await deps.billing.readEntitlement(accountId);
     const plan: PlanId | null = entitlement.plan;
     if (!plan) return c.json({ error: 'no_subscription', message: 'Cloud voices come with every plan.' }, 402);
-    if (!planIncludes(plan, model.minPlan)) {
-      return c.json({ error: 'plan_required', plan: model.minPlan }, 403);
-    }
     const listedCost = ttsCostUsd(text.length, model);
     // An unpriced voice cannot be charged, and charging nothing is the one
     // way to lose money quietly.

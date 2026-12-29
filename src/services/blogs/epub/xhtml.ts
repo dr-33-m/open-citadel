@@ -11,6 +11,7 @@
 import { parseDocument } from 'htmlparser2';
 
 import { escapeAttribute, escapeText } from '@/services/epub/parts';
+import { deeperThan } from '@/utils/tree-depth';
 import { resolveUrl } from '@/utils/urls';
 
 export { escapeAttribute } from '@/services/epub/parts';
@@ -127,6 +128,7 @@ function write(node: DomNode, base: string, out: string[]): void {
 /** The post's body as strict XHTML, links and pictures read against `base` (the post's address). */
 export function toXhtmlBody(html: string, base: string): string {
   const document = parseDocument(html, { decodeEntities: true, lowerCaseTags: true }) as unknown as DomNode;
+  if (deeperThan(document)) throw new Error('This post is put together in a way the reader cannot open.');
   const out: string[] = [];
   for (const child of document.children ?? []) write(child, base, out);
   return out.join('').replace(/(<br\/>\s*){3,}/g, '<br/><br/>').trim();

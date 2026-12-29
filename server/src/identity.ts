@@ -138,8 +138,8 @@ function looksLikeGuestToken(token: string): boolean {
  * No link check here, deliberately. A token minted just before its guest was
  * linked to an account stays valid for the rest of its hour, and it does not
  * matter: linking moves the credit row to the account, so the guest id is
- * left with nothing to spend and every metered route refuses it on the
- * balance. The alternative is a database read in front of every request to
+ * left with nothing to spend, is never synced again (`syncEntitlement`), and
+ * every metered route refuses it on the balance. The alternative is a database read in front of every request to
  * re-answer a question the ledger already answers.
  */
 async function readGuestIdentity(token: string): Promise<Identity> {

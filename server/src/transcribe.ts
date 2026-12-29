@@ -33,6 +33,7 @@ import type { TimeMapSegment } from 'samwell-shared';
 
 import { FRAMES_PER_SECOND, fingerprintFromText } from './audio-align/fingerprint.js';
 import type { BillingService } from './billing.js';
+import { requestBodyLimit } from './run-request.js';
 import { jobView, type TranscribeJobs } from './transcribe-jobs.js';
 import { audioFormatFor, isPublicAudioUrl } from './transcribe-upstream.js';
 import type { TranscribeWorker } from './transcribe-worker.js';
@@ -67,6 +68,11 @@ const AlignSchema = z.object({
 
 const StartSchema = TranscribeRequestSchema.extend({ mimeType: z.string().max(100).optional() });
 
+/** An episode's address, names and notes: 20,000 characters of notes are the bulk of it. */
+const START_BODY_BYTES = 128 * 1024;
+/** The fingerprint is base64, so a byte each, and the address beside it. */
+const ALIGN_BODY_BYTES = Math.ceil(MAX_FINGERPRINT_CHARS) + 16 * 1024;
+
 const randomId = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function createTranscribeRoutes(deps: TranscribeDeps): Hono {
@@ -75,9 +81,27 @@ export function createTranscribeRoutes(deps: TranscribeDeps): Hono {
   /** Accounts with a copy being mapped: one at a time each, it is minutes of a CPU's work at worst. */
   const aligning = new Set<string>();
 
-  routes.post('/', async (c) => {
+  /**
+   * The start each account is having decided. "One job at a time" and the day's
+   * limit are read and then the job is written, so two starts sent at once both
+   * read "none". The second waits for the first, and then finds its job.
+   */
+  const starting = new Map<string, Promise<unknown>>();
+
+  routes.post('/', requestBodyLimit(START_BODY_BYTES), async (c) => {
     if (!deps.apiKey()) return c.json({ error: 'not_configured' }, 500);
     const { id: accountId } = await deps.identify(c);
+    const before = starting.get(accountId) ?? Promise.resolve();
+    const mine = before.catch(() => undefined).then(() => start(c, accountId));
+    starting.set(accountId, mine);
+    try {
+      return await mine;
+    } finally {
+      if (starting.get(accountId) === mine) starting.delete(accountId);
+    }
+  });
+
+  async function start(c: Context, accountId: string) {
 
     const parsed = StartSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'invalid_request', message: parsed.error.message }, 400);
@@ -127,14 +151,14 @@ export function createTranscribeRoutes(deps: TranscribeDeps): Hono {
     const job = await deps.jobs.get(jobId);
     if (job) deps.worker.start(job);
     return c.json({ jobId, credits });
-  });
+  }
 
   /*
    * The copy this phone plays, onto the transcript's clock. Free: it uses
    * no maker, only this server's time, and the transcript it serves was
    * paid for. The phone keeps the answer, so a copy is mapped once.
    */
-  routes.post('/align', async (c) => {
+  routes.post('/align', requestBodyLimit(ALIGN_BODY_BYTES), async (c) => {
     if (!deps.align) return c.json({ error: 'not_configured' }, 500);
     const { id: accountId } = await deps.identify(c);
     const parsed = AlignSchema.safeParse(await c.req.json().catch(() => null));
@@ -184,7 +208,7 @@ export function createTranscribeRoutes(deps: TranscribeDeps): Hono {
     if (!job) return c.json({ error: 'not_found' }, 404);
     // A transcript already handed over has been paid for; Stop is for a job.
     if (job.chargedCredits != null) return c.json({ error: 'already_collected' }, 409);
-    await deps.worker.cancel(job);
+    if (!(await deps.worker.cancel(job))) return c.json({ error: 'already_collected' }, 409);
     return c.json({ stopped: true });
   });
 

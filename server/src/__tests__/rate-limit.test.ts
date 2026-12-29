@@ -47,4 +47,13 @@ describe('a flood of callers', () => {
     // Still inside everyone's window, so only the drop can let caller-0 through again.
     expect(limiter.take('caller-0', 5001).allowed).toBe(true);
   });
+
+  it('counts an IPv6 caller by the network it is on, and an IPv4 one by its address', () => {
+    const from = (address: string) => clientKey(headers({ 'x-forwarded-for': address }));
+    expect(from('2001:db8:1:2:aaaa::1')).toBe(from('2001:db8:1:2:bbbb:cccc:dddd:eeee'));
+    expect(from('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(from('2001:db8:1:2::1')).not.toBe(from('2001:db8:1:3::1'));
+    expect(from('::1')).toBe('0:0:0:0::/64');
+    expect(from('::ffff:1.2.3.4')).toBe('::ffff:1.2.3.4');
+  });
 });

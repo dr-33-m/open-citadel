@@ -13,6 +13,7 @@
  * "PREPARING x/y" after an app restart.
  */
 
+import { decodeUri } from "@/utils/decode-uri";
 import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import {
     StorageAccessFramework,
@@ -130,7 +131,7 @@ async function listEpubUris(directoryUri: string): Promise<string[]> {
     const allUris =
       await StorageAccessFramework.readDirectoryAsync(directoryUri);
     return allUris.filter((uri) =>
-      decodeURIComponent(uri).toLowerCase().endsWith(".epub"),
+      decodeUri(uri).toLowerCase().endsWith(".epub"),
     );
   }
   const names = await readDirectoryAsync(directoryUri);
@@ -607,7 +608,7 @@ async function phaseImporting(jobId: string): Promise<void> {
         continue;
       }
 
-      const fileName = decodeURIComponent(uri).split("/").pop() || uri;
+      const fileName = decodeUri(uri).split("/").pop() || uri;
       const title = fileName.replace(/\.epub$/i, "").replace(/[_-]/g, " ");
       const bookId = `book-${uid()}`;
 

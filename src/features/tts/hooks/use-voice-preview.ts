@@ -129,7 +129,7 @@ export function useVoicePreview() {
 
         const file = new File(Paths.cache, 'voice-preview.wav');
         file.create({ overwrite: true });
-        file.write(encodeWav(chunks, sampleRate));
+        file.writeSync(encodeWav(chunks, sampleRate));
 
         const player = createAudioPlayer(file.uri);
         playerRef.current = player;

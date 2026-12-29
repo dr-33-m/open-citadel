@@ -6,7 +6,7 @@ import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { podcastChapters, podcastEpisodes, podcasts } from "@/db/schema";
-import { nowIso, type Podcast, type ShowItem } from "@/services/podcasts/records";
+import { DOWNLOAD_STATUSES, nowIso, type Podcast, type ShowItem } from "@/services/podcasts/records";
 
 const NEW_COUNT = sql<number>`(
   select count(*) from ${podcastEpisodes}
@@ -148,7 +148,7 @@ export async function pruneStalePreviews(): Promise<string[]> {
             and (${podcastEpisodes.positionSec} > 0
               or ${podcastEpisodes.queuePosition} is not null
               or ${podcastEpisodes.isFavorite} = 1
-              or ${podcastEpisodes.downloadStatus} != 'none')
+              or ${inArray(podcastEpisodes.downloadStatus, DOWNLOAD_STATUSES)})
         )`,
       ),
     );

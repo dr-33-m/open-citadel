@@ -4,6 +4,9 @@
  * is decided here; `book-context.ts` does the zip/FS I/O around it.
  */
 
+import { decodeUri } from '@/utils/decode-uri';
+import { firstElementText, openingTags } from 'samwell-shared';
+
 export type SpineLocator = {
   href: string;
   locations?: {
@@ -18,30 +21,29 @@ export type SpineLocator = {
  * to match the container.xml parsing already used in book-context.
  */
 export function parseSpine(opfContent: string, basePath: string): string[] {
+  // Tag by tag (`openingTags`): the OPF comes from the book, and `<item\b[^>]*>` over the
+  // whole of it scanned to its end from every unclosed `<item`.
   const manifest = new Map<string, string>();
-  const itemRe = /<item\b[^>]*>/g;
-  let m: RegExpExecArray | null;
-  while ((m = itemRe.exec(opfContent))) {
-    const id = m[0].match(/\bid="([^"]+)"/)?.[1];
-    const href = m[0].match(/\bhref="([^"]+)"/)?.[1];
+  for (const tag of openingTags(opfContent, 'item')) {
+    const id = tag.match(/\bid="([^"]+)"/)?.[1];
+    const href = tag.match(/\bhref="([^"]+)"/)?.[1];
     if (id && href) manifest.set(id, href);
   }
 
   const spine: string[] = [];
-  const itemrefRe = /<itemref\b[^>]*>/g;
-  while ((m = itemrefRe.exec(opfContent))) {
-    const idref = m[0].match(/\bidref="([^"]+)"/)?.[1];
+  for (const tag of openingTags(opfContent, 'itemref')) {
+    const idref = tag.match(/\bidref="([^"]+)"/)?.[1];
     if (!idref) continue;
     const href = manifest.get(idref);
     if (!href) continue;
-    const clean = decodeURIComponent(href.split('#')[0]);
+    const clean = decodeUri(href.split('#')[0]);
     spine.push(basePath + clean);
   }
   return spine;
 }
 
 export function epubBasename(path: string): string {
-  return decodeURIComponent(path.split('#')[0]).split('/').pop() ?? path;
+  return decodeUri(path.split('#')[0]).split('/').pop() ?? path;
 }
 
 /**
@@ -103,14 +105,12 @@ function spineIndexOf(spine: string[], href: string): number {
  * where the body starts. When present this is authoritative.
  */
 export function parseGuideBodyStart(opfContent: string, spine: string[]): number {
-  const guide = opfContent.match(/<guide\b[^>]*>([\s\S]*?)<\/guide>/i)?.[1];
+  const guide = firstElementText(opfContent, 'guide');
   if (!guide) return -1;
 
-  const refRe = /<reference\b[^>]*>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = refRe.exec(guide))) {
-    const type = m[0].match(/\btype="([^"]+)"/i)?.[1]?.toLowerCase();
-    const href = m[0].match(/\bhref="([^"]+)"/i)?.[1];
+  for (const tag of openingTags(guide, 'reference')) {
+    const type = tag.match(/\btype="([^"]+)"/i)?.[1]?.toLowerCase();
+    const href = tag.match(/\bhref="([^"]+)"/i)?.[1];
     if (!href) continue;
     if (type === 'text' || type === 'bodymatter') return spineIndexOf(spine, href);
   }
@@ -119,13 +119,11 @@ export function parseGuideBodyStart(opfContent: string, spine: string[]): number
 
 /** Manifest item carrying `properties="nav"` — the EPUB 3 navigation document. */
 export function parseNavHref(opfContent: string, basePath: string): string | null {
-  const itemRe = /<item\b[^>]*>/g;
-  let m: RegExpExecArray | null;
-  while ((m = itemRe.exec(opfContent))) {
-    const props = m[0].match(/\bproperties="([^"]*)"/)?.[1];
+  for (const tag of openingTags(opfContent, 'item')) {
+    const props = tag.match(/\bproperties="([^"]*)"/)?.[1];
     if (!props || !/\bnav\b/.test(props)) continue;
-    const href = m[0].match(/\bhref="([^"]+)"/)?.[1];
-    if (href) return basePath + decodeURIComponent(href.split('#')[0]);
+    const href = tag.match(/\bhref="([^"]+)"/)?.[1];
+    if (href) return basePath + decodeUri(href.split('#')[0]);
   }
   return null;
 }
@@ -135,14 +133,12 @@ export function parseNavHref(opfContent: string, basePath: string): string | nul
  * where `bodymatter` marks the start of the book proper.
  */
 export function parseLandmarksBodyStart(navContent: string, spine: string[]): number {
-  const landmarks = navContent.match(/<nav\b[^>]*epub:type="landmarks"[^>]*>([\s\S]*?)<\/nav>/i)?.[1];
+  const landmarks = firstElementText(navContent, 'nav', (tag) => /epub:type="landmarks"/i.test(tag));
   if (!landmarks) return -1;
 
-  const anchorRe = /<a\b[^>]*>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = anchorRe.exec(landmarks))) {
-    const type = m[0].match(/epub:type="([^"]+)"/i)?.[1]?.toLowerCase();
-    const href = m[0].match(/\bhref="([^"]+)"/i)?.[1];
+  for (const tag of openingTags(landmarks, 'a')) {
+    const type = tag.match(/epub:type="([^"]+)"/i)?.[1]?.toLowerCase();
+    const href = tag.match(/\bhref="([^"]+)"/i)?.[1];
     if (!href || !type) continue;
     if (type.split(/\s+/).includes('bodymatter')) return spineIndexOf(spine, href);
   }

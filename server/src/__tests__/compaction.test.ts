@@ -1,8 +1,10 @@
+import { IMAGE_TOKEN_ESTIMATE, imageStandIn, textWithStandIn } from 'samwell-shared';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   clearToolResults,
   composeStrategies,
+  contentText,
   estimateMessageTokens,
   evictOldest,
   extendFingerprint,
@@ -55,6 +57,42 @@ describe('estimateMessageTokens', () => {
       toolCalls: [{ id: '1', name: 'search', arguments: '{"query":"a long query string"}' }],
     } as never);
     expect(withCall).toBeGreaterThan(plain);
+  });
+});
+
+describe('an attached image', () => {
+  // About what a 375 KB photo is as base64.
+  const base64 = 'A'.repeat(500_000);
+  const photo = (value = base64) => ({
+    role: 'user',
+    content: [
+      { type: 'text', content: 'What is this page about?' },
+      { type: 'image', source: { type: 'data', value, mimeType: 'image/jpeg' } },
+    ],
+  });
+  const words = estimateMessageTokens(user('What is this page about?') as never);
+
+  it('counts as a flat figure, not as the text of its bytes', () => {
+    const tokens = estimateMessageTokens(photo() as never);
+    expect(tokens).toBeGreaterThanOrEqual(words + IMAGE_TOKEN_ESTIMATE);
+    expect(tokens).toBeLessThan(words + IMAGE_TOKEN_ESTIMATE + 30);
+  });
+
+  it('counts each one', () => {
+    const two = { role: 'user', content: [...photo().content, photo().content[1]] };
+    const difference = estimateMessageTokens(two as never) - estimateMessageTokens(photo() as never);
+    expect(difference).toBeGreaterThanOrEqual(IMAGE_TOKEN_ESTIMATE);
+    expect(difference).toBeLessThan(IMAGE_TOKEN_ESTIMATE + 30);
+  });
+
+  it('reads as a line saying it was there, so its bytes never reach a summary', () => {
+    expect(contentText(photo() as never)).toBe(`${imageStandIn(1)}\nWhat is this page about?`);
+  });
+
+  // The phone sends the stand-in once newer photos push this one out of the window.
+  it('is the same message to a checkpoint once its bytes are no longer sent', () => {
+    const aged = user(textWithStandIn('What is this page about?', 1));
+    expect(fingerprintMessages([aged] as never)).toBe(fingerprintMessages([photo()] as never));
   });
 });
 

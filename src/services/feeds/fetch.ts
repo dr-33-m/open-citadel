@@ -31,6 +31,20 @@ function describeStatus(status: number): string {
   return `The feed could not be loaded (error ${status}).`;
 }
 
+/** Decades of a daily show with full notes come to about ten megabytes. */
+const MAX_FEED_CHARS = 40_000_000;
+/** A page or a transcript. */
+const MAX_PAGE_CHARS = 15_000_000;
+
+/** The body, unless it says or proves to be larger than anything this reads: parsing it would freeze the app. */
+async function textOf(response: Response, most: number): Promise<string> {
+  const tooLarge = () => new FeedFetchError("This is too large to open.");
+  if (Number(response.headers.get("content-length") ?? 0) > most) throw tooLarge();
+  const text = await response.text();
+  if (text.length > most) throw tooLarge();
+  return text;
+}
+
 /** A GET with the app's user agent, a timeout, and the caller's cancellation if it has one. */
 async function request(url: string, headers: Record<string, string>, signal?: AbortSignal): Promise<Response> {
   const controller = new AbortController();
@@ -69,7 +83,7 @@ export function fetchFeedEarly(url: string): void {
   const body = request(url, { Accept: "application/rss+xml, application/atom+xml, text/html;q=0.9, */*;q=0.5" })
     .then(async (response) =>
       response.ok
-        ? { xml: await response.text(), validator: response.headers.get("etag") ?? response.headers.get("last-modified"), url: response.url || url }
+        ? { xml: await textOf(response, MAX_FEED_CHARS), validator: response.headers.get("etag") ?? response.headers.get("last-modified"), url: response.url || url }
         : null,
     )
     // A failed early fetch is no answer: the page's own fetch tries, and says why.
@@ -104,7 +118,7 @@ export async function fetchFeed(url: string, validator?: string | null, signal?:
   const response = await request(url, headers, signal);
   if (response.status === 304) return { status: "not-modified" };
   if (!response.ok) throw new FeedFetchError(describeStatus(response.status));
-  const xml = await response.text();
+  const xml = await textOf(response, MAX_FEED_CHARS);
   return {
     status: "ok",
     xml,
@@ -130,7 +144,7 @@ export async function fetchPage(url: string, signal?: AbortSignal): Promise<Fetc
   const response = await request(url, { Accept: "text/html, application/xhtml+xml, */*;q=0.8" }, signal);
   if (!response.ok) throw new FeedFetchError(describeStatus(response.status));
   return {
-    body: await response.text(),
+    body: await textOf(response, MAX_PAGE_CHARS),
     url: response.url || url,
     robots: response.headers.get("x-robots-tag"),
     tdmReserved: response.headers.get("tdm-reservation")?.trim() === "1",

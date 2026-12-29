@@ -5,17 +5,20 @@ import {
   JournalModelSchema,
   JournalRequestSchema,
   JournalResponseSchema,
-  modelsForPlan,
   normalizeJournalWriteUp,
 } from 'samwell-shared';
 
-import { readEntitlement } from './billing.js';
-import { listCloudModels, recordUsageEvent, resolveModelId } from './db.js';
+import { getUtilityModelId, recordUsageEvent } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
+import { requestBodyLimit } from './run-request.js';
+import { admitUtilityCall } from './utility-admission.js';
 import { runStructuredAnalysis } from './structured-analysis.js';
 
 export const journalRoutes = new Hono();
+
+/** `JournalRequestSchema`'s caps come to about 25,000 characters, at up to three bytes each. */
+const BODY_LIMIT_BYTES = 128 * 1024;
 
 /**
  * What Samwell writes down about someone after a conversation goes quiet.
@@ -30,27 +33,17 @@ export const journalRoutes = new Hono();
  * charge for something they cannot see. A plan is still required, so the route
  * is not a free summarizer for anyone holding an account.
  */
-journalRoutes.post('/notes', async (c) => {
+journalRoutes.post('/notes', requestBodyLimit(BODY_LIMIT_BYTES), async (c) => {
   requireOpenRouterKey();
   const { id: accountId } = await readIdentity(c);
+  await admitUtilityCall(accountId);
 
-  const parsed = JournalRequestSchema.safeParse(await c.req.json());
+  const parsed = JournalRequestSchema.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) {
     throw new HTTPException(400, { message: parsed.error.message });
   }
 
-  const entitlement = await readEntitlement(accountId);
-  if (!entitlement?.plan) {
-    return c.json({ error: 'no_subscription' }, 402);
-  }
-
-  // The plan's own models, so a stale client asking for one above its plan
-  // lands on the plan's default rather than a model the house pays more for.
-  const planModels = modelsForPlan(await listCloudModels(), entitlement.plan);
-  const modelId = resolveModelId(
-    parsed.data.modelId,
-    planModels.map((model) => model.id),
-  );
+  const modelId = await getUtilityModelId();
   const usageEventId = `journal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   await recordUsageEvent({
@@ -61,11 +54,10 @@ journalRoutes.post('/notes', async (c) => {
     kind: 'journal_notes',
   });
 
-  const { modelId: _requestedModel, ...payload } = parsed.data;
   const result = await runStructuredAnalysis({
     modelId,
     systemPrompts: [JOURNAL_PROMPT],
-    messages: [{ role: 'user', content: JSON.stringify(payload) }],
+    messages: [{ role: 'user', content: JSON.stringify(parsed.data) }],
     schema: JournalModelSchema,
     usageEventId,
     failureCode: 'journal_notes_failed',

@@ -9,7 +9,13 @@ export type ApprovalCopy = {
   body: string;
   confirmLabel: string;
   destructive: boolean;
+  /** Exactly what will be sent, drawn under the body. A connector's write. */
+  fields?: readonly ApprovalField[];
+  /** Asked every time: no "allow for this session". */
+  once?: boolean;
 };
+
+export type ApprovalField = { label: string; value: string };
 
 export function approve(title: string, body: string): ApprovalCopy {
   return { title, body, confirmLabel: 'APPROVE', destructive: false };

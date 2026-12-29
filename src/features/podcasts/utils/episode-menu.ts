@@ -3,6 +3,7 @@ import type { EpisodeItem } from '@/services/podcasts/records';
 
 export type EpisodeAction =
   | 'play'
+  | 'pause'
   | 'play-next'
   | 'queue-last'
   | 'dequeue'
@@ -35,15 +36,22 @@ function queueRows(episode: EpisodeItem): Row[] {
   ];
 }
 
+/** The first row follows the player: Pause while it plays, Resume where it left off, else Play. */
+function playRow(episode: EpisodeItem, isPlaying: boolean): Row {
+  if (isPlaying) return { key: 'pause', label: 'Pause' };
+  return { key: 'play', label: episode.positionSec > 0 && episode.playState !== 'played' ? 'Resume' : 'Play' };
+}
+
 /**
  * Which actions make sense for an episode in the state it is in, in menu
- * order. `isCurrent` is the episode in the player, playing or paused.
+ * order. `isCurrent` is the episode in the player, playing or paused;
+ * `isPlaying` is that episode making sound right now.
  */
 export function episodeMenu(
   episode: EpisodeItem,
-  options: { showLink: boolean; isCurrent?: boolean; highlights?: boolean },
+  options: { showLink: boolean; isCurrent?: boolean; isPlaying?: boolean; highlights?: boolean },
 ): Row[] {
-  const rows: Row[] = [{ key: 'play', label: episode.positionSec > 0 && episode.playState !== 'played' ? 'Resume' : 'Play' }];
+  const rows: Row[] = [playRow(episode, options.isCurrent === true && options.isPlaying === true)];
   // Only where the screen can open them (the player), and only once there are some.
   if (options.highlights) rows.push({ key: 'highlights', label: 'Highlights' });
   // The episode in the player is already what plays now: Up Next is for what comes after it.

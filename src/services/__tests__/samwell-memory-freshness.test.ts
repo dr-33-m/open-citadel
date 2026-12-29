@@ -9,6 +9,7 @@ const chain: unknown = new Proxy(() => undefined, {
   apply: () => chain,
 });
 vi.mock('@/db/client', () => ({ db: chain }));
+vi.mock('@/services/chat-image-files', () => ({ deleteChatImageFolder: () => {} }));
 
 const { removeSession } = await import('@/services/chat-sessions');
 const { saveJourneyReflection, saveGoalFinishedNote } = await import('@/services/journey');

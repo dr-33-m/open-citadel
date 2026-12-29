@@ -1,3 +1,4 @@
+import { CONNECTORS, CONNECTOR_IDS, connectorToolName } from 'samwell-shared';
 import { describe, expect, it } from 'vitest';
 
 import { isGoalTool, parseActivity, sameActivity, serializeActivity, settleActivity, turnActivity, withThought, type ActivityMessage } from '../turn-activity';
@@ -133,5 +134,47 @@ describe('goal steps', () => {
   it('knows goal work from library work, for the icon', () => {
     expect(isGoalTool('propose_goal')).toBe(true);
     expect(isGoalTool('add_to_queue')).toBe(false);
+  });
+});
+
+describe('connector steps', () => {
+  const titleOf = (name: string, extra: Record<string, unknown> = {}) =>
+    turnActivity(conversation([call('a', name, {}, extra)])).steps[0]!.title;
+
+  it('does not show the lookup of what a tool takes', () => {
+    const activity = turnActivity(
+      conversation([
+        call('a', '__lazy__tool__discovery__', { toolNames: ['notion_notion-search'] }, { output: { tools: [] } }),
+        call('b', 'notion_notion-search', { query: 'plans' }, { output: { source: 'Notion', data: 'x' } }),
+      ]),
+    );
+    expect(activity.steps.map((step) => step.title)).toEqual(['Searched your Notion']);
+  });
+
+  it('names the service for every tool there is, running and done, without an em dash', () => {
+    for (const id of CONNECTOR_IDS) {
+      for (const tool of CONNECTORS[id].tools) {
+        const name = connectorToolName(id, tool.name);
+        for (const title of [titleOf(name), titleOf(name, { output: {} })]) {
+          expect(title, name).toMatch(/Notion|Readwise|Reader/);
+          expect(title, name).not.toContain('—');
+        }
+      }
+    }
+  });
+
+  it('never says a note was saved before it was', () => {
+    const write = 'notion_notion-create-pages';
+    expect(titleOf(write)).toBe('Preparing a note for Notion');
+    expect(titleOf(write, { output: {} })).toBe('Saved a note to Notion');
+    expect(titleOf(write, { approval: { approved: false } })).toBe('A note for Notion');
+    expect(titleOf(write, { output: { error: 'Notion did not answer' } })).toBe('A note for Notion');
+  });
+
+  it('says when a service could not do it', () => {
+    const [step] = turnActivity(
+      conversation([call('a', 'readwise_reader_search_documents', {}, { output: { error: 'not reachable' } })]),
+    ).steps;
+    expect(step).toMatchObject({ title: 'Searched your Reader library', status: 'failed', detail: 'Could not be done' });
   });
 });

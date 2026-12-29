@@ -1,3 +1,4 @@
+import { decodeUri } from "@/utils/decode-uri";
 import {
   EncodingType,
   StorageAccessFramework,
@@ -7,6 +8,8 @@ import {
   readAsStringAsync,
   writeAsStringAsync,
 } from "expo-file-system/legacy";
+import { coverHrefById } from "@/utils/opf-cover";
+import { elementTexts, openingTags } from "samwell-shared";
 import JSZip from "jszip";
 
 import { jszipArchive, openEpub, UnreadableBook, type EpubArchive } from "@/services/book-text/archive";
@@ -68,44 +71,31 @@ async function metadataFrom(entries: EpubEntries, bookId: string): Promise<EpubM
   if (!opf) return NO_METADATA;
 
   // 2. Extract title and author from Dublin Core metadata
-  const titleMatch = opf.match(/<dc:title[^>]*>([^<]+)<\/dc:title>/i);
-  const authorMatch = opf.match(/<dc:creator[^>]*>([^<]+)<\/dc:creator>/i);
-  const title = titleMatch?.[1]?.trim() ?? null;
-  const author = authorMatch?.[1]?.trim() ?? null;
+  // Element by element (samwell-shared `html-text`), never a pattern over the whole OPF.
+  const plainFirst = (name: string) => elementTexts(opf, name).find((text) => text.length > 0 && !text.includes("<"));
+  const title = plainFirst("dc:title")?.trim() ?? null;
+  const author = plainFirst("dc:creator")?.trim() ?? null;
 
   // 3. Find cover image href
   let coverHref: string | null = null;
 
   // epub3: <item properties="cover-image" href="..."/>
-  const epub3Match =
-    opf.match(/<item[^>]+properties="cover-image"[^>]+href="([^"]+)"/i) ||
-    opf.match(/<item[^>]+href="([^"]+)"[^>]+properties="cover-image"/i);
-  if (epub3Match) coverHref = epub3Match[1];
+  const items = openingTags(opf, "item");
+  const hrefOf = (tag: string) => /\shref="([^"]+)"/i.exec(tag)?.[1] ?? null;
+  const epub3 = items.find((tag) => /\sproperties="cover-image"/i.test(tag) && hrefOf(tag));
+  if (epub3) coverHref = hrefOf(epub3);
 
   // epub2 / calibre: <meta name="cover" content="{itemId}"/>
   if (!coverHref) {
-    const metaMatch =
-      opf.match(/<meta[^>]+name="cover"[^>]+content="([^"]+)"/i) ||
-      opf.match(/<meta[^>]+content="([^"]+)"[^>]+name="cover"/i);
-    if (metaMatch) {
-      const coverId = metaMatch[1];
-      const itemMatch =
-        opf.match(
-          new RegExp(`<item[^>]+id="${coverId}"[^>]+href="([^"]+)"`, "i"),
-        ) ||
-        opf.match(
-          new RegExp(`<item[^>]+href="([^"]+)"[^>]+id="${coverId}"`, "i"),
-        );
-      if (itemMatch) coverHref = itemMatch[1];
-    }
+    const meta = openingTags(opf, "meta").find((tag) => /\sname="cover"/i.test(tag));
+    const coverId = meta ? /\scontent="([^"]+)"/i.exec(meta)?.[1] : undefined;
+    if (coverId) coverHref = coverHrefById(opf, coverId);
   }
 
   // Fallback: id="cover-image"
   if (!coverHref) {
-    const fallback = opf.match(
-      /<item[^>]+id="cover-image"[^>]+href="([^"]+)"/i,
-    );
-    if (fallback) coverHref = fallback[1];
+    const fallback = items.find((tag) => /\sid="cover-image"/i.test(tag));
+    if (fallback) coverHref = hrefOf(fallback);
   }
 
   // 4. Extract and save cover image
@@ -169,7 +159,7 @@ export async function syncBooksFromDirectory(
   const fileUris =
     await StorageAccessFramework.readDirectoryAsync(directoryUri);
   const bookUris = fileUris.filter((uri) =>
-    decodeURIComponent(uri).toLowerCase().endsWith(".epub"),
+    decodeUri(uri).toLowerCase().endsWith(".epub"),
   );
 
   // 3. Separate new from already-imported
@@ -190,7 +180,7 @@ export async function syncBooksFromDirectory(
   if (newUris.length > 0) {
     for (let i = 0; i < newUris.length; i++) {
       const safUri = newUris[i];
-      const fileName = decodeURIComponent(safUri).split("/").pop() || safUri;
+      const fileName = decodeUri(safUri).split("/").pop() || safUri;
       const title = fileName.replace(/\.epub$/i, "").replace(/[_-]/g, " ");
       const id = `book-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`;
       phase1Records.push({ id, safUri });

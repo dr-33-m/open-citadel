@@ -1,7 +1,9 @@
+import { firstElementText, stripMarkup } from 'samwell-shared';
+
 import { decodeEntities } from '@/utils/html-entities';
 
 /** Elements that end one paragraph and begin the next. */
-const BLOCK = /<\/?(p|div|h[1-6]|li|ul|ol|blockquote|section|article|aside|header|footer|figure|figcaption|table|tr|pre|dd|dt|dl|hr)\b[^>]*>/gi;
+const BLOCK = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'ul', 'ol', 'blockquote', 'section', 'article', 'aside', 'header', 'footer', 'figure', 'figcaption', 'table', 'tr', 'pre', 'dd', 'dt', 'dl', 'hr']);
 /** Past this, a "paragraph" is a book with no block markup, cut into readable pieces. */
 const LONGEST_PARAGRAPH = 1_600;
 
@@ -10,8 +12,12 @@ const squeeze = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 /** Text with every tag and entity gone, on one line. */
 export function plainText(html: string): string {
-  return squeeze(decodeEntities(html.replace(/<[^>]+>/g, ' ')));
+  return squeeze(decodeEntities(stripMarkup(html, { skip: NOTHING, otherText: ' ' })));
 }
+
+const NOTHING: ReadonlySet<string> = new Set();
+/** Longer than any heading: a "title" that runs on is not one, and is not read whole. */
+const MAX_HEADING_SOURCE = 2_000;
 
 /**
  * A run of text with no paragraphs in it, cut at sentence ends into pieces no
@@ -44,13 +50,14 @@ function splitLong(text: string): string[] {
  * styles and the document head say nothing a reader sees, so they are gone.
  */
 export function htmlToParagraphs(html: string): string[] {
-  const body = html
-    .replace(/<head[\s\S]*?<\/head>/i, ' ')
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(BLOCK, '\n\n')
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<[^>]+>/g, '');
+  // One pass (`stripMarkup`): a chapter is whatever the book's author wrote, and the patterns this
+  // was made of began again from each `<` and ran to the end of it.
+  const body = stripMarkup(html, {
+    skip: new Set(['head', 'script', 'style']),
+    tagText: (name) => (BLOCK.has(name) ? '\n\n' : name === 'br' ? ' ' : undefined),
+    otherText: '',
+    removedText: ' ',
+  });
   return decodeEntities(body)
     .split(/\n\s*\n/)
     .map(squeeze)
@@ -64,8 +71,8 @@ export function htmlToParagraphs(html: string): string[] {
  * a leading `<h1>`/`<h2>` for books that leave the title generic.
  */
 export function sectionTitle(html: string): string | null {
-  const heading = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? html.match(/<h[12][^>]*>([\s\S]*?)<\/h[12]>/i)?.[1];
-  if (!heading) return null;
+  const heading = firstElementText(html, 'title') ?? firstElementText(html, 'h1') ?? firstElementText(html, 'h2');
+  if (!heading || heading.length > MAX_HEADING_SOURCE) return null;
   const text = plainText(heading);
   return text.length > 0 && text.length <= 120 ? text : null;
 }

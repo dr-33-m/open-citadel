@@ -1,70 +1,39 @@
 # Waiting on the Android machine
 
-Two jobs that needed a real Android device or an Android build. Both now
-have code; the second still needs its device check.
+Two jobs that needed a real Android device or an Android build. The first is
+closed; the second still needs its device check.
 
 ---
 
-## 1. Local Android builds break the next local iOS build
+## 1. Local Android builds break the next local iOS build — closed
 
-**Symptom.** `eas build --local --platform ios` fails with a runtime version
-mismatch: the fingerprint it computes does not match the one the build made.
+**Closed, 2026-12-10, by Expo SDK 58.** Its fingerprint (the `balanced`
+preset, set in `fingerprint.config.js`) hashes a native module under
+`node_modules` as its name and version, not its files. Both things that caused
+the mismatch live inside `node_modules`: Gradle rewriting library manifests,
+and ExecuTorch's postinstall output drifting between checkouts.
+`.fingerprintignore` is deleted.
 
-```
-Runtime version mismatch: local 91d8c2ad, build 32bb3bed
-```
+Shown on Linux:
 
-**Cause, proven not guessed.** The local Android build runs Gradle, and
-Gradle rewrites manifests inside `node_modules`. The one that bit us was
+- a local EAS Android build resolved the same runtime version as the checkout
+  (`75545200…`);
+- the iOS fingerprint of that build's directory, after Gradle had run in it,
+  matched the checkout's (`4070b10c…`);
+- it still matched after adding `package=` back to a library manifest, adding
+  files to ExecuTorch's `third-party/`, deleting its Android libraries and
+  rewriting `rne-build-config.json`.
 
-```
-node_modules/@react-native-masked-view/masked-view/android/src/main/AndroidManifest.xml
-```
+No iOS build was made to confirm it (that needs the Mac).
 
-Gradle strips `package="org.reactnative.maskedview"` out of it. That file is
-one of the 148 hashed inputs to the fingerprint runtime version policy
-(`app.json` has `"runtimeVersion": { "policy": "fingerprint" }`), so the moment
-it changes, this checkout's fingerprint stops matching anything built before
-it. It was diagnosed by cloning the repo to /tmp, installing fresh,
-reproducing the build's hash exactly, then diffing the two fingerprint source
-lists down to that single entry.
+**What this costs.** A native change inside `node_modules` without a new
+version number no longer moves the runtime version. A release of one of our
+forks must always bump its version. Patches are still hashed.
 
-**Fixed, 2026-09-21.** `.fingerprintignore` leaves library Android manifests
-under `node_modules` out of the hash. Checked by generating the iOS and
-Android fingerprints with the manifest stripped and with it restored: same
-hash both ways, on both platforms. A library's manifest only changes with its
-version or a patch, and both are hashed elsewhere. Adding the ignore changed
-the hash once, so the first build after it is a new runtime version.
-
-If a different file ever does the same thing, the old workaround still holds:
-`rm -rf node_modules && pnpm install`. `pnpm install --frozen-lockfile` does
-NOT repair it, because the file is already present at the right version and
-pnpm has no reason to touch it.
-
-**Third time, 2026-09-29.** Adding `"phonemis"` to the ExecuTorch libs in
-`package.json` broke the next Android build. ExecuTorch's postinstall writes
-`rne-build-config.json` from that block, and pnpm never reran it for a package
-it already had, so the checkout kept `enablePhonemis: false` while the fresh
-install said `true`. `.fingerprintignore` now drops everything that postinstall
-writes, and `fingerprint.config.js` hashes the `package.json` blocks that
-decide it. Only two native packages have postinstalls today,
-`react-native-executorch` and `react-native-enriched-markdown`; a new one is
-the likeliest next cause.
-
-**Finding the cause, one command.** The local build skips printing the
-fingerprint diff. This reproduces its fresh install and prints the sources
-that differ:
+If a mismatch comes back, this shows which input differs:
 
 ```bash
 scripts/fingerprint-diff.sh android development
-```
-
-**How to check before you burn a build:**
-
-```bash
-pnpm exec fingerprint fingerprint:generate --platform ios
-# compare against the build you are trying to match
-pnpm exec eas fingerprint:compare
 ```
 
 **Also worth knowing, same class of problem.** An EAS environment that does
@@ -78,9 +47,8 @@ eas env:push development --path .env
 eas env:exec development -- pnpm exec expo-updates fingerprint:generate --platform ios
 ```
 
-The second command should print the same hash as the first command in the
-previous block. If it does not, the environment is the problem, not
-`node_modules`.
+It should print the same hash as the build it is meant to match. If it does
+not, the environment is the problem, not `node_modules`.
 
 ---
 

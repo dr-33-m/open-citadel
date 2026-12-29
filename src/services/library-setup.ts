@@ -23,6 +23,7 @@
  * that calls this is also behind the app's approval gate, so nothing here runs
  * without the reader having seen a prompt first.
  */
+import { decodeUri } from '@/utils/decode-uri';
 import {
     EncodingType,
     StorageAccessFramework,
@@ -66,12 +67,12 @@ function isAndroid(): boolean {
 }
 
 function fileNameFromUri(uri: string): string {
-  const tail = decodeURIComponent(uri).split(/[/%]/).pop() ?? '';
+  const tail = decodeUri(uri).split(/[/%]/).pop() ?? '';
   return tail || 'book.epub';
 }
 
 function isEpub(uri: string): boolean {
-  return decodeURIComponent(uri).toLowerCase().endsWith('.epub');
+  return decodeUri(uri).toLowerCase().endsWith('.epub');
 }
 
 /**
@@ -120,7 +121,7 @@ async function sweepForEpubs(
       continue;
     }
     if (depth >= MAX_SWEEP_DEPTH) continue;
-    if (LOOKS_LIKE_A_FILE.test(decodeURIComponent(entry))) continue;
+    if (LOOKS_LIKE_A_FILE.test(decodeUri(entry))) continue;
     subdirectories.push(entry);
   }
 

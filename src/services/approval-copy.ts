@@ -1,4 +1,5 @@
 import { approve, field, stringField, type ApprovalCopy } from '@/services/approval-copy/base';
+import { connectorApprovalCopy } from '@/services/approval-copy/connectors';
 import { logApprovalBody } from '@/services/approval-copy/log';
 import { onboardingApprovalCopy } from '@/services/onboarding-tools/approval';
 import type { PendingApproval } from '@/stores/approval';
@@ -20,6 +21,14 @@ import { useCompassStore } from '@/stores/compass';
  */
 
 export type { ApprovalCopy } from '@/services/approval-copy/base';
+
+/**
+ * Something that goes for good. Destructive, so the sheet never offers to allow
+ * it for the rest of the session: a page he read later could ask for the next.
+ */
+function deletion(title: string, body: string): ApprovalCopy {
+  return { title, body, confirmLabel: 'DELETE', destructive: true };
+}
 
 function bookCountFrom(input: unknown): number {
   const titles =
@@ -54,6 +63,10 @@ function logApprovalCopy(input: unknown): ApprovalCopy {
 
 export function approvalCopy({ toolName, input }: PendingApproval): ApprovalCopy {
   if (toolName === 'log_trackable') return logApprovalCopy(input);
+
+  // A write to one of their connected services, which shows what it sends.
+  const connector = connectorApprovalCopy(toolName, input);
+  if (connector) return connector;
 
   /*
    * Compass's own writes. Each one ends or reshapes something the user has
@@ -108,12 +121,7 @@ export function approvalCopy({ toolName, input }: PendingApproval): ApprovalCopy
 
   if (toolName === 'delete_highlight' || toolName === 'delete_thought') {
     const entryType = toolName.endsWith('_highlight') ? 'highlight' : 'thought';
-    return {
-      title: `Delete ${entryType}?`,
-      body: `Samwell wants to permanently delete this ${entryType}. This can't be undone.`,
-      confirmLabel: 'DELETE',
-      destructive: true,
-    };
+    return deletion(`Delete ${entryType}?`, `Samwell wants to permanently delete this ${entryType}. This can't be undone.`);
   }
 
   if (toolName === 'tag_highlight' || toolName === 'tag_thought') {
@@ -166,23 +174,23 @@ export function approvalCopy({ toolName, input }: PendingApproval): ApprovalCopy
         `Samwell wants to move ${bookWord} into Continue Reading.`,
       );
     case 'clear_queue':
-      return approve(
-        'Clear the queue?',
-        'Samwell wants to empty your reading queue. The books stay in your library.',
-      );
+      return {
+        ...approve('Clear the queue?', 'Samwell wants to empty your reading queue. The books stay in your library.'),
+        once: true,
+      };
     case 'rename_book': {
       const newTitle = stringField(input, 'new_title') ?? 'something else';
       return approve('Rename this book?', `Samwell wants to retitle it to "${newTitle}".`);
     }
     case 'delete_book':
       // The one book action that takes other things with it, so it says so.
-      return approve(
+      return deletion(
         'Delete from your library?',
         `Samwell wants to permanently delete ${bookWord}, along with its highlights, notes and reading progress. This can't be undone.`,
       );
     case 'delete_collection': {
       const name = stringField(input, 'collection_name') ?? 'a collection';
-      return approve(
+      return deletion(
         'Delete this collection?',
         `Samwell wants to delete "${name}". The books in it stay in your library.`,
       );
@@ -200,7 +208,7 @@ export function approvalCopy({ toolName, input }: PendingApproval): ApprovalCopy
       );
     }
     case 'delete_note':
-      return approve(
+      return deletion(
         'Delete this note?',
         "Samwell wants to permanently delete a note. The highlight it is on stays. This can't be undone.",
       );

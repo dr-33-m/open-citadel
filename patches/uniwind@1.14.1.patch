@@ -1,0 +1,23 @@
+diff --git a/src/components/ScopedTheme/ScopedTheme.native.tsx b/src/components/ScopedTheme/ScopedTheme.native.tsx
+index bea273ddda5eace7dc8e335c660f379b065ca5f6..b723341fe54e8295cce51cb479fbbea07b30dbd2 100644
+--- a/src/components/ScopedTheme/ScopedTheme.native.tsx
++++ b/src/components/ScopedTheme/ScopedTheme.native.tsx
+@@ -8,9 +8,16 @@ type ScopedThemeProps = {
+ 
+ export const ScopedTheme: React.FC<React.PropsWithChildren<ScopedThemeProps>> = ({ theme, children }) => {
+     const uniwindContext = useUniwindContext()
++    // PATCHED (Open Citadel): the value is remade only when what is in it
++    // changes. Upstream keys it on the parent context object, so a scope inside
++    // another scope handed every component under it a new context whenever the
++    // outer one changed theme, though its own theme had not: a part of the app
++    // meant to change later was drawn again in the same pass as the part
++    // changing now.
++    const { rtl, variables } = uniwindContext
+     const value = useMemo<UniwindContextType>(
+-        () => ({ ...uniwindContext, scopedTheme: theme }),
+-        [theme, uniwindContext],
++        () => ({ rtl, variables, scopedTheme: theme }),
++        [theme, rtl, variables],
+     )
+ 
+     return (

@@ -166,11 +166,16 @@ export function createTranscribeWorker(deps: TranscribeWorkerDeps) {
       await running.get(jobId)?.done;
     },
 
-    /** The reader's Stop: the job ends, anything held goes, and nothing is charged. */
-    async cancel(job: JobRow): Promise<void> {
+    /**
+     * The reader's Stop: the job ends, anything held goes, and nothing is
+     * charged. False when its transcript was handed over in the meantime: that
+     * one is paid for, and its hold is the collect's to settle.
+     */
+    async cancel(job: JobRow): Promise<boolean> {
       running.get(job.id)?.controller.abort();
-      await deps.jobs.remove(job.id);
+      if (!(await deps.jobs.removeUncharged(job.id))) return false;
       await deps.billing.releaseReservation({ usageEventId: job.usageEventId, error: 'Stopped by the reader' });
+      return true;
     },
 
     /** Picks up what a restart interrupted. Scribe is asked again; the reader still pays once. */
@@ -190,9 +195,11 @@ export function createTranscribeWorker(deps: TranscribeWorkerDeps) {
       if (job.chargedCredits != null) return { ok: true, doc, credits: job.chargedCredits };
       const credits = Math.max(1, usdToCreditsUp(job.costUsd ?? 0, job.plan as PlanId));
       if (!(await deps.jobs.claimCharge(job.id, credits))) {
-        // A second collect got here first; it charged, this one hands over.
+        // A second collect got here first: it charged, this one hands over. Or
+        // Stop did, and a transcript nobody will be charged for is not handed over.
         const again = await deps.jobs.get(job.id);
-        return { ok: true, doc, credits: again?.chargedCredits ?? credits };
+        if (again?.chargedCredits == null) return { ok: false, reason: 'not_found' };
+        return { ok: true, doc, credits: again.chargedCredits };
       }
       const settle = await deps.billing.settleCredits({
         usageEventId: job.usageEventId,

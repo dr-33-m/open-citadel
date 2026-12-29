@@ -1,6 +1,5 @@
-import { inflateRaw } from 'pako';
-
 import { utf8Decode } from '@/utils/bytes';
+import { inflateCapped } from '@/utils/inflate';
 
 /** Reads `length` bytes from `position` of the archive. */
 export type ReadRange = (position: number, length: number) => Promise<Uint8Array>;
@@ -140,7 +139,7 @@ export async function openRangedZip(size: number, read: ReadRange): Promise<Rang
     if (dataEnd > buffer.length) return null;
     const data = buffer.subarray(dataStart, dataEnd);
     if (entry.method === 0) return data;
-    if (entry.method === 8) return inflateRaw(data);
+    if (entry.method === 8) return inflateCapped(data);
     throw new Error(`${name} uses compression method ${entry.method}`);
   };
 

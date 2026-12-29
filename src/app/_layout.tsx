@@ -34,6 +34,7 @@ import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { QueryClientProvider } from "@tanstack/react-query";
 
 import { ApprovalSheet } from "@/components/approval-sheet";
+import { UpgradeOfferHost } from "@/features/billing/components/upgrade-offer-host";
 import { useGuestLink } from "@/features/billing/hooks/use-guest-link";
 import { usePlanSync } from "@/features/billing/hooks/use-plan-sync";
 import { useJourneyWriter } from "@/hooks/use-journey-writer";
@@ -467,6 +468,8 @@ function RootLayoutContent() {
                 {/* A book heard in a cloud voice: back in the mini player after
                 a restart, and the plans in place when the voice stops for want of one. */}
                 <AudiobookWalls ready={dbReady} />
+                {/* More Neurons, asked for from a toast or the credit meter. */}
+                <UpgradeOfferHost />
                 {/* Over-the-air updates: checked on return as well as launch,
                 and asked for in a dialog once one is downloaded. */}
                 <AppUpdates />

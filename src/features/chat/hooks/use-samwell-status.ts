@@ -261,8 +261,8 @@ export function useSamwellStatus({
 
   if (mode === 'cloud' && cloudBlocker === 'needsPlan') {
     return {
-      title: 'Samwell Cloud needs an active plan.',
-      message: 'Choose the plan that fits how you want to work with him.',
+      title: 'Samwell Cloud needs a plan to help you.',
+      message: 'One plan has him mentoring you, and reading your books aloud in any voice.',
       actions: [seePlansAction(onOpenPlans)],
     };
   }

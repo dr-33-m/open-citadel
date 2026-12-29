@@ -1,3 +1,9 @@
+> **Historical.** Written for Samwell Cloud 1.6, where plans differed by which
+> brains and voice boxes they reached. 1.7.0 changed that (one router, every
+> voice on every plan, plans differ only in neurons): `V1.7-PLAN.md` is the
+> current plan. Kept for the reasoning behind the billing design, which still
+> holds.
+
 # Samwell Cloud billing — plan and progress
 
 > **This file is the working plan for the billing feature.** It is checked in so

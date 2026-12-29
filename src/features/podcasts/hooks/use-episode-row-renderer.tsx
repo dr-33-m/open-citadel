@@ -1,6 +1,7 @@
 import React from 'react';
 
 import { EpisodeRow } from '@/features/podcasts/components/episode-row';
+import { downloadFromControl } from '@/features/podcasts/hooks/download-with-toast';
 import type { useEpisodeActions } from '@/features/podcasts/hooks/use-episode-actions';
 import * as actions from '@/services/podcasts/actions';
 import type { EpisodeItem } from '@/services/podcasts/records';
@@ -22,7 +23,7 @@ export function useEpisodeRowRenderer(episodeActions: EpisodeActions, { withShow
         onPress={openEpisode}
         onMenu={openMenu}
         onPlay={play}
-        onDownload={actions.downloadOne}
+        onDownload={downloadFromControl}
         onRemoveDownload={actions.removeDownloadOne}
       />
     ),

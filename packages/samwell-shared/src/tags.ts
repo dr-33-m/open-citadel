@@ -15,7 +15,6 @@ export const SuggestTagsRequestSchema = z.object({
   author: z.string().optional(),
   existingTags: z.array(z.string()).max(60).default([]),
   goal: z.string().optional(),
-  modelId: z.string().optional(),
 });
 export type SuggestTagsRequest = z.infer<typeof SuggestTagsRequestSchema>;
 

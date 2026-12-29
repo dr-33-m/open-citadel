@@ -2,7 +2,7 @@
  * The podcast row types, and the few helpers every podcast service shares for
  * writing them.
  */
-import type { podcastEpisodes, podcasts } from "@/db/schema";
+import type { EpisodeDownloadStatus, podcastEpisodes, podcasts } from "@/db/schema";
 
 export type Podcast = typeof podcasts.$inferSelect;
 export type Episode = typeof podcastEpisodes.$inferSelect;
@@ -17,6 +17,12 @@ export type EpisodeItem = Omit<Episode, "description"> & {
   showTitle: string;
   showImageUrl: string | null;
 };
+
+/**
+ * What counts as a download: on the device, or on its way. One that failed
+ * left nothing behind, so it is not in the Downloads list and keeps nothing.
+ */
+export const DOWNLOAD_STATUSES: EpisodeDownloadStatus[] = ["queued", "downloading", "downloaded"];
 
 /** A show as a shelf draws it, with how many episodes are waiting in it. */
 export type ShowItem = Podcast & { newCount: number };

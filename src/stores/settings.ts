@@ -1,6 +1,8 @@
 import { eq } from 'drizzle-orm';
 import { create } from 'zustand';
 
+import type { Depth } from 'samwell-shared';
+
 import { SAMWELL_CLOUD_BASE_URL } from '@/constants/samwell-cloud';
 import { db } from '@/db/client';
 import { appSettings } from '@/db/schema';
@@ -10,38 +12,6 @@ import { decideOnboarding } from '@/utils/onboarding-gate';
 
 export type AppTheme = 'dark' | 'light';
 export type SamwellMode = 'offline' | 'cloud';
-
-/**
- * How much room Samwell is given to think on the cloud, in plain terms rather
- * than token counts.
- *
- * One knob, three levels. Each one sets both how hard the model reasons *and*
- * how much of a reply it may write afterwards, coupled server-side so a deep
- * think can never spend the whole budget and leave nothing for the answer —
- * which is what produced the "Samwell got stuck mid-response" report. The
- * server owns the mapping to real token limits; the app only ever sends the
- * word.
- */
-export type CloudThinkingBudget = 'low' | 'medium' | 'high';
-
-export const CLOUD_THINKING_BUDGETS: CloudThinkingBudget[] = ['low', 'medium', 'high'];
-
-function isCloudThinkingBudget(value: unknown): value is CloudThinkingBudget {
-  return CLOUD_THINKING_BUDGETS.includes(value as CloudThinkingBudget);
-}
-
-/**
- * The thinking budget from whatever an older build persisted.
- *
- * This setting used to be a four-way reasoning effort (`off`/`low`/`medium`/
- * `high`) alongside a separate response-length cap. `off` folds into `low`
- * (the floor now always reasons a little), and the response cap is gone.
- */
-function migrateThinkingBudget(raw: string | undefined): CloudThinkingBudget {
-  if (isCloudThinkingBudget(raw)) return raw;
-  if (raw === 'off') return 'low';
-  return 'medium';
-}
 
 /**
  * Whether the first-run introduction has been dealt with.
@@ -65,22 +35,9 @@ type SettingsState = {
    */
   onboarding: OnboardingState;
   samwellMode: SamwellMode;
+  /** How hard he thinks in the cloud: sent with every message. See `depth.ts` in samwell-shared. */
+  depth: Depth;
   cloudBaseUrl: string;
-  /**
-   * The model the reader picked, or null if they never have.
-   *
-   * Nullable so "not chosen yet" is a state rather than being impersonated by
-   * the catalogue's first entry. It used to default to that entry, which is
-   * the cheapest model in the cheapest tier - so an Archmaester's very first
-   * conversation ran on a flash model unless they went looking, and nothing
-   * could tell that apart from a deliberate choice to economise. Null lets
-   * `healSelectedModel` adopt the plan's own default exactly once.
-   *
-   * Every request treats null as "unspecified" and the server answers with
-   * the plan's default, so nothing has to wait for the heal.
-   */
-  cloudModelId: string | null;
-  cloudThinkingBudget: CloudThinkingBudget;
   ttsVoice: string | null;
   ttsVoiceLanguage: string | null;
   /**
@@ -116,8 +73,7 @@ type SettingsState = {
   finishOnboarding: () => Promise<void>;
   setTheme: (theme: AppTheme) => Promise<void>;
   setSamwellMode: (mode: SamwellMode) => Promise<void>;
-  setCloudModelId: (modelId: string) => Promise<void>;
-  setCloudThinkingBudget: (budget: CloudThinkingBudget) => Promise<void>;
+  setDepth: (depth: Depth) => Promise<void>;
   setTtsVoice: (voice: string | null, language?: string | null) => Promise<void>;
   /**
    * The cloud voice, chosen for a book heard in the player: remembered as the
@@ -165,9 +121,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   // strands nobody on a welcome screen they have already been through.
   onboarding: 'done',
   samwellMode: 'offline',
+  depth: 'everyday',
   cloudBaseUrl: defaultCloudBaseUrl(),
-  cloudModelId: null,
-  cloudThinkingBudget: 'medium',
   ttsVoice: null,
   ttsVoiceLanguage: null,
   ttsNaturalVoice: null,
@@ -198,11 +153,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       theme: (map['theme'] as AppTheme | undefined) ?? 'dark',
       onboarding: gate.state,
       samwellMode: (map['samwell.mode'] as SamwellMode | undefined) ?? 'offline',
+      depth: map['samwell.depth'] === 'deep' ? 'deep' : 'everyday',
       cloudBaseUrl: defaultCloudBaseUrl(),
-      cloudModelId: map['cloud.modelId'] ?? null,
-      cloudThinkingBudget: migrateThinkingBudget(
-        map['cloud.thinkingBudget'] ?? map['cloud.reasoningEffort'],
-      ),
       ttsVoice: map['ttsVoice'] ?? null,
       ttsVoiceLanguage: map['ttsVoiceLanguage'] ?? null,
       ttsNaturalVoice: map['ttsNaturalVoice'] ?? null,
@@ -254,14 +206,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ samwellMode: mode });
   },
 
-  setCloudModelId: async (modelId: string) => {
-    await saveSetting('cloud.modelId', modelId);
-    set({ cloudModelId: modelId });
-  },
-
-  setCloudThinkingBudget: async (budget) => {
-    await saveSetting('cloud.thinkingBudget', budget);
-    set({ cloudThinkingBudget: budget });
+  setDepth: async (depth: Depth) => {
+    // State first, like the theme: it answers a tap, and a lost write only
+    // costs the choice a restart.
+    set({ depth });
+    void saveSetting('samwell.depth', depth);
   },
 
 

@@ -53,6 +53,7 @@ class GemmaArgsReader {
     const out: Record<string, unknown> = {};
     this.skipSpace();
     while (this.i < this.src.length && !this.at(close)) {
+      const before = this.i;
       const key = this.readKey();
       this.skipSpace();
       this.expect(':');
@@ -60,6 +61,7 @@ class GemmaArgsReader {
       this.skipSpace();
       if (this.at(',')) this.i += 1;
       this.skipSpace();
+      this.requireProgress(before);
     }
     if (close) this.expect(close);
     return out;
@@ -77,10 +79,12 @@ class GemmaArgsReader {
       const items: unknown[] = [];
       this.skipSpace();
       while (this.i < this.src.length && !this.at(']')) {
+        const before = this.i;
         items.push(this.readValue());
         this.skipSpace();
         if (this.at(',')) this.i += 1;
         this.skipSpace();
+        this.requireProgress(before);
       }
       this.expect(']');
       return items;
@@ -115,6 +119,15 @@ class GemmaArgsReader {
     const n = Number(raw);
     // A bare word that is not a number is still the model's meaning; keep it.
     return raw !== '' && Number.isFinite(n) ? n : raw;
+  }
+
+  /**
+   * A step that read nothing would be taken again for ever. `[}]` does it: the
+   * value is empty, stops at the brace, and the loop is where it began. The
+   * model's own text is what is being read, so it cannot be trusted to end.
+   */
+  private requireProgress(before: number): void {
+    if (this.i === before) throw new Error(`No progress at ${before}`);
   }
 
   private at(token: string | null): boolean {

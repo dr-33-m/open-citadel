@@ -9,34 +9,16 @@
  * checked at the moment of connecting (`lookup`), which covers redirects and
  * a name that answers differently the second time it is asked.
  */
-import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 
+import { publicLookup } from '../public-lookup.js';
 import { isPublicAudioUrl } from '../transcribe-upstream.js';
 import { isPublicAddress } from '../web-page-text.js';
 
 const MAX_REDIRECTS = 8;
 const CONNECT_TIMEOUT_MS = 20_000;
-
-/** A DNS lookup that refuses to hand back a private address. */
-function publicLookup(
-  hostname: string,
-  options: object,
-  callback: (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void,
-): void {
-  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(error, '');
-    const list = addresses as LookupAddress[];
-    if (list.length === 0 || !list.every((a) => isPublicAddress(a.address))) {
-      return callback(Object.assign(new Error(`${hostname} is not a public address`), { code: 'EPRIVATE' }), '');
-    }
-    const wantsAll = (options as { all?: boolean }).all === true;
-    if (wantsAll) return callback(null, list);
-    callback(null, list[0]!.address, list[0]!.family);
-  });
-}
 
 export interface OpenedAudio {
   /** Where the redirects ended. */

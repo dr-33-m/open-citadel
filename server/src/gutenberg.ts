@@ -4,6 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { searchGutenbergOpds } from './gutenberg-opds.js';
 import { GUTENBERG_SITE, authorsOf, gutendexBooks, stringsOf, type GutendexBook } from './gutendex.js';
 import { readIdentity } from './identity.js';
+import { rateLimit } from './rate-limit.js';
 
 /**
  * Free books, for the reader who arrives with an empty phone.
@@ -258,10 +259,13 @@ async function searchGutenbergSite(query: string, limit: number): Promise<FreeBo
   }));
 }
 
+/** One search asks two outside services up to ten questions between them. */
+gutenbergRoutes.use('/gutenberg/search', rateLimit({ limit: 60, windowMs: 60_000 }));
+
 gutenbergRoutes.get('/gutenberg/search', async (c) => {
   await readIdentity(c);
 
-  const query = (c.req.query('q') ?? '').trim();
+  const query = (c.req.query('q') ?? '').trim().slice(0, 200);
   if (!query) {
     throw new HTTPException(400, { message: 'q is required.' });
   }

@@ -11,6 +11,9 @@
  * Pure regex over the OPF string, like `epub-spine.ts`, so it is tested
  * without a zip.
  */
+import { elementTexts, stripMarkup, unwrapCdata } from 'samwell-shared';
+
+import { characterOf } from '@/utils/html-entities';
 
 export interface EpubMetadata {
   title: string | null;
@@ -27,28 +30,30 @@ export interface EpubMetadata {
 /** Long enough for any real blurb; past it the description is the book's opening pasted in. */
 const DESCRIPTION_MAX_CHARS = 2_000;
 
+const NOTHING: ReadonlySet<string> = new Set();
+
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 /** Markup and entities out, whitespace to single spaces. Descriptions are often HTML, sometimes escaped twice. */
 export function plainText(raw: string): string {
-  let text = raw.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  // One pass each (samwell-shared `html-text`): the OPF is the book author's, and the lazy
+  // patterns these replaced scanned to its end from every unclosed opening.
+  let text = unwrapCdata(raw);
   // Escaped markup (&lt;p&gt;) is common in descriptions: unescape it, then strip it.
   for (let pass = 0; pass < 2; pass++) {
     text = text
       .replace(/&(amp|lt|gt|quot|apos|nbsp);/g, (_, name: string) => ENTITIES[name] ?? '')
-      .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
-      .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)));
-    text = text.replace(/<[^>]+>/g, ' ');
+      .replace(/&#(\d+);/g, (whole, code: string) => characterOf(Number(code)) ?? whole)
+      .replace(/&#x([0-9a-f]+);/gi, (whole, code: string) => characterOf(parseInt(code, 16)) ?? whole);
+    text = stripMarkup(text, { skip: NOTHING, otherText: ' ' });
   }
   return text.replace(/\s+/g, ' ').trim();
 }
 
 function allOf(opf: string, tag: string): string[] {
-  const pattern = new RegExp(`<dc:${tag}\\b[^>]*>([\\s\\S]*?)</dc:${tag}>`, 'gi');
   const values: string[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(opf))) {
-    const value = plainText(match[1] ?? '');
+  for (const inner of elementTexts(opf, `dc:${tag}`)) {
+    const value = plainText(inner);
     if (value && !values.includes(value)) values.push(value);
   }
   return values;

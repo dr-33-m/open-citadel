@@ -1,7 +1,6 @@
 import { chat, toHttpResponse } from '@tanstack/ai';
 import { openRouterText } from '@tanstack/ai-openrouter';
 import { Hono } from 'hono';
-import { HTTPException } from 'hono/http-exception';
 import {
   onboardingClientToolDefinitions,
   onboardingSystemPrompt,
@@ -9,6 +8,7 @@ import {
   resolveContextTokens,
 } from 'samwell-shared';
 
+import { CONTEXT_BUDGET_RATIO } from './chat/context.js';
 import { clearToolResults, composeStrategies, evictOldest, withCompaction } from './compaction.js';
 import {
   claimOnboardingTurn,
@@ -19,7 +19,17 @@ import {
 } from './db.js';
 import { requireOpenRouterKey } from './http-helpers.js';
 import { readIdentity } from './identity.js';
+import { createOneRun } from './one-run.js';
 import { cachedOnboardingPrompt, PROVIDER_PREFERENCES } from './openrouter.js';
+import {
+  MAX_CONVERSATION_TEXT_BYTES,
+  readRunParams,
+  houseSystemPrompts,
+  requestBodyLimit,
+  requireAllowedAttachments,
+  runIdentity,
+  splitSystemMessages,
+} from './run-request.js';
 
 /**
  * The introduction, on the house.
@@ -48,15 +58,12 @@ import { cachedOnboardingPrompt, PROVIDER_PREFERENCES } from './openrouter.js';
  */
 export const onboardingRoutes = new Hono();
 
-type RunInput = {
-  threadId?: string;
-  runId?: string;
-  messages?: unknown[];
-  forwardedProps?: Record<string, unknown>;
-};
-
-/** Same share of the window the metered route uses. See CONTEXT_BUDGET_RATIO. */
-const CONTEXT_BUDGET_RATIO = 0.66;
+/*
+ * The free introduction is for an account, once. A guest is a device, and a
+ * device can be made at will, so a guest id is never handed the grant: each
+ * new one would be another free conversation with the house's model.
+ */
+const ACCOUNT_ONLY = { error: 'account_required', message: 'The introduction is for a signed-in account.' };
 
 /**
  * Whether this account still has its free conversation.
@@ -71,14 +78,18 @@ const CONTEXT_BUDGET_RATIO = 0.66;
  * account knows better.
  */
 onboardingRoutes.get('/status', async (c) => {
-  const { id: accountId } = await readIdentity(c);
-  return c.json({ open: await onboardingGrantOpen(accountId) });
+  const identity = await readIdentity(c);
+  if (identity.kind !== 'account') return c.json({ open: false });
+  return c.json({ open: await onboardingGrantOpen(identity.id) });
 });
 
-onboardingRoutes.post('/chat', async (c) => {
+// Words only, so no room for anything else.
+onboardingRoutes.post('/chat', requestBodyLimit(MAX_CONVERSATION_TEXT_BYTES), async (c) => {
   requireOpenRouterKey();
 
-  const { id: accountId } = await readIdentity(c);
+  const identity = await readIdentity(c);
+  if (identity.kind !== 'account') return c.json(ACCOUNT_ONLY, 403);
+  const accountId = identity.id;
 
   const grant = await claimOnboardingTurn(accountId);
   if (!grant.open) {
@@ -93,22 +104,16 @@ onboardingRoutes.post('/chat', async (c) => {
     return c.json({ error: 'onboarding_grant_closed', reason: grant.reason }, 403);
   }
 
-  const body = (await c.req.json()) as RunInput;
-  if (!Array.isArray(body.messages)) {
-    throw new HTTPException(400, { message: 'messages must be an array.' });
-  }
-
-  const rawMessages = body.messages as { role?: string; content?: unknown }[];
+  const params = await readRunParams(c);
+  requireAllowedAttachments(c, params.messages, { images: false });
   // The setup notes ride in as a system message from the device, because every
   // fact in them is the device's: who is signed in, which platform, whether
   // there is already a library. See `onboardingSetupNotes`.
-  const sessionSystemPrompts = rawMessages
-    .filter((m) => m?.role === 'system' && typeof m.content === 'string' && m.content.trim())
-    .map((m) => m.content as string);
-  const conversationMessages = rawMessages.filter((m) => m?.role !== 'system');
+  const { systemPrompts: sessionSystemPrompts, conversation: conversationMessages } =
+    splitSystemMessages(params.messages);
   // Podcasts and blogs only for a build that can follow them. See
   // `ONBOARDING_FEEDS_PROP`.
-  const feeds = readOnboardingFeeds(body.forwardedProps);
+  const feeds = readOnboardingFeeds(params.forwardedProps);
 
   const modelId = await getOnboardingModelId();
   const knownModels = await listCloudModels();
@@ -116,6 +121,7 @@ onboardingRoutes.post('/chat', async (c) => {
     knownModels.find((model) => model.id === modelId) ?? { contextTokens: null },
   );
 
+  const oneRun = createOneRun();
   const stream = chat({
     adapter: openRouterText(modelId as any, {
       httpReferer: process.env.OPENROUTER_HTTP_REFERER,
@@ -124,12 +130,15 @@ onboardingRoutes.post('/chat', async (c) => {
     messages: conversationMessages as any,
     systemPrompts: [
       cachedOnboardingPrompt(onboardingSystemPrompt({ feeds }), modelId),
-      ...sessionSystemPrompts,
+      ...houseSystemPrompts(sessionSystemPrompts),
     ],
     tools: onboardingClientToolDefinitions({ feeds }),
-    threadId: body.threadId,
-    runId: body.runId ?? `onboarding-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    ...runIdentity(params),
+    // The only cache marker is the one on the system prompt above; the
+    // library's default would add the raw thread id as `session_id`.
+    promptCache: 'none',
     middleware: [
+      oneRun.middleware,
       withCompaction({
         maxTokens: Math.floor(contextTokens * CONTEXT_BUDGET_RATIO),
         /*
@@ -162,7 +171,7 @@ onboardingRoutes.post('/chat', async (c) => {
 
   console.log(`[Onboarding] Free turn ${grant.turns} for ${accountId}: model=${modelId}`);
 
-  return toHttpResponse(stream, {
+  return toHttpResponse(oneRun.join(stream), {
     headers: {
       'Content-Type': 'application/x-ndjson',
       'Cache-Control': 'no-cache',
@@ -180,7 +189,8 @@ onboardingRoutes.post('/chat', async (c) => {
  * second onboarding.
  */
 onboardingRoutes.post('/complete', async (c) => {
-  const { id: accountId } = await readIdentity(c);
-  await completeOnboardingGrant(accountId);
+  const identity = await readIdentity(c);
+  if (identity.kind !== 'account') return c.json(ACCOUNT_ONLY, 403);
+  await completeOnboardingGrant(identity.id);
   return c.json({ ok: true });
 });

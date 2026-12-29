@@ -20,5 +20,5 @@ export const composerInput = React.createRef<TextInput>();
 /** The plans sheet, raised over the plan wall. */
 export const plansSheet = React.createRef<PlansSheetHandle>();
 
-/** The brain picker, raised from the toolbox. */
+/** The picker of on-device brains, raised from the toolbox. */
 export const brainSheet = React.createRef<BrainSheetHandle>();

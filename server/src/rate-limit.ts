@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 import type { Context, MiddlewareHandler } from 'hono';
 
 /** Past this many callers the counts are dropped rather than walked on every request. */
@@ -43,6 +45,22 @@ export function createRateLimiter({ limit, windowMs }: { limit: number; windowMs
 }
 
 /**
+ * An IPv6 caller as the /64 it is in. One home or phone is given that whole
+ * network, 2^64 addresses, so counted by address it could never be counted.
+ */
+function networkOf(address: string): string {
+  if (isIP(address) !== 6 || /^::ffff:/i.test(address)) return address;
+  const [head = '', tail] = address.split('::');
+  const groups = head ? head.split(':') : [];
+  if (tail !== undefined) {
+    const after = tail ? tail.split(':') : [];
+    while (groups.length + after.length < 8) groups.push('0');
+    groups.push(...after);
+  }
+  return `${groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':')}::/64`;
+}
+
+/**
  * Who is calling, as well as a proxied server can tell.
  *
  * The LAST `X-Forwarded-For` entry: the proxy in front of this server
@@ -58,10 +76,10 @@ export function clientKey(
 ): string {
   if (trustCloudflare) {
     const cloudflare = headers.get('cf-connecting-ip')?.trim();
-    if (cloudflare) return cloudflare;
+    if (cloudflare) return networkOf(cloudflare);
   }
   const last = headers.get('x-forwarded-for')?.split(',').pop()?.trim();
-  return last || 'unknown';
+  return last ? networkOf(last) : 'unknown';
 }
 
 /**
@@ -71,12 +89,16 @@ export function clientKey(
  */
 const TRUST_CLOUDFLARE = process.env.TRUST_CLOUDFLARE_IP === 'true';
 
+/** Who is calling, as far as the proxy in front of us says (see `clientKey`). */
+export function clientAddress(c: Context): string {
+  return clientKey({ get: (name) => c.req.header(name) }, { trustCloudflare: TRUST_CLOUDFLARE });
+}
+
 /** The limiter as middleware: a 429 with `Retry-After` past the cap. */
 export function rateLimit(options: { limit: number; windowMs: number }): MiddlewareHandler {
   const limiter = createRateLimiter(options);
   return async (c: Context, next) => {
-    const key = clientKey({ get: (name) => c.req.header(name) }, { trustCloudflare: TRUST_CLOUDFLARE });
-    const { allowed, retryAfterMs } = limiter.take(key);
+    const { allowed, retryAfterMs } = limiter.take(clientAddress(c));
     if (!allowed) {
       c.header('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
       return c.json({ error: 'Too many requests. Try again in a moment.' }, 429);

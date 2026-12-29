@@ -1,5 +1,5 @@
 /**
- * Where each model's real context window comes from.
+ * Where each model's real context window, price and name come from.
  *
  * Not hardcoded. Providers widen windows over time and OpenRouter adds models
  * continuously, so a table of numbers written into the catalogue is wrong the
@@ -17,13 +17,10 @@
  * a slow or failing provider must not be able to delay a reply, so every path
  * here fails soft and leaves the last known value in place.
  */
-import {
-  type CloudModelCapability,
-  type CloudModelOption,
-  type PlanId,
-} from 'samwell-shared';
+import { type CloudModelCapability, type CloudModelOption } from 'samwell-shared';
 
 import { listCloudModels, setCloudModelFacts } from './db.js';
+import { modelLabel, rememberModels, type KnownModel } from './model-directory.js';
 
 const OPENROUTER_MODELS_URL = 'https://openrouter.ai/api/v1/models';
 
@@ -34,6 +31,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 export interface OpenRouterModel {
   id?: unknown;
+  canonical_slug?: unknown;
   context_length?: unknown;
   name?: unknown;
   description?: unknown;
@@ -92,6 +90,21 @@ function readPricing(entry: OpenRouterModel): Omit<ModelFacts, 'contextTokens'> 
   };
 }
 
+/** One listed model, as the directory keeps it. Null without an id and a name. */
+export function toKnownModel(entry: OpenRouterModel): KnownModel | null {
+  if (typeof entry?.id !== 'string' || typeof entry.name !== 'string' || !entry.name.trim()) return null;
+  const { inputPricePerMillion, outputPricePerMillion, cachedInputPricePerMillion } = readPricing(entry);
+  return {
+    id: entry.id,
+    canonicalId: typeof entry.canonical_slug === 'string' ? entry.canonical_slug : null,
+    label: modelLabel(entry.name),
+    pricing:
+      inputPricePerMillion != null && outputPricePerMillion != null
+        ? { inputPricePerMillion, outputPricePerMillion, cachedInputPricePerMillion }
+        : null,
+  };
+}
+
 /**
  * Model IDs are `author/slug` and are interpolated into a URL path, so they
  * are held to a strict shape: this both rejects typos early and makes path
@@ -131,7 +144,10 @@ async function fetchModelFacts(): Promise<Map<string, ModelFacts>> {
       return out;
     }
 
-    for (const entry of body.data as OpenRouterModel[]) {
+    const entries = body.data as OpenRouterModel[];
+    rememberModels(entries.flatMap((entry) => toKnownModel(entry) ?? []));
+
+    for (const entry of entries) {
       const id = entry?.id;
       if (typeof id !== 'string') continue;
       const length = entry?.context_length;
@@ -176,7 +192,8 @@ export function mergeModelFacts(stored: ModelFacts, fetched: ModelFacts): ModelF
 }
 
 /**
- * Bring stored context windows and prices in line with OpenRouter's.
+ * Bring stored context windows and prices in line with OpenRouter's, and the
+ * directory of every listed model with them.
  *
  * Prices matter here as much as windows now: a credit is charged from them,
  * so a stale price is a reader charged the wrong amount. Still background
@@ -307,16 +324,8 @@ function deriveCapabilities(entry: OpenRouterModel): CloudModelCapability[] {
  * The single-model endpoint resolves aliases before responding, so
  * `entry.id` is the canonical identifier to store. Nothing here is guessed:
  * every field comes from OpenRouter's data or is a mechanical mapping of it.
- *
- * `minPlan` is the one exception, and it has to be: which tier a model belongs
- * to is a pricing decision Open Citadel makes, not a fact OpenRouter
- * publishes. The caller supplies it, so an admin adding a model has to say
- * where it sits rather than having a tier guessed from a price.
  */
-export function toCloudModelOption(
-  entry: OpenRouterModel,
-  minPlan: PlanId,
-): CloudModelOption | null {
+export function toCloudModelOption(entry: OpenRouterModel): CloudModelOption | null {
   const id = typeof entry.id === 'string' ? entry.id : null;
   const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : null;
   const contextLength = entry.context_length;
@@ -338,7 +347,6 @@ export function toCloudModelOption(
       typeof contextLength === 'number' && Number.isFinite(contextLength) && contextLength > 0
         ? Math.floor(contextLength)
         : null,
-    minPlan,
     ...readPricing(entry),
   };
 }
@@ -349,12 +357,9 @@ export function toCloudModelOption(
  * Uses the single-model endpoint rather than the full list: it is small,
  * resolves aliases (so `anthropic/claude-3-5-sonnet` lands on the canonical
  * row), and answers 404 for an identifier that does not exist, which is the
- * typo guardrail - an unroutable ID can never enter the fallback chain.
+ * typo guardrail - an unroutable ID can never enter the catalogue.
  */
-export async function fetchOpenRouterModel(
-  modelId: string,
-  minPlan: PlanId,
-): Promise<FetchModelResult> {
+export async function fetchOpenRouterModel(modelId: string): Promise<FetchModelResult> {
   if (!OPENROUTER_MODEL_ID_RE.test(modelId)) return { kind: 'unknown_id' };
 
   const [author, ...slugParts] = modelId.split('/');
@@ -380,7 +385,7 @@ export async function fetchOpenRouterModel(
     return { kind: 'unreachable' };
   }
 
-  const model = toCloudModelOption(body.data as OpenRouterModel, minPlan);
+  const model = toCloudModelOption(body.data as OpenRouterModel);
   if (!model) return { kind: 'unreachable' };
   return { kind: 'found', model, canonicalId: model.id };
 }

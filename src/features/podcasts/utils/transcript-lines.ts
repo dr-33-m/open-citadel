@@ -31,7 +31,7 @@ type Piece = { text: string; from: number };
 /** Where sentences end in a passage: after . ! ? and any closing quote, before a word that does not start lower case. */
 function sentenceEnds(text: string): number[] {
   const ends: number[] = [];
-  for (const match of text.matchAll(/[.!?…]+["”’')\]]*(\s+)(?=\S)/g)) {
+  for (const match of text.matchAll(/(?<![.!?…])[.!?…]+["”’')\]]*(\s+)(?=\S)/g)) {
     const at = match.index ?? 0;
     const next = text[at + match[0].length];
     if (next.toLowerCase() === next && next.toUpperCase() !== next) continue;

@@ -84,3 +84,16 @@ describe('GEMMA_TOOL_FORMAT.visible', () => {
     expect(GEMMA_TOOL_FORMAT.visible('Courage is a habit.')).toBe('Courage is a habit.');
   });
 });
+
+describe('a tool call that cannot be read', () => {
+  it('is dropped, and does not hang the app, when a brace stands where a value should be', () => {
+    expect(parseGemmaArguments('a:[}]')).toBeNull();
+    expect(parseGemmaArguments('a:[1,}')).toBeNull();
+    expect(parseGemmaArguments('a:{b:[}]}')).toBeNull();
+  });
+
+  it('still reads ordinary arrays, empty ones and nested objects', () => {
+    expect(parseGemmaArguments('a:[]')).toEqual({ a: [] });
+    expect(parseGemmaArguments('a:[1,2,3],b:{c:[<|"|>x<|"|>]}')).toEqual({ a: [1, 2, 3], b: { c: ['x'] } });
+  });
+});

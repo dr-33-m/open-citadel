@@ -2,7 +2,7 @@
   "expo": {
     "name": "Open Citadel",
     "slug": "open-citadel",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icons/ios-dark.png",
     "scheme": "opencitadel",
@@ -77,6 +77,14 @@
       "expo-document-picker",
       "expo-file-system",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Open Citadel uses your photos when you pick one to show Samwell, and to save the pictures you export.",
+          "cameraPermission": "Open Citadel uses the camera when you take a photo to show Samwell.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-audio",
         {
           "microphonePermission": false,
@@ -85,8 +93,7 @@
         }
       ],
       "./plugins/withCoreDesugaring",
-      "./plugins/withCleartextTraffic",
-      ["./plugins/withGradleVersion", "8.13"],
+      "./plugins/withNetworkSecurity",
       "./plugins/withAbiFilters",
       "./plugins/withExecuTorchPackaging",
       "./plugins/withReadiumPodfile",
@@ -94,11 +101,10 @@
         "expo-build-properties",
         {
           "android": {
-            "compileSdkVersion": 36,
+            "compileSdkVersion": 37,
             "targetSdkVersion": 36,
             "minSdkVersion": 26,
             "enableCoreLibraryDesugaring": true,
-            "usesCleartextTraffic": true,
             "enableMinifyInReleaseBuilds": true
           },
           "ios": {
@@ -110,7 +116,8 @@
       "expo-sharing",
       "./plugins/withBackgroundAudio",
       "./plugins/withNotificationIcon",
-      "./plugins/withResilientOkHttp"
+      "./plugins/withResilientOkHttp",
+      "@kesha-antonov/react-native-background-downloader"
     ],
     "experiments": {
       "typedRoutes": true,

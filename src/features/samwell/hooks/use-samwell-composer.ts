@@ -2,6 +2,7 @@ import React from 'react';
 
 import { TOOLBOX_SETTLE } from '@/components/samwell/samwell-toolbox';
 import { useChatSessions } from '@/features/chat/hooks/use-chat-sessions';
+import { removePhoto, sayPhotosNeedCloud } from '@/features/chat/hooks/use-photo-attach';
 import { useSamwellReadiness } from '@/features/chat/hooks/use-samwell-readiness';
 import { composerInput } from '@/features/samwell/handles';
 import { useCompassErrorToast } from '@/features/samwell/hooks/use-compass-error-toast';
@@ -9,6 +10,7 @@ import { useSamwellToolbox } from '@/features/samwell/hooks/use-samwell-toolbox'
 import { useChatStore } from '@/stores/chat';
 import { useCompassStore } from '@/stores/compass';
 import { useSamwellSessionStore } from '@/stores/samwell-session';
+import { useSettingsStore } from '@/stores/settings';
 import { useSamwellUiStore } from '@/stores/samwell-ui';
 
 /**
@@ -20,6 +22,8 @@ import { useSamwellUiStore } from '@/stores/samwell-ui';
  */
 export function useSamwellComposer() {
   const text = useSamwellSessionStore((s) => s.draft);
+  const photos = useSamwellSessionStore((s) => s.photos);
+  const addingPhotos = useSamwellSessionStore((s) => s.addingPhotos);
   const setSession = useSamwellSessionStore((s) => s.set);
   const readiness = useSamwellReadiness();
   const { send, newChat } = useChatSessions();
@@ -39,10 +43,16 @@ export function useSamwellComposer() {
   const setText = React.useCallback((next: string) => setSession({ draft: next }), [setSession]);
 
   const onSend = React.useCallback(() => {
-    const trimmed = useSamwellSessionStore.getState().draft.trim();
-    if (trimmed.length === 0) return;
-    setSession({ draft: '' });
-    void send(trimmed);
+    const { draft, photos: waiting } = useSamwellSessionStore.getState();
+    const trimmed = draft.trim();
+    if (trimmed.length === 0 && waiting.length === 0) return;
+    // Added in the cloud, then he was moved to the phone: kept, not sent blind.
+    if (waiting.length > 0 && useSettingsStore.getState().samwellMode !== 'cloud') {
+      sayPhotosNeedCloud();
+      return;
+    }
+    setSession({ draft: '', photos: [] });
+    void send(trimmed, waiting);
   }, [setSession, send]);
 
   /*
@@ -71,6 +81,9 @@ export function useSamwellComposer() {
       inputRef: composerInput,
       text,
       onChangeText: setText,
+      photos,
+      addingPhotos,
+      onRemovePhoto: removePhoto,
       onSend,
       // The input also holds while the model is not ready; the activity
       // indicator does not, since there is nothing to wait for then.

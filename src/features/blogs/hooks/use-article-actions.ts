@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import React from 'react';
 import { Share } from 'react-native';
 
@@ -12,6 +11,7 @@ import { useOpenPost } from '@/features/blogs/hooks/use-open-post';
 import { useRemoveCopy } from '@/features/blogs/hooks/use-remove-copy';
 import type { WholePosts } from '@/db/schema';
 import type { ArticleAction } from '@/features/blogs/utils/article-menu';
+import { openWebPage } from '@/lib/open-web-page';
 import { useSettledFocusEffect } from '@/navigation/use-settled-focus-effect';
 import { createBlogArticlesQueryOptions, createBlogQueryOptions, invalidateBlogLibrary } from '@/query-manager/blogs';
 import { listenItem } from '@/services/audiobook';
@@ -104,7 +104,7 @@ export function useArticleActions() {
           void setArticleRead(article.id, action === 'read').then(invalidateBlogLibrary);
           return;
         case 'original':
-          void WebBrowser.openBrowserAsync(article.link).catch(() => {});
+          openWebPage(article.link);
           return;
         case 'remove-copy':
           removeCopy(article);

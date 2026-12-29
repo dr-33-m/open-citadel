@@ -9,8 +9,10 @@ import {
   type MemoryRow,
   type MemoryTarget,
 } from '@/features/samwell-memory/utils/memory-rows';
+import { memoryView } from '@/features/samwell-memory/utils/memory-pitch';
 import { NoteText } from '@/lib/text-fields';
 import { createSamwellMemoryQueryOptions } from '@/query-manager/samwell-memory';
+import { useSubscriptionStore } from '@/stores/subscription';
 
 const NO_ROWS: MemoryRow[] = [];
 
@@ -21,6 +23,7 @@ const NO_ROWS: MemoryRow[] = [];
  */
 export function useSamwellMemory() {
   const { data, isPending } = useQuery(createSamwellMemoryQueryOptions());
+  const status = useSubscriptionStore((s) => s.status);
   const actions = useMemoryActions();
   const [menuOn, setMenuOn] = React.useState<MemoryTarget | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -65,8 +68,10 @@ export function useSamwellMemory() {
     forgetAll();
   }, [forgetAll]);
 
+  const view = memoryView({ loaded: !isPending, status, kept: rows.length });
+
   return {
-    loaded: !isPending,
+    view,
     list: { rows, onOpenNote: openNote, onOpenPortrait: openPortrait, onForgetAll: askForgetAll },
     menu: { visible: menuOpen, target: menuOn, onClose: closeMenu, onAction },
     editor: {

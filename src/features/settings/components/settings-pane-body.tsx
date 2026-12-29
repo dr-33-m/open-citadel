@@ -2,6 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 
 import type { EngineMode } from '@/components/settings/engine-info-sheet';
+import { ConnectorsPane } from '@/features/connectors/components/connectors-pane';
 import { PodcastSettings } from '@/features/podcasts/components/podcast-settings-section';
 import { SamwellMemoryPane } from '@/features/samwell-memory/components/samwell-memory-pane';
 import { AccountCard } from '@/features/settings/components/account-card';
@@ -12,7 +13,7 @@ import { TtsSettingsPanel } from '@/features/tts/components/tts-settings-panel';
 
 type SettingsPaneBodyProps = {
   pane: SettingsPane;
-  /** Samwell's page: where it sends someone with no account yet. */
+  /** Samwell's page and Connectors: where they send someone with no account yet. */
   onRequestAccount: () => void;
   /** Samwell's page: the panel a deep link asked for. */
   initialMode?: EngineMode;
@@ -38,5 +39,7 @@ export function SettingsPaneBody({ pane, onRequestAccount, initialMode }: Settin
       return <PodcastSettings />;
     case 'memory':
       return <SamwellMemoryPane />;
+    case 'connectors':
+      return <ConnectorsPane onRequestAccount={onRequestAccount} />;
   }
 }

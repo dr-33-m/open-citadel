@@ -9,8 +9,6 @@ const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] };
 
 export interface PlanNeuronsProps {
   plan: CreditPlan;
-  /** The plan reads aloud as well as thinks, so the balance has two uses to name. */
-  shared: boolean;
 }
 
 /**
@@ -18,7 +16,7 @@ export interface PlanNeuronsProps {
  * is spent from. It says in a line that the balance is one, and carries the
  * rollover as a supporting row, a limit on this figure and not a second hero.
  */
-export function PlanNeurons({ plan, shared }: PlanNeuronsProps) {
+export function PlanNeurons({ plan }: PlanNeuronsProps) {
   const muted = useThemeTokens()['--color-muted-foreground'];
 
   return (
@@ -36,7 +34,7 @@ export function PlanNeurons({ plan, shared }: PlanNeuronsProps) {
           </ThemedText>
         </View>
         <ThemedText type="bodySm" color={muted}>
-          {shared ? "One balance for Samwell's brains and cloud voices." : 'Stronger brains use more Neurons.'}
+          One balance for talking to Samwell and for his cloud voices.
         </ThemedText>
       </View>
       <View className="flex-row items-baseline justify-between gap-3 border-t border-surface-tertiary pt-3">

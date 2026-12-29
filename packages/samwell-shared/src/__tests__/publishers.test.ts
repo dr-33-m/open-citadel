@@ -24,6 +24,15 @@ describe('publisherPermissions', () => {
     expect(publisherPermissions('https://notaeon.co/x', RULES).wholePosts).toBe(true);
   });
 
+  it.each(['https://aeon.co./x', '//aeon.co/x', 'https://reader@aeon.co/x', 'https://a:b@aeon.co:443/x', 'https://aeon.co\\@else.test/', 'AEON.CO'])(
+    'reads the host out of %s',
+    (address) => expect(publisherPermissions(address, RULES).wholePosts).toBe(false),
+  );
+
+  it('is not misled by a ruled name in front of the @', () => {
+    expect(publisherPermissions('https://aeon.co@else.test/x', RULES).wholePosts).toBe(true);
+  });
+
   it('applies every rule for a host', () => {
     expect(publisherPermissions('https://blog.example.org/a', RULES)).toEqual({ wholePosts: true, cloud: false, explore: false });
   });

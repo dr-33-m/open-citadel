@@ -3,7 +3,7 @@
  * name from a machine label, and turning timed pieces into a `TranscriptDoc`
  * with the same cut rules Scribe's transcripts get. Pure.
  */
-import { defaultSpeakerName, mergeTimedText, type TranscriptDoc, type TranscriptSegment } from 'samwell-shared';
+import { defaultSpeakerName, mergeTimedText, stripMarkup, type TranscriptDoc, type TranscriptSegment } from 'samwell-shared';
 
 import { decodeEntities } from '@/utils/html-entities';
 
@@ -24,9 +24,11 @@ export function parseClock(raw: string | null | undefined): number | null {
 const MACHINE_LABEL = /^(speaker|spk|s)[\s_-]*\d+$/i;
 const UNKNOWN_LABEL = /^(unknown|unk|\?+)$/i;
 
+const NOTHING: ReadonlySet<string> = new Set();
+
 /** Tags out, entities decoded, whitespace collapsed. */
 export function plainText(raw: string): string {
-  return decodeEntities(raw.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+  return decodeEntities(stripMarkup(raw, { skip: NOTHING, otherText: ' ' })).replace(/\s+/g, ' ').trim();
 }
 
 /** Openings that are words, not people. */
@@ -65,14 +67,15 @@ export function splitPrefix(line: string, known: Set<string>): { speaker: string
  * are not merged, since there is no clock to cut them by.
  */
 export function docFromPieces(pieces: readonly Piece[], language: string | null = null): TranscriptDoc {
-  const labels: string[] = [];
+  // A Map keeps the order they first spoke in, and finds one without reading the rest.
+  const labels = new Map<string, number>();
   const index = (label: string | null): number | null => {
     const clean = label?.trim();
     if (!clean || UNKNOWN_LABEL.test(clean)) return null;
-    const found = labels.indexOf(clean);
-    if (found >= 0) return found;
-    labels.push(clean);
-    return labels.length - 1;
+    const found = labels.get(clean);
+    if (found !== undefined) return found;
+    labels.set(clean, labels.size);
+    return labels.size - 1;
   };
   const indexed: TranscriptSegment[] = pieces
     .filter((piece) => piece.text.trim())
@@ -84,7 +87,7 @@ export function docFromPieces(pieces: readonly Piece[], language: string | null 
     source: 'feed',
     language,
     durationSec: segments.reduce((max, segment) => Math.max(max, segment.end), 0),
-    speakers: labels.map((label, i) => (MACHINE_LABEL.test(label) ? defaultSpeakerName(i) : label)),
+    speakers: [...labels.keys()].map((label, i) => (MACHINE_LABEL.test(label) ? defaultSpeakerName(i) : label)),
     segments,
   };
 }

@@ -28,7 +28,7 @@ export default function SettingsPaneScreen() {
 
   return (
     <SettingsPage title={PANE_TITLES[pane]} leaves="back" onLeave={onLeave} scrolls={scrolls}>
-      <Handover onShown={interactive} skeleton={skeleton} ready={landed} fill={!scrolls}>
+      <Handover onShown={interactive} skeleton={skeleton} ready={landed} fill={!scrolls} grow={scrolls}>
         <SettingsPaneBody pane={pane} onRequestAccount={onRequestAccount} initialMode={initialMode} />
       </Handover>
     </SettingsPage>

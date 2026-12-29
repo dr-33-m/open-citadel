@@ -1004,10 +1004,10 @@ const FabGroup = forwardRef<View, FabGroupProps>(
                     >
                       {item.icon ? (
                         <DropdownMenuItem.LeadingIcon>
-                          <RNHostView
-                            matchContents
-                            style={{ width: NATIVE_ROW_ICON, height: NATIVE_ROW_ICON }}
-                          >
+                          {/* Open Citadel: no `style` here. Expo SDK 58 took it
+                              off Compose's RNHostView; with `matchContents` the
+                              host takes its size from the View inside. */}
+                          <RNHostView matchContents>
                             <View
                               style={{
                                 width: NATIVE_ROW_ICON,

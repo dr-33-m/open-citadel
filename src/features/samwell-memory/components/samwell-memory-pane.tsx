@@ -4,6 +4,7 @@ import { EditTextSheet } from '@/components/edit-text-sheet';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { MemoryList } from '@/features/samwell-memory/components/memory-list';
 import { MemoryNoteSheet } from '@/features/samwell-memory/components/memory-note-sheet';
+import { MemoryPaywall } from '@/features/samwell-memory/components/memory-paywall';
 import { MemorySkeleton } from '@/features/samwell-memory/components/memory-skeleton';
 import { useSamwellMemory } from '@/features/samwell-memory/hooks/use-samwell-memory';
 
@@ -17,7 +18,9 @@ export function SamwellMemoryPane() {
 
   return (
     <>
-      {screen.loaded ? <MemoryList {...screen.list} /> : <MemorySkeleton />}
+      {screen.view === 'loading' ? <MemorySkeleton /> : null}
+      {screen.view === 'pitch' ? <MemoryPaywall /> : null}
+      {screen.view === 'list' ? <MemoryList {...screen.list} /> : null}
       <MemoryNoteSheet {...screen.menu} />
       <EditTextSheet {...screen.editor} />
       <ConfirmDialog

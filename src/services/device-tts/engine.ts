@@ -197,7 +197,7 @@ export function stop(): void {
  *
  * Frees the two Kokoro models, not the phonemizer: that is kept for the life
  * of the app and shared by the next pipeline, because freeing it crashed some
- * phones natively (`patches/react-native-executorch.patch`).
+ * phones natively (`patches/react-native-executorch@*.patch`).
  */
 export function releaseVoice(): Promise<void> {
   if (!engine) return Promise.resolve();

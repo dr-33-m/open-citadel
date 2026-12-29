@@ -10,7 +10,7 @@ import {
   modelForMaker,
   rememberCloudPick,
   rememberedVoice,
-  planForCloudVoice,
+  cloudVoiceForPlan,
   resolveCloudSelection,
   selectionKey,
 } from '@/features/tts/utils/cloud-voices';
@@ -20,7 +20,6 @@ const VIEWS: VoiceModelView[] = CLOUD_VOICE_CATALOG.map((model) => ({
   label: model.label,
   maker: model.maker,
   description: model.description,
-  minPlan: model.minPlan,
   speedSupported: model.speedSupported,
   maxCharacters: model.maxCharacters,
   voices: listedVoices(model),
@@ -33,16 +32,16 @@ const KOKORO = 'hexgrad/kokoro-82m';
 const LITE = 'google/gemini-3.8-flash-lite-tts';
 
 describe('resolveCloudSelection', () => {
-  it('keeps a stored voice the plan reaches', () => {
+  it('keeps a stored voice still on offer', () => {
     const selection = resolveCloudSelection(`cloud:${LITE}:Puck`, VIEWS, KOKORO);
     expect(selection?.model.id).toBe(LITE);
     expect(selection?.voice).toBe('Puck');
     expect(selection && selectionKey(selection)).toBe(`cloud:${LITE}:Puck`);
   });
 
-  it('falls to the plan default for a model out of reach, and to the model default for a lost voice', () => {
-    const maester = VIEWS.filter((model) => model.minPlan === 'maester');
-    expect(resolveCloudSelection(`cloud:${LITE}:Puck`, maester, KOKORO)).toMatchObject({ voice: 'af_heart' });
+  it('falls to the default for a model no longer offered, and to the model default for a lost voice', () => {
+    const without = VIEWS.filter((model) => model.id !== LITE);
+    expect(resolveCloudSelection(`cloud:${LITE}:Puck`, without, KOKORO)).toMatchObject({ voice: 'af_heart' });
     expect(resolveCloudSelection(`cloud:${KOKORO}:zz_gone`, VIEWS, KOKORO)?.voice).toBe('af_heart');
     expect(resolveCloudSelection(null, VIEWS, LITE)).toMatchObject({ voice: 'Kore' });
     expect(resolveCloudSelection(null, [], LITE)).toBeNull();
@@ -81,11 +80,19 @@ describe('where a choice lands', () => {
     expect(modelForMaker(VIEWS, 'Nobody', LITE)).toBeNull();
   });
 
-  it('finds the plan that brings a stored voice back', () => {
-    expect(planForCloudVoice(`cloud:${LITE}:Kore`, VIEWS)).toBe('grand_maester');
-    expect(planForCloudVoice('cloud:elevenlabs/eleven-v4:george', VIEWS)).toBe('archmaester');
-    expect(planForCloudVoice('af_heart', VIEWS)).toBeNull();
-    expect(planForCloudVoice(`cloud:${LITE}:Kore`, null)).toBeNull();
+  it('keeps the dearest voice on the cheapest plan', () => {
+    const figures = {
+      defaultModelId: KOKORO,
+      models: VIEWS,
+      byPlan: {
+        maester: { defaultModelId: KOKORO, hours: 59.7 },
+        grand_maester: { defaultModelId: KOKORO, hours: 238.8 },
+        archmaester: { defaultModelId: KOKORO, hours: 716.5 },
+      },
+    };
+    expect(cloudVoiceForPlan(figures, 'maester', 'cloud:elevenlabs/eleven-v4:george')).toBe('cloud:elevenlabs/eleven-v4:george');
+    expect(cloudVoiceForPlan(figures, 'maester', null)).toBe(`cloud:${KOKORO}:af_heart`);
+    expect(cloudVoiceForPlan(null, 'maester', null)).toBeNull();
   });
 
   it('shows the voices to a reader with a plan, whoever they are', () => {
@@ -103,13 +110,6 @@ describe('where a choice lands', () => {
     expect(cloudPaneView({ status: 'unknown', identity: 'unknown', canSell: true })).toBe('checking');
     expect(cloudPaneView({ status: 'unknown', identity: 'held', canSell: true })).toBe('checking');
     expect(cloudPaneView({ status: 'unreachable', identity: 'held', canSell: true })).toBe('unreachable');
-  });
-
-  it('shows the voices of a plan being sampled, and never over the wait', () => {
-    expect(cloudPaneView({ status: 'none', identity: 'held', canSell: true, sampling: true })).toBe('voices');
-    expect(cloudPaneView({ status: 'unknown', identity: 'none', canSell: true, sampling: true })).toBe('voices');
-    expect(cloudPaneView({ status: 'unknown', identity: 'held', canSell: true, sampling: true })).toBe('checking');
-    expect(cloudPaneView({ status: 'unreachable', identity: 'held', canSell: true, sampling: true })).toBe('unreachable');
   });
 
   it('has no plans to show in a build that cannot sell them', () => {

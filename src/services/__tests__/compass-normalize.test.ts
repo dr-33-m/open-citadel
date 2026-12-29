@@ -131,6 +131,12 @@ describe('normalizeSchedule', () => {
 });
 
 describe('normalizeMeasurement', () => {
+  it('keeps a scale short enough to be a row of boxes', () => {
+    const rating = { type: 'RATING' as const, target: null, unit: null };
+    expect(normalizeMeasurement({ ...rating, min: 0, max: 10 })).toEqual({ type: 'RATING', min: 0, max: 10 });
+    expect(normalizeMeasurement({ ...rating, min: 1, max: 1_000_000 })).toEqual({ type: 'RATING', min: 1, max: 5 });
+  });
+
   it('keeps a well-formed quantity', () => {
     expect(measurementOf({ type: 'QUANTITY', target: 6, unit: 'videos' })).toEqual({
       type: 'QUANTITY',

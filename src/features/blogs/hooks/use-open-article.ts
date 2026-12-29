@@ -1,9 +1,9 @@
 import { useRouter } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
 import React from 'react';
 
 import { ExternalLink } from '@/components/icons';
 import { dismissToast, showToast } from '@/components/toast/toast-provider';
+import { openWebPage } from '@/lib/open-web-page';
 import { invalidateBlogLibrary } from '@/query-manager/blogs';
 import { reportHandled, startTimer, track } from '@/lib/observe';
 import { ArticleOpenError, openArticle as routeArticle, type ArticleOpen, type WholePostsAsk } from '@/services/blogs/article-book';
@@ -51,7 +51,7 @@ async function withPost<T>(post: OpenablePost, work: () => Promise<T>): Promise<
       message: err instanceof Error ? err.message : 'This post could not be opened.',
       actionIcon: ExternalLink,
       actionLabel: 'Open the original',
-      onActionPress: () => void WebBrowser.openBrowserAsync(post.link).catch(() => {}),
+      onActionPress: () => openWebPage(post.link),
     });
     return null;
   } finally {
@@ -67,7 +67,7 @@ function openOnSite({ link, reason }: ToSite): void {
   if (reason) showToast({ key: TOAST_KEY, message: reason });
   // Opening it there marked it read.
   invalidateBlogLibrary();
-  void WebBrowser.openBrowserAsync(link).catch(() => {});
+  openWebPage(link);
 }
 
 /** Listen was pressed on a post read on its site: nothing to hear here, and the browser only if asked. */
@@ -77,7 +77,7 @@ function cannotListen({ link, reason }: ToSite): void {
     message: reason ?? `Posts from ${hostOf(link) ?? 'this blog'} are read on its site, so this one can't be heard here.`,
     actionIcon: ExternalLink,
     actionLabel: 'Open the original',
-    onActionPress: () => void WebBrowser.openBrowserAsync(link).catch(() => {}),
+    onActionPress: () => openWebPage(link),
   });
 }
 

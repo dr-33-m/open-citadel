@@ -15,7 +15,7 @@
  */
 import { Hono } from 'hono';
 
-import { deleteAccountData } from './db.js';
+import { deleteAccountData, linkedGuestIds } from './db.js';
 import { readIdentity } from './identity.js';
 import { deleteLogtoUser } from './logto-management.js';
 
@@ -52,8 +52,10 @@ async function forgetRevenueCatCustomer(sub: string): Promise<void> {
 accountRoutes.delete('/', async (c) => {
   const { id: accountId, sub } = await readIdentity(c);
 
+  // Read first: deleting lets go of the link that says whose they were.
+  const customers = [sub, ...(await linkedGuestIds(accountId))];
   await deleteAccountData(accountId);
-  await forgetRevenueCatCustomer(sub);
+  await Promise.all(customers.map(forgetRevenueCatCustomer));
   await deleteLogtoUser(sub);
 
   console.log(`[Account] Deleted ${accountId}`);

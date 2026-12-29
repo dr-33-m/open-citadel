@@ -1,3 +1,4 @@
+import { IMAGE_TOKEN_ESTIMATE } from 'samwell-shared';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -21,6 +22,17 @@ describe('estimateTokens', () => {
 
   it('charges an envelope even for empty content', () => {
     expect(estimateTokens('')).toBeGreaterThan(0);
+  });
+});
+
+describe('estimateTokens with an image attached', () => {
+  const content = [
+    { type: 'text', content: 'a'.repeat(32) },
+    { type: 'image', source: { type: 'data', value: 'A'.repeat(500_000), mimeType: 'image/jpeg' } },
+  ];
+
+  it('counts the image as a flat figure, not as the text of its bytes', () => {
+    expect(estimateTokens(content)).toBe(estimateTokens('a'.repeat(32)) + IMAGE_TOKEN_ESTIMATE);
   });
 });
 

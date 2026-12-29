@@ -50,7 +50,6 @@ export const JournalRequestSchema = z.object({
     .optional(),
   /** Their local date, so "by Friday" can become a date. */
   today: z.string().max(10).optional(),
-  modelId: z.string().optional(),
 });
 export type JournalRequest = z.infer<typeof JournalRequestSchema>;
 

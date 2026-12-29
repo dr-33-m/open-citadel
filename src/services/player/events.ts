@@ -60,7 +60,7 @@ async function deliver(event: BackgroundEvent): Promise<void> {
  * iOS has no gapless queue: at the end of an item the player loads the next
  * one and plays it again. The vendored player is patched to hold its reported
  * state at playing across that gap (`continuing` in `ios/player/AudioPlayer.swift`,
- * see `patches/@rntp__player.patch`), which is what Android's Media3 queue
+ * see `patches/@rntp__player@*.patch`), which is what Android's Media3 queue
  * does of its own accord, so this grace is the second line of defence: a
  * build older than that patch, or a gap too long for it. A book is one item a
  * sentence, and every boundary arriving as a pause blinked the play control,

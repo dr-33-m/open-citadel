@@ -13,4 +13,8 @@ describe('fileNameFor', () => {
     expect(fileNameFor({ id: 'e1', audioUrl: 'https://a.test/x.OGG?token=1', mimeType: null })).toBe('e1.ogg');
     expect(fileNameFor({ id: 'e1', audioUrl: 'https://a.test/stream', mimeType: null })).toBe('e1.mp3');
   });
+
+  it('is not caught out by a type that is the name of something every object has', () => {
+    expect(fileNameFor({ id: 'e1', audioUrl: 'https://a.test/x', mimeType: 'constructor' })).toBe('e1.mp3');
+  });
 });

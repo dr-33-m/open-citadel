@@ -75,9 +75,15 @@ async function fingerprintStream(source: Readable, options: { signal?: AbortSign
   return fingerprinter.finish();
 }
 
+/** Every redirect followed and the headers read. */
+const OPEN_TIMEOUT_MS = 60_000;
+
 /** The fingerprint of the episode at `url`. */
 export async function fingerprintAudio(url: string, options: { signal?: AbortSignal } = {}): Promise<Uint32Array> {
-  const opened = await openAudio(url, { signal: options.signal });
+  // A host that sends its headers a byte at a time never goes idle, so the
+  // finding has a deadline too: `fingerprintStream`'s begins only with ffmpeg.
+  const deadline = AbortSignal.timeout(OPEN_TIMEOUT_MS);
+  const opened = await openAudio(url, { signal: options.signal ? AbortSignal.any([options.signal, deadline]) : deadline });
   if (opened.status < 200 || opened.status >= 300) {
     opened.body.destroy();
     throw new Error(`The episode's host answered ${opened.status}.`);

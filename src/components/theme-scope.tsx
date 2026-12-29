@@ -76,9 +76,11 @@ type ThemeScopeProps = {
  * scope round the whole app, with the screen in view scoped inside it, was
  * twice the work it looked like.
  *
- * Needs the patch to Uniwind's `useCSSVariable` (`patches/uniwind.patch`),
- * which upstream corrects from an effect after the fact: two passes per
- * change, the second one unable to wait.
+ * Needs Uniwind 1.12 or later, whose `useCSSVariable` works the value out while
+ * rendering (before it, an effect corrected it afterwards: two passes per
+ * change, the second one unable to wait), and our patch to its `ScopedTheme`
+ * (`patches/uniwind@*.patch`), so a nested scope is not handed a new context
+ * when only the one outside it changed.
  */
 export function ThemeScope({ order, children }: ThemeScopeProps) {
   const release = React.useContext(ReleaseContext);

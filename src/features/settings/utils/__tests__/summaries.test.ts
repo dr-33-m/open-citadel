@@ -24,7 +24,7 @@ describe('profileSummary', () => {
 });
 
 describe('samwellSummary', () => {
-  const base = { mode: 'offline' as const, brain: null, cloudBrain: null, plan: null };
+  const base = { mode: 'offline' as const, brain: null, plan: null };
 
   it('names the on-device brain', () => {
     expect(samwellSummary({ ...base, brain: 'Qwen 3 1.7B' })).toBe('On-device · Qwen 3 1.7B');
@@ -34,9 +34,8 @@ describe('samwellSummary', () => {
     expect(samwellSummary(base)).toBe('On-device · No brain chosen');
   });
 
-  it('names the cloud brain, then the plan, then neither', () => {
+  it('names the plan in the cloud, where there is no brain to choose', () => {
     const cloud = { ...base, mode: 'cloud' as const, brain: 'Qwen 3 1.7B' };
-    expect(samwellSummary({ ...cloud, cloudBrain: 'Sonnet', plan: 'Maester' })).toBe('Cloud · Sonnet');
     expect(samwellSummary({ ...cloud, plan: 'Maester' })).toBe('Cloud · Maester');
     expect(samwellSummary(cloud)).toBe('Cloud · No plan yet');
   });

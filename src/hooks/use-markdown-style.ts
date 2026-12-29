@@ -169,6 +169,11 @@ export function useMarkdownStyle({
       em: face.italic
         ? { fontFamily: face.italic, fontStyle: 'normal' as const, color: text }
         : { color: text },
+      // Typeset maths is drawn by RaTeX in a colour of its own, which is the
+      // library's light-mode ink unless it is told: dark on this app's dark
+      // surface. `fontSize` is the size of the formula, matched to the text.
+      inlineMath: { color: text },
+      math: { fontSize, color: text },
       thematicBreak: {
         color: surfaceTertiary as string,
         height: 1,

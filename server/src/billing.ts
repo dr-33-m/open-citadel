@@ -55,9 +55,11 @@ import {
     applyMonthlyGrant,
     planForEntitlement,
     planRank,
+    spendBucket,
     type CreditBalance,
     type CreditSource,
     type InsiderDuration,
+    type PeriodSpend,
     type PlanId,
 } from 'samwell-shared';
 
@@ -67,13 +69,14 @@ import {
   type InsiderInviteRecord,
   type InsiderRedeemResult,
 } from './billing-insider.js';
-import { db } from './db.js';
+import { isUpgrade, upgradeCredits, upgradeGrantId } from './billing-upgrade.js';
+import { db, DELETED_ACCOUNT } from './db.js';
 
 /**
  * How long a reservation may sit on a `'started'` event before the sweep
- * releases it. Longer than any legitimate turn (the app itself gives up at
- * ten minutes) and shorter than "a while". Only the server enforces this, so
- * it lives here rather than in samwell-shared.
+ * releases it. A turn has no time limit, so a longer one that is still going is
+ * passed over (`isRunning`). Only the server enforces this, so it lives here
+ * rather than in samwell-shared.
  */
 export const STALE_RESERVATION_MS = 15 * 60_000;
 
@@ -157,6 +160,8 @@ export interface BillingService {
    * something; see `GET /billing/me`.
    */
   readEntitlement(accountId: string, options?: { fresh?: boolean }): Promise<CreditBalance>;
+  /** What this period's Neurons have gone on so far. */
+  readPeriodSpend(accountId: string): Promise<PeriodSpend>;
   /** Bypasses the cache and replaces the effective plan from RevenueCat's complete customer state. */
   syncEntitlement(
     accountId: string,
@@ -210,8 +215,13 @@ export interface BillingService {
   }): Promise<ReserveResult>;
   settleCredits(args: {
     usageEventId: string;
-    /** The real cost, in credits. Never the estimate. */
+    /**
+     * The real cost, in credits. Never the estimate. More than the balance
+     * holds takes it to zero and no lower.
+     */
     actualCredits: number;
+    /** The model that served the turn, where it was not known when the event opened. */
+    modelId?: string;
     usage?: SettleUsage;
     priceSnapshot?: PriceSnapshot;
     description?: string;
@@ -226,7 +236,7 @@ export interface BillingService {
     omitZeroLedgerRow?: boolean;
   }): Promise<SettleResult>;
   releaseReservation(args: { usageEventId: string; error?: string }): Promise<boolean>;
-  sweepStaleReservations(): Promise<number>;
+  sweepStaleReservations(isRunning?: (usageEventId: string) => boolean): Promise<number>;
   reconcileBalance(accountId: string): Promise<ReconcileResult>;
   issueInsiderInvite(args: {
     plan: PlanId;
@@ -282,6 +292,10 @@ function samePeriod(a: number | null, b: number | null): boolean {
   if (a === b) return true;
   return a != null && b != null && Math.abs(a - b) <= SAME_PERIOD_TOLERANCE_MS;
 }
+
+type LinkResult =
+  | { linked: true; balance: CreditBalance }
+  | { linked: false; reason: 'account_has_plan' | 'guest_linked_elsewhere' };
 
 export function createBillingService(options: BillingOptions): BillingService {
   const client = options.client;
@@ -518,6 +532,16 @@ export function createBillingService(options: BillingOptions): BillingService {
     const apiKey = options.revenueCatApiKey ?? process.env.REVENUECAT_SECRET_API_KEY;
     if (!apiKey) return { status: 'unavailable' };
 
+    /*
+     * A device that has joined an account has nothing of its own to sync: its
+     * subscription is the account's now. Its last token is good for up to an
+     * hour after the link, and asking RevenueCat for it here would grant the
+     * same month a second time, to the device's id.
+     */
+    if (accountId.startsWith(GUEST_PREFIX) && (await ledgerKeyFor(accountId)) !== accountId) {
+      return { status: 'unavailable' };
+    }
+
     const subjects = await revenueCatSubjectsFor(accountId);
     try {
       // Active means no expiry (a lifetime grant) or an expiry in the future.
@@ -597,6 +621,9 @@ export function createBillingService(options: BillingOptions): BillingService {
        * older EXPIRATION handler cleared while another entitlement remained.
        */
       if (current && samePeriod(current.periodEndMs, best.expiresAtMs)) {
+        // A bigger plan bought on Google Play keeps the period, and is paid
+        // for now, so it adds its share of the month now too.
+        await grantUpgrade({ accountId, current, plan: best.plan, periodEndMs: best.expiresAtMs });
         await client.execute({
           sql: `UPDATE account_credits
                 SET plan = ?, source = ?, period_end_ms = ?, updated_at_ms = ?
@@ -630,6 +657,64 @@ export function createBillingService(options: BillingOptions): BillingService {
   }
 
   // -- Grants ------------------------------------------------------------------
+
+  /**
+   * A bigger plan bought inside a period that has already been granted.
+   *
+   * Google Play keeps the billing date and charges the difference now, so the
+   * period's end does not move and the monthly grant, keyed by it, has been
+   * given: without this the reader pays and sees the same balance until the
+   * next renewal. It adds the difference between the two plans' months for the
+   * share of the month that is left, the same share the store charged (see
+   * `billing-upgrade.ts`).
+   *
+   * One ledger row per change, by a deterministic id, so the webhook, a fresh
+   * read and a redelivery can all report it and only the first adds anything.
+   * Returns the neurons added. The caller moves the plan.
+   */
+  async function grantUpgrade(args: {
+    accountId: string;
+    current: NonNullable<Awaited<ReturnType<typeof readAccountRow>>>;
+    plan: PlanId;
+    periodEndMs: number | null;
+  }): Promise<number> {
+    const { accountId, current, plan, periodEndMs } = args;
+    const from = current.plan;
+    // An insider's plan is a code's term, not a store period.
+    if (from == null || periodEndMs == null || current.source === 'insider' || !isUpgrade(from, plan)) return 0;
+
+    const atMs = now();
+    const credits = upgradeCredits(CREDIT_PLANS[from], CREDIT_PLANS[plan], periodEndMs - atMs);
+    if (credits <= 0) return 0;
+
+    const inserted = await client.execute({
+      sql: `INSERT INTO credit_ledger (
+          id, account_id, type, credits, balance_after, description, created_at_ms
+        )
+        VALUES (?, ?, 'UPGRADE_GRANT', ?, ?, ?, ?)
+        ON CONFLICT(id) DO NOTHING`,
+      args: [
+        upgradeGrantId(accountId, periodEndMs, from, plan),
+        accountId,
+        credits,
+        current.balance + credits,
+        `Upgrade, ${CREDIT_PLANS[from].label} to ${CREDIT_PLANS[plan].label}`,
+        atMs,
+      ],
+    });
+    if (inserted.rowsAffected === 0) {
+      // Given already; if the first attempt crashed before the balance moved,
+      // this is the repair, as for a monthly grant.
+      await reconcileBalance(accountId);
+      return 0;
+    }
+    await client.execute({
+      sql: 'UPDATE account_credits SET balance = balance + ?, updated_at_ms = ? WHERE account_id = ?',
+      args: [credits, atMs, accountId],
+    });
+    invalidate(accountId);
+    return credits;
+  }
 
   async function grantMonthly(args: {
     accountId: string;
@@ -666,6 +751,23 @@ export function createBillingService(options: BillingOptions): BillingService {
       current.source !== 'insider' &&
       samePeriod(current.periodEndMs, args.periodEndMs)
     ) {
+      // Only a bigger plan is news here: it is paid for now, so it adds its
+      // share of the month now (see `grantUpgrade`). Anything else is a
+      // redelivery.
+      if (isUpgrade(current.plan, args.plan)) {
+        const added = await grantUpgrade({
+          accountId: args.accountId,
+          current,
+          plan: args.plan,
+          periodEndMs: args.periodEndMs,
+        });
+        await client.execute({
+          sql: 'UPDATE account_credits SET plan = ?, updated_at_ms = ? WHERE account_id = ?',
+          args: [args.plan, atMs, args.accountId],
+        });
+        invalidate(args.accountId);
+        return { granted: added > 0, balance: current.balance + added };
+      }
       return { granted: false, balance: current.balance };
     }
 
@@ -1020,6 +1122,7 @@ export function createBillingService(options: BillingOptions): BillingService {
         args: [appUserId],
       });
       const linkedTo = linked.rows[0]?.linked_account_id;
+      if (linkedTo === DELETED_ACCOUNT) return null;
       return linkedTo == null ? appUserId : String(linkedTo);
     }
     return appUserId.startsWith(ACCOUNT_PREFIX) ? appUserId : `${ACCOUNT_PREFIX}${appUserId}`;
@@ -1048,13 +1151,17 @@ export function createBillingService(options: BillingOptions): BillingService {
    * metering history rather than anything the reader is shown, and rewriting
    * them would be a large write for no one's benefit.
    */
-  async function linkGuest(args: {
-    guestId: string;
-    accountId: string;
-  }): Promise<
-    | { linked: true; balance: CreditBalance }
-    | { linked: false; reason: 'account_has_plan' | 'guest_linked_elsewhere' }
-  > {
+  async function linkGuest(args: { guestId: string; accountId: string }): Promise<LinkResult> {
+    // One link at a time. Each decides from what it reads and then writes, and
+    // two at once would both read a device nobody has joined yet.
+    const result = linking.then(() => linkGuestNow(args));
+    linking = result.catch(() => undefined);
+    return result;
+  }
+
+  let linking: Promise<unknown> = Promise.resolve();
+
+  async function linkGuestNow(args: { guestId: string; accountId: string }): Promise<LinkResult> {
     /*
      * This exact pair, already joined. Answered as a success, because it is
      * one: the work this call asks for is done.
@@ -1126,7 +1233,9 @@ export function createBillingService(options: BillingOptions): BillingService {
           });
         }
         statements.push({
-          sql: 'DELETE FROM account_credits WHERE account_id = ?',
+          // Still without a plan. One granted since it was read keeps its row,
+          // the move below then meets it, and the whole batch is undone.
+          sql: 'DELETE FROM account_credits WHERE account_id = ? AND plan IS NULL AND reserved = 0',
           args: [args.accountId],
         });
       }
@@ -1141,26 +1250,18 @@ export function createBillingService(options: BillingOptions): BillingService {
           args: [args.accountId, args.guestId],
         },
       );
-      if (carried > 0) {
-        // One row, so the ledger still adds up to the balance: the credits
-        // did not appear from nowhere, they were already this reader's.
-        statements.push({
-          sql: `INSERT INTO credit_ledger (
-                  id, account_id, type, credits, balance_after, description, created_at_ms
-                )
-                VALUES (?, ?, 'LINK_CARRY', ?, ?, ?, ?)
-                ON CONFLICT(id) DO NOTHING`,
-          args: [
-            `link:${args.guestId}`,
-            args.accountId,
-            carried,
-            source.balance + carried,
-            'Credits already on this account, kept when a device plan joined it',
-            atMs,
-          ],
-        });
-      }
+      // No ledger row for what was carried: the rows it came from are already
+      // the account's, and a second one would count it twice.
     }
+    /*
+     * A turn or a sentence still running for the device. It is settled against
+     * whoever its event names, and the balance and its hold are moving, so the
+     * open events move with them. Finished ones stay where they are.
+     */
+    statements.push({
+      sql: `UPDATE usage_events SET account_id = ? WHERE account_id = ? AND status = 'started'`,
+      args: [args.accountId, args.guestId],
+    });
     /*
      * Read-aloud's running remainder, the fraction of a credit spent but not
      * yet debited (`tts-billing.ts`). It follows the money: left on the guest
@@ -1181,7 +1282,7 @@ export function createBillingService(options: BillingOptions): BillingService {
     statements.push({
       sql: `UPDATE guest_identities
             SET linked_account_id = ?, linked_at_ms = ?
-            WHERE guest_id = ?`,
+            WHERE guest_id = ? AND linked_account_id IS NULL`,
       args: [args.accountId, atMs, args.guestId],
     });
     await client.batch(statements, 'write');
@@ -1281,6 +1382,7 @@ export function createBillingService(options: BillingOptions): BillingService {
   async function settleCredits(args: {
     usageEventId: string;
     actualCredits: number;
+    modelId?: string;
     usage?: SettleUsage;
     priceSnapshot?: PriceSnapshot;
     description?: string;
@@ -1299,6 +1401,7 @@ export function createBillingService(options: BillingOptions): BillingService {
     const transition = await client.execute({
       sql: `UPDATE usage_events SET
           status = 'completed',
+          model_id = COALESCE(?, model_id),
           completed_at_ms = ?,
           prompt_tokens = ?,
           cached_prompt_tokens = ?,
@@ -1311,6 +1414,7 @@ export function createBillingService(options: BillingOptions): BillingService {
         WHERE id = ? AND status = 'started'
         RETURNING account_id, model_id, credits_reserved`,
       args: [
+        args.modelId ?? null,
         atMs,
         usage.promptTokens ?? null,
         usage.cachedPromptTokens ?? null,
@@ -1332,13 +1436,25 @@ export function createBillingService(options: BillingOptions): BillingService {
     const hold = Math.max(0, Number(won.credits_reserved ?? 0));
     const modelId = won.model_id == null ? null : String(won.model_id);
 
-    const updated = await client.execute({
-      sql: `UPDATE account_credits
-            SET balance = balance - ?, reserved = MAX(0, reserved - ?), updated_at_ms = ?
-            WHERE account_id = ?
-            RETURNING balance`,
-      args: [debit, hold, atMs, owner],
-    });
+    /*
+     * A turn is checked for a balance before it starts and charged what it
+     * cost afterwards, so the last one can cost more than is left. It takes the
+     * balance to zero and no lower. Read and written in one transaction, so the
+     * ledger row below says what really moved and still sums to the balance.
+     */
+    const [before, updated] = await client.batch(
+      [
+        { sql: 'SELECT balance FROM account_credits WHERE account_id = ?', args: [owner] },
+        {
+          sql: `UPDATE account_credits
+                SET balance = MAX(0, balance - ?), reserved = MAX(0, reserved - ?), updated_at_ms = ?
+                WHERE account_id = ?
+                RETURNING balance`,
+          args: [debit, hold, atMs, owner],
+        },
+      ],
+      'write',
+    );
     const balanceRow = updated.rows[0];
     if (!balanceRow) {
       /*
@@ -1355,6 +1471,13 @@ export function createBillingService(options: BillingOptions): BillingService {
     }
 
     const balance = Number(balanceRow.balance);
+    const taken = Number(before.rows[0]?.balance ?? 0) - balance;
+    if (taken !== debit) {
+      await client.execute({
+        sql: 'UPDATE usage_events SET credits_charged = ? WHERE id = ?',
+        args: [taken, args.usageEventId],
+      });
+    }
     if (debit === 0 && args.omitZeroLedgerRow) {
       // The balance did not move, so the ledger still sums to it without a
       // row; the event row keeps the record of what was spent.
@@ -1365,7 +1488,8 @@ export function createBillingService(options: BillingOptions): BillingService {
       id: `usage:${args.usageEventId}`,
       accountId: owner,
       type: 'AI_USAGE',
-      credits: -debit,
+      // Not `-taken`, which would write a negative zero for a free turn.
+      credits: 0 - taken,
       balanceAfter: balance,
       modelId,
       requestId: args.usageEventId,
@@ -1405,8 +1529,9 @@ export function createBillingService(options: BillingOptions): BillingService {
    * nothing else will ever touch either. The same single-winner gate applies,
    * so a turn that settles a moment after being swept is not released twice -
    * and a settle that wins the row first makes the sweep's update a no-op.
+   * `isRunning` names the ones still going, which will settle themselves.
    */
-  async function sweepStaleReservations(): Promise<number> {
+  async function sweepStaleReservations(isRunning: (usageEventId: string) => boolean = () => false): Promise<number> {
     const atMs = now();
     const stale = await client.execute({
       sql: `SELECT id FROM usage_events
@@ -1420,6 +1545,7 @@ export function createBillingService(options: BillingOptions): BillingService {
     let swept = 0;
     for (const row of stale.rows) {
       const id = String(row.id);
+      if (isRunning(id)) continue;
       const transition = await client.execute({
         sql: `UPDATE usage_events SET
             status = 'errored',
@@ -1489,6 +1615,26 @@ export function createBillingService(options: BillingOptions): BillingService {
     return { balance: total, adjusted };
   }
 
+  async function readPeriodSpend(accountId: string): Promise<PeriodSpend> {
+    // The ledger says what each spend cost, its usage record what it was for.
+    const result = await client.execute({
+      sql: `SELECT e.kind AS kind, SUM(-l.credits) AS spent
+            FROM credit_ledger l
+            LEFT JOIN usage_events e ON e.id = l.request_id
+            WHERE l.account_id = ?
+              AND l.type = 'AI_USAGE'
+              AND l.created_at_ms >= COALESCE(
+                (SELECT period_start_ms FROM account_credits WHERE account_id = ?), 0)
+            GROUP BY e.kind`,
+      args: [accountId, accountId],
+    });
+    const spend: PeriodSpend = { chats: 0, listening: 0, transcripts: 0 };
+    for (const row of result.rows) {
+      spend[spendBucket(row.kind == null ? null : String(row.kind))] += Math.max(0, Number(row.spent));
+    }
+    return spend;
+  }
+
   async function readLedger(
     accountId: string,
     limit: number,
@@ -1526,6 +1672,7 @@ export function createBillingService(options: BillingOptions): BillingService {
 
   return {
     readEntitlement,
+    readPeriodSpend,
     syncEntitlement,
     grantMonthly,
     ledgerKeyFor,

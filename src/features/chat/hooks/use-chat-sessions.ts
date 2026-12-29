@@ -18,6 +18,7 @@ import { leaveForNewChat } from '@/services/samwell-handoff';
 import { NEW_CHAT_TITLE, useChatStore, uuid } from '@/stores/chat';
 import { useSamwellSessionStore } from '@/stores/samwell-session';
 import { useSamwellUiStore, type SwitchingTarget } from '@/stores/samwell-ui';
+import type { ChatImage } from '@/utils/chat-image';
 
 export type { SwitchingTarget };
 
@@ -48,7 +49,7 @@ async function newChat(): Promise<void> {
   }
 }
 
-async function send(text: string): Promise<void> {
+async function send(text: string, images?: ChatImage[]): Promise<void> {
   /*
    * Minted here, spent below.
    *
@@ -60,7 +61,7 @@ async function send(text: string): Promise<void> {
    * the store catches up.
    */
   const id = uuid();
-  ui().set({ pendingUserMessage: { id, content: text } });
+  ui().set({ pendingUserMessage: { id, content: text, images } });
   try {
     const chat = useChatStore.getState();
     if (!chat.activeSession) {
@@ -71,7 +72,7 @@ async function send(text: string): Promise<void> {
       });
       await useChatStore.getState().openSession(sessionId);
     }
-    await useChatStore.getState().sendMessage(text, id);
+    await useChatStore.getState().sendMessage(text, id, images);
   } finally {
     ui().set({ pendingUserMessage: null });
   }

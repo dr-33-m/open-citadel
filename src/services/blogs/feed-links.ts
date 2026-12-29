@@ -6,12 +6,12 @@
  * a site's address. When a page announces nothing, the paths blog platforms
  * put their feeds at are worth a try before giving up.
  */
+import { openingTags } from 'samwell-shared';
+
 import { decodeEntities } from '@/utils/html-entities';
 import { originOf, resolveUrl } from '@/utils/urls';
 
 const FEED_TYPES = ['application/rss+xml', 'application/atom+xml', 'application/rdf+xml', 'application/xml', 'text/xml'];
-
-const LINK_TAG = /<link\b[^>]*>/gi;
 
 function attribute(tag: string, name: string): string | null {
   const match = tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i'));
@@ -28,7 +28,7 @@ export function feedLinksInPage(html: string, pageUrl: string): string[] {
   const head = html.split(/<\/head>/i)[0];
   const found: { url: string; rank: number; order: number }[] = [];
   let order = 0;
-  for (const tag of head.match(LINK_TAG) ?? []) {
+  for (const tag of openingTags(head, 'link')) {
     const rel = (attribute(tag, 'rel') ?? '').toLowerCase().split(/\s+/);
     const type = (attribute(tag, 'type') ?? '').toLowerCase();
     const href = attribute(tag, 'href');
