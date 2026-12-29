@@ -3,6 +3,7 @@ import * as Linking from 'expo-linking';
 import React from 'react';
 import { Share } from 'react-native';
 
+import { downloadFromControl } from '@/features/podcasts/hooks/download-with-toast';
 import { openShowPage } from '@/features/podcasts/hooks/open-podcast-page';
 import { useEpisode } from '@/features/podcasts/hooks/use-episode';
 import { playOrToggle } from '@/features/podcasts/hooks/use-episode-actions';
@@ -47,7 +48,7 @@ export function useEpisodeScreen(id: string, landed: boolean) {
     openShow: () => episode && openShowPage(router, episode.podcastId),
     toggleQueue: () =>
       void (episode?.queuePosition == null ? actions.addToQueue([id], 'last') : actions.removeFromQueue([id])),
-    download: () => void actions.download([id]),
+    download: () => episode && downloadFromControl(episode),
     removeDownload: () => void actions.removeDownload([id]),
     toggleFavorite: () => void actions.setFavorite([id], !episode?.isFavorite),
     togglePlayed: () => void actions.markPlayed([id], episode?.playState !== 'played'),

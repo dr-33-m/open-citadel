@@ -21,7 +21,7 @@ type EpisodeRowProps = {
   onPress: (episodeId: string) => void;
   onMenu: (episode: EpisodeItem) => void;
   onPlay: (episodeId: string) => void;
-  onDownload: (episodeId: string) => void;
+  onDownload: (episode: EpisodeItem) => void;
   onRemoveDownload: (episodeId: string) => void;
 };
 

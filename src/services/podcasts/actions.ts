@@ -182,6 +182,5 @@ export async function openPastedShow(input: string): Promise<string> {
   return openDiscoveredShow(appleId ? { appleId, feedUrl: null } : { appleId: null, feedUrl: normalizeFeedUrl(input) });
 }
 
-/** One-episode forms of the download actions, stable for list rows' memo. */
-export const downloadOne = (episodeId: string): void => void download([episodeId]);
+/** The one-episode form, stable for list rows' memo. */
 export const removeDownloadOne = (episodeId: string): void => void removeDownload([episodeId]);

@@ -2,11 +2,11 @@
  * Reading episodes: the shelves, a show's list, one episode and its chapters.
  * Changing them is `episode-state` (one episode) and `queue` (Up Next).
  */
-import { and, asc, desc, eq, getTableColumns, isNotNull, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, ne, sql, type SQL } from "drizzle-orm";
 
 import { db } from "@/db/client";
 import { podcastChapters, podcastEpisodes, podcasts } from "@/db/schema";
-import { type Episode, type EpisodeItem, type Podcast } from "@/services/podcasts/records";
+import { DOWNLOAD_STATUSES, type Episode, type EpisodeItem, type Podcast } from "@/services/podcasts/records";
 import { SHOW_NAME_SQL } from "@/services/podcasts/show-name";
 
 const { description: _notes, ...listColumns } = getTableColumns(podcastEpisodes);
@@ -48,7 +48,7 @@ const SHELVES: Record<EpisodeShelf, { where: SQL | undefined; order: SQL[] }> = 
     order: [desc(podcastEpisodes.pubDate)],
   },
   downloads: {
-    where: ne(podcastEpisodes.downloadStatus, "none"),
+    where: inArray(podcastEpisodes.downloadStatus, DOWNLOAD_STATUSES),
     order: [desc(sql`coalesce(${podcastEpisodes.downloadedAt}, ${podcastEpisodes.updatedAt})`)],
   },
   history: {
