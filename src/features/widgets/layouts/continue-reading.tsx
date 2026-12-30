@@ -102,7 +102,7 @@ const ContinueReading = (given: ContinueReadingProps, environment: WidgetEnviron
       <Rectangle
         modifiers={[
           foregroundStyle({ type: 'linearGradient', colors: stops, startPoint: { x: 0, y: 0.5 }, endPoint: { x: 1, y: 0.5 } }),
-          frame({ height: 3, maxWidth: 10000 }),
+          frame({ minHeight: 3, maxHeight: 3, maxWidth: 10000 }),
         ]}
       />
     );

@@ -60,7 +60,7 @@ const ReadingDays = (given: ReadingDaysProps, environment: WidgetEnvironment) =>
         modifiers={[
           foregroundStyle(state === 'today-open' ? '#00000000' : '#FFFFFF'),
           opacity(state === 'missed' ? 0.3 : 1),
-          frame({ maxWidth: 10000, height: 16 }),
+          frame({ maxWidth: 10000, minHeight: 16, maxHeight: 16 }),
           ...(state === 'today-open' ? [border({ content: '#FFFFFF', width: 1 })] : []),
         ]}
       />
@@ -86,7 +86,7 @@ const ReadingDays = (given: ReadingDaysProps, environment: WidgetEnvironment) =>
       key={String(index)}
       modifiers={[
         foregroundStyle(fillOf(state)),
-        frame({ maxWidth: 10000, height: 22 }),
+        frame({ maxWidth: 10000, minHeight: 22, maxHeight: 22 }),
         ...(state === 'today-open' ? [border({ content: c.mut, width: 1 })] : []),
       ]}
     />

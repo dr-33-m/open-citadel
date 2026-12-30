@@ -122,7 +122,7 @@ const CompassToday = (given: CompassTodayProps, environment: WidgetEnvironment) 
   if (family === 'systemMedium') {
     return (
       <HStack alignment="top" spacing={16} modifiers={[background, ...link, fill]}>
-        <VStack alignment="leading" spacing={0} modifiers={[frame({ width: 78, maxHeight: 10000, alignment: 'topLeading' })]}>
+        <VStack alignment="leading" spacing={0} modifiers={[frame({ minWidth: 78, maxWidth: 78, maxHeight: 10000, alignment: 'topLeading' })]}>
           {label('Today')}
           <Spacer />
           {figure(44, c.gold)}
@@ -139,7 +139,7 @@ const CompassToday = (given: CompassTodayProps, environment: WidgetEnvironment) 
   // Large: the day as a list, the main goal under it.
   const segments = [];
   for (let i = 0; i < (props.goal?.total ?? 0); i += 1) {
-    segments.push(<Rectangle key={String(i)} modifiers={[foregroundStyle(i < (props.goal?.filled ?? 0) ? c.gold : c.track), frame({ maxWidth: 10000, height: 14 })]} />);
+    segments.push(<Rectangle key={String(i)} modifiers={[foregroundStyle(i < (props.goal?.filled ?? 0) ? c.gold : c.track), frame({ maxWidth: 10000, minHeight: 14, maxHeight: 14 })]} />);
   }
   return (
     <VStack alignment="leading" spacing={0} modifiers={[background, ...link, fill]}>
