@@ -15,8 +15,8 @@
  * few hours. Each widget's props are built in its own file here.
  *
  * Both platforms get the same props. Where they go is `push`: expo-widgets
- * on iOS, the app's own Glance widgets on Android (`modules/citadel-widgets`,
- * until expo-widgets draws Android itself from Expo SDK 58).
+ * on iOS, the app's own Glance widgets on Android (`modules/citadel-widgets`:
+ * expo-widgets 58 draws Android too, but from one snapshot, not a timeline).
  */
 import * as Linking from 'expo-linking';
 

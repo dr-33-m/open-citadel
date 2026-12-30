@@ -1,7 +1,8 @@
 /**
  * Android: the widgets are the app's own, drawn with Glance in
- * `modules/citadel-widgets`, because expo-widgets' Android side is a stub
- * until Expo SDK 58. They get the same props as the iOS ones, as a JSON
+ * `modules/citadel-widgets`, because expo-widgets' Android side takes one
+ * snapshot and no timeline, and Reading days and A line you kept change
+ * without the app. They get the same props as the iOS ones, as a JSON
  * timeline, and run in the app's own process, so they can read its files
  * directly; images go in a folder of the app's own.
  */
