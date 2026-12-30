@@ -117,7 +117,44 @@
       "./plugins/withBackgroundAudio",
       "./plugins/withNotificationIcon",
       "./plugins/withResilientOkHttp",
-      "@kesha-antonov/react-native-background-downloader"
+      "@kesha-antonov/react-native-background-downloader",
+      [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "ContinueReading",
+              "displayName": "Continue reading",
+              "description": "The book you are reading, one tap back to the page.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium", "accessoryCircular", "accessoryInline"] }
+            },
+            {
+              "name": "ReadingDays",
+              "displayName": "Days read",
+              "description": "How many of the last seven days you read.",
+              "ios": { "supportedFamilies": ["systemSmall", "accessoryRectangular", "accessoryInline"] }
+            },
+            {
+              "name": "LineYouKept",
+              "displayName": "A line you kept",
+              "description": "Your highlights, a new one every few hours.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge"], "contentMarginsDisabled": true }
+            },
+            {
+              "name": "CompassToday",
+              "displayName": "Compass today",
+              "description": "Today's habits and your main goal.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge"] }
+            },
+            {
+              "name": "AskSamwell",
+              "displayName": "Ask Samwell",
+              "description": "Straight into a chat with Samwell.",
+              "ios": { "supportedFamilies": ["systemSmall", "accessoryCircular"] }
+            }
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
